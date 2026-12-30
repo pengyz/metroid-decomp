@@ -11,3 +11,6 @@ path = "../game-data"
 
 [dependencies.game-render]
 path = "../game-render"
+
+[dev-dependencies]
+serde_json = "1"

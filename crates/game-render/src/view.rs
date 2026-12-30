@@ -1,5 +1,8 @@
 //! 应用装配层产出的中立视图类型（不含后端细节）。
 
+use std::sync::Arc;
+
+use game_core::content::ContentPack;
 use game_core::{Facing, ModernAim, ModernPose, ShotDirection, TileRef};
 
 use crate::scene::{Scene, Sprite, WideView};
@@ -258,6 +261,8 @@ pub struct SceneView {
     /// 调色板相位的绘制（道具球调色板、status 5 拾取闪、电梯 bit0）都必须用它。
     pub draw_frame_count: u8,
     pub hud_sprites: Vec<Sprite>,
+    /// 当前安装的内容包（数据驱动帧表等；`None` = 未加载内容包/旧路径兜底）。
+    pub content: Option<Arc<ContentPack>>,
 }
 
 /// 后端场景投影接口：应用装配层只产出中立视图，具体后端负责调色板/精灵/素材解码。

@@ -6,6 +6,9 @@ pub mod renderer;
 pub mod scene;
 pub mod view;
 
+pub use game_core::content::{
+    BBox, ContentPack, Frame as FrameDef, FrameElement, FrameTable, RoomGraph, CONTENT_SCHEMA_VERSION,
+};
 pub use game_core::sound::ToneWrite;
 pub use game_core::{DoorKind, DoorSide, Facing, ModernAim, ModernPose, ShotDirection, TileRef};
 

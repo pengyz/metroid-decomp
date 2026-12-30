@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use game_core::content::load_room_layout;
+use game_core::content::{installed_content_pack, load_room_layout};
 use game_core::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_core::flow::TitlePhase;
 use game_core::sim::Sim;
@@ -237,6 +237,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         // OAM 阴影绘制拍的 NES FrameCount（冻结期保持，供 item 调色板/闪烁消费）。
         draw_frame_count: sim.drawn_frame_count(),
         hud_sprites,
+        content: installed_content_pack(),
     }
 }
 

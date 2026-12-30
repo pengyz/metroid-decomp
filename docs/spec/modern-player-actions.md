@@ -3,7 +3,7 @@
 > 状态：2026-12-30 提案 v2（已按独立 `verifier-p1-spec` 的 pass-with-changes 结论修订：Running+下=斜下瞄准、
 > 下蹲入口收敛为地面中立态、站起计时器精确化、碰撞高度不改 `radius_y`、独立 `ModernInput`、
 > 弹道证据写入附录 A）。用户 m41556 指示继续按规划推进；开放问题默认假设见 §6。
-> 【2026-12-31 更正：去 NES 保真，Task 5B `48fc2c03`】现代玩家动作已改为**无条件生效**：`ModernRules`/`modern_rules` 开关、`--modern-actions`、`set_modern_rules` 与 NES 默认路径开关双分支均已删除；现行语义为下蹲/斜向瞄准/空中向下瞄准始终可用。以下历史段落中「默认关闭」「ModernRules」「--modern-actions」「NES 默认路径像素/契约不变」均为 2026-12-30 保真期历史描述，以本更正为准；帧表迁移（Task 5C）后 `crates/game-render-nes/src/modern_frames.rs` 内置几何将由 `data/content/frames` 帧表取代。
+> 【2026-12-31 更正：去 NES 保真，Task 5B `48fc2c03`】现代玩家动作已改为**无条件生效**：`ModernRules`/`modern_rules` 开关、`--modern-actions`、`set_modern_rules` 与 NES 默认路径开关双分支均已删除；现行语义为下蹲/斜向瞄准/空中向下瞄准始终可用。以下历史段落中「默认关闭」「ModernRules」「--modern-actions」「NES 默认路径像素/契约不变」均为 2026-12-30 保真期历史描述，以本更正为准；Task 5C（2026-12-31）已落地帧表迁移：几何迁至 `data/content/frames/samus_modern.json`（169 帧），`crates/game-render-nes/src/modern_frames.rs` 只保留 pose/aim/shot/53/0xF7/34 选择条件，`ARM_TILES` 手臂剔除由导出器展开为 `aim_diag_up_<frame>`/`aim_diag_down_<frame>`/`aim_down_<frame>` 整帧，`SceneView.content` 携带 `ContentPack` 帧表。
 > 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；M4 Task 7 已落地（空中 `Jumping`/`JumpingAimingUp` 向下/斜下瞄准与开火，Rolling 空中保持 Forward）；M5 Task 8/9 已落地（`PlayerView.modern_pose`/`modern_aim` 透传；现代自制帧表 `crates/game-render-nes/src/modern_frames.rs`：下蹲独立成帧、斜向/向下手臂叠加、斜向/向下导弹重排，默认 NES 路径像素不变；素材登记 `docs/findings/modern-player-action-assets.md`）；Task 10 已落地（可复算脚本 `data/scenarios/phase1-modern-actions.script`、`DIAG` 输入与 `Script::modern_input_at`、会话级脚本断言）；Task 11 全量验收已执行（fmt/全量/contract/gates 全绿、headless 脚本运行、窗口截帧 `target/phase1-modern-actions-montage.png`）；`verifier-p1-final` 复核 pass-with-changes（P1 斜向/向下 Wave 波束速度被波表覆盖、P2 同帧开火/文档/组合语义等已修复并补回归）。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)、
 > [MZM 概念对齐规格](mzm-concept-alignment.md)、
@@ -139,8 +139,9 @@
 
 - 需要的新帧：下蹲待机、下蹲开火、斜上瞄准/开火、斜下瞄准/开火、空中正下/斜下瞄准/开火（含各朝向翻转）、斜向/向下弹道帧。占位阶段复用现有 NES 帧（下蹲暂用 Standing 帧；斜向/向下暂用 Forwards/Upwards 帧或帧 27），逻辑与输入脚本可先验收。
 - 数据流（P1-6 明确）：`game-render` 的 `PlayerView` 新增 `modern_pose: ModernPose`、`modern_aim: ModernAim`（默认值保持旧构造）；`crates/game-app/src/view.rs` 在构造 `PlayerView` 时从 `Player` 拷贝这两个瞬态字段；`crates/game-render-nes/src/scene.rs` 的 `project_game` 先尝试 `modern_frames::crouch_tiles`（下蹲：头/胸/腿三行 + 手臂，7 精灵），否则走 `samus_frame_sprites` 并在现代斜向/向下瞄准时去 NES 手臂后叠加 `modern_frames::aim_overlay`；`ProjectileView` 增加 `direction: ShotDirection` 供弹道帧选择；帧表模块 `crates/game-render-nes/src/modern_frames.rs` 独立于 ROM pack 与 NES 帧表。
-- 素材来源优先级：先查社区 NES 风格素材（记录来源、许可与下载指针）→ 不行则自制并登记（8×8 4 色索引帧，NES 调色板索引）。正式现代帧放在 `game-render-nes` 内置帧表（独立于 ROM pack 与 NES 帧表），并在 `docs/findings/modern-player-action-assets.md` 登记帧 ID、尺寸、来源、许可；禁止搬运 MZM 的 GBA 图形/数据（D5）。
+- 素材来源优先级：先查社区 NES 风格素材（记录来源、许可与下载指针）→ 不行则自制并登记（8×8 4 色索引帧，NES 调色板索引）。正式现代帧放在 `data/content/frames` 帧表（Task 5C 起；此前为 `game-render-nes` 内置帧表，历史描述），并在 `docs/findings/modern-player-action-assets.md` 登记帧 ID、尺寸、来源、许可；禁止搬运 MZM 的 GBA 图形/数据（D5）。
 - 占位/正式替换都走独立提交并在计划中标记。
+- 【2026-12-31 Task 5C 落地】现代帧几何已迁至 `data/content/frames/samus_modern.json`（`FrameTable/Frame/FrameElement`，asset=6、index、palette、x/y、flip_h/flip_v、layer）；`game-render` re-export `ContentPack`/`FrameDef`/`FrameElement`/`FrameTable`/`BBox`，`SceneView.content: Option<Arc<ContentPack>>` 由 `game-app` 的 `scene_view` 注入 `installed_content_pack()`；`render-nes` 不再保留 `ARM_TILES`/`strip_arms`，`aim_diag_up_<frame>`/`aim_diag_down_<frame>`/`aim_down_<frame>`（frame 0..=52）是导出器（`scene.rs::tests::export_full_aim_frames`，ignored 测试）展开的整帧（NES 基准帧去手臂 + 现代手臂），53/0xF7 仍走 NES 例外；下蹲与弹丸现代帧同样来自帧表。渲染等价测试 `modern_aim_frames_expand_arm_stripping_for_every_nes_frame` 逐帧核对帧表与旧路径几何一致；缺表/未安装内容包时各分支回退 NES 路径。
 
 ### 4.7 存档、契约与瞬态生命周期
 

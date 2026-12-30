@@ -477,6 +477,7 @@ fn projectile_sprites(
     fine_x: i32,
     fine_y: i32,
 ) -> Vec<Sprite> {
+    let frame_table = modern_frames::frame_table(view.content.as_deref());
     let mut out = Vec::new();
     for projectile in projectiles {
         let frame_id = usize::from(projectile.anim_frame);
@@ -502,7 +503,7 @@ fn projectile_sprites(
             projectile.name_table_page,
             view.draw_display_page,
         );
-        let sprites = match modern_frames::projectile_tiles(projectile.direction, projectile.anim_frame) {
+        let sprites = match modern_frames::projectile_tiles(frame_table, projectile.direction, projectile.anim_frame) {
             Some(tiles) => modern_frames::place(&tiles, sx, sy, false),
             None => frame_sprites(frame_id, sx, sy),
         };
@@ -819,6 +820,7 @@ impl NesSceneProjection {
 
     /// 把 `SceneView`（gameplay）投影为 `Scene` 与视口细偏移。
     fn project_game(&mut self, view: &SceneView) -> (Scene, i32, i32) {
+        let frame_table = modern_frames::frame_table(view.content.as_deref());
         let scroll_x = i32::from(view.scroll_x);
         let scroll_y = i32::from(view.scroll_y);
         let (fine_x, fine_y) = if view.smooth {
@@ -914,28 +916,29 @@ impl NesSceneProjection {
                 let mirror = player.facing == Facing::Left;
                 // 现代下蹲独立成帧；斜向/向下瞄准在 NES 基准帧上去掉手臂再叠加
                 // 自制手臂；其余走原 NES 帧表（默认路径逐像素不变）。
-                let mut drawn =
-                    match modern_frames::crouch_tiles(player.animation_frame, player.modern_pose, player.modern_aim) {
+                let mut drawn = match modern_frames::crouch_tiles(
+                    frame_table,
+                    player.animation_frame,
+                    player.modern_pose,
+                    player.modern_aim,
+                ) {
+                    Some(tiles) => modern_frames::place(&tiles, sx, sy, mirror),
+                    None => match modern_frames::aim_overlay(
+                        frame_table,
+                        player.animation_frame,
+                        player.modern_pose,
+                        player.modern_aim,
+                    ) {
                         Some(tiles) => modern_frames::place(&tiles, sx, sy, mirror),
-                        None => {
-                            let mut base = samus_frame_sprites(
-                                player.animation_frame,
-                                sx,
-                                sy,
-                                mirror,
-                                Some(player.explode_draw_counter),
-                            );
-                            if let Some(overlay) = modern_frames::aim_overlay(
-                                player.animation_frame,
-                                player.modern_pose,
-                                player.modern_aim,
-                            ) {
-                                modern_frames::strip_arms(&mut base);
-                                base.extend(modern_frames::place(&overlay, sx, sy, mirror));
-                            }
-                            base
-                        }
-                    };
+                        None => samus_frame_sprites(
+                            player.animation_frame,
+                            sx,
+                            sy,
+                            mirror,
+                            Some(player.explode_draw_counter),
+                        ),
+                    },
+                };
                 for sprite in &mut drawn {
                     sprite.x += fine_x;
                     sprite.y += fine_y;
@@ -1177,8 +1180,25 @@ impl SceneProjection for NesSceneProjection {
 mod tests {
     use super::*;
     use game_render::{
-        DoorKind, DoorSide, DoorView, ElevatorView, ModernAim, ModernPose, PlayerView, ProjectileView, ShotDirection,
+        ContentPack, DoorKind, DoorSide, DoorView, ElevatorView, FrameElement, FrameTable, ModernAim, ModernPose,
+        PlayerView, ProjectileView, RoomGraph, ShotDirection, CONTENT_SCHEMA_VERSION,
     };
+    use std::sync::Arc;
+
+    fn modern_content() -> Arc<ContentPack> {
+        let table: FrameTable = serde_json::from_str(include_str!("../../../data/content/frames/samus_modern.json"))
+            .expect("samus_modern frame table parses");
+        Arc::new(ContentPack {
+            schema_version: CONTENT_SCHEMA_VERSION,
+            areas: Vec::new(),
+            grids: Vec::new(),
+            rooms: Vec::new(),
+            graph: RoomGraph::default(),
+            assets: Vec::new(),
+            frames: vec![table],
+            checksum: String::new(),
+        })
+    }
 
     #[test]
     fn door_object_control_applies_palette_and_mirror() {
@@ -1329,68 +1349,87 @@ mod tests {
 
     #[test]
     fn modern_crouch_and_aim_frames_use_recomposed_tiles() {
+        let content = modern_content();
+        let table = modern_frames::frame_table(Some(&content));
         // 默认 Standing+Forward 不走现代帧路径。
-        assert!(modern_frames::crouch_tiles(8, ModernPose::Standing, ModernAim::Forward).is_none());
-        assert!(modern_frames::aim_overlay(8, ModernPose::Standing, ModernAim::Forward).is_none());
-        assert!(modern_frames::aim_overlay(8, ModernPose::Standing, ModernAim::Up).is_none());
+        assert!(modern_frames::crouch_tiles(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
+        assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
+        assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Up).is_none());
         // 下蹲：6 躯干 + 1 手臂，行列相对锚点 -12/-4/+4（下蹲中心 = 站立中心 + 4）。
-        let crouch = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::Forward).unwrap();
+        let crouch = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::Forward).unwrap();
         assert_eq!(crouch.len(), 7);
         assert_eq!(
-            crouch[0],
-            modern_frames::FrameTile {
-                dx: -8,
-                dy: -12,
-                tile: 13,
-                flip_h: false,
-                flip_v: false
-            }
+            (
+                crouch[0].x,
+                crouch[0].y,
+                crouch[0].index,
+                crouch[0].flip_h,
+                crouch[0].flip_v
+            ),
+            (-8, -12, 13, false, false)
         );
-        assert_eq!(crouch[6].tile, 23);
-        assert_eq!((crouch[6].dx, crouch[6].dy), (4, -4));
+        assert_eq!(crouch[6].index, 23);
+        assert_eq!((crouch[6].x, crouch[6].y), (4, -4));
         // 下蹲开火帧（34）换开火臂位置；斜向/向下换手臂图块与翻转。
-        let crouch_fire = modern_frames::crouch_tiles(34, ModernPose::Crouching, ModernAim::Forward).unwrap();
-        assert_eq!((crouch_fire[6].dx, crouch_fire[6].dy), (2, -4));
-        let crouch_diag_up = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::DiagonalUp).unwrap();
-        assert_eq!(crouch_diag_up[6].tile, 105);
-        assert_eq!((crouch_diag_up[6].dx, crouch_diag_up[6].dy), (4, -12));
+        let crouch_fire = modern_frames::crouch_tiles(table, 34, ModernPose::Crouching, ModernAim::Forward).unwrap();
+        assert_eq!((crouch_fire[6].x, crouch_fire[6].y), (2, -4));
+        let crouch_diag_up =
+            modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::DiagonalUp).unwrap();
+        assert_eq!(crouch_diag_up[6].index, 105);
+        assert_eq!((crouch_diag_up[6].x, crouch_diag_up[6].y), (4, -12));
         assert!(!crouch_diag_up[6].flip_v);
-        let crouch_diag_down = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::DiagonalDown).unwrap();
-        assert_eq!((crouch_diag_down[6].dx, crouch_diag_down[6].dy), (4, -4));
+        let crouch_diag_down =
+            modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::DiagonalDown).unwrap();
+        assert_eq!((crouch_diag_down[6].x, crouch_diag_down[6].y), (4, -4));
         assert!(crouch_diag_down[6].flip_v);
-        let crouch_down = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::Down).unwrap();
-        assert_eq!((crouch_down[6].dx, crouch_down[6].dy), (-4, -4));
+        let crouch_down = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::Down).unwrap();
+        assert_eq!((crouch_down[6].x, crouch_down[6].y), (-4, -4));
         // 爆炸帧 53 / 空帧 0xF7 不走现代帧。
-        assert!(modern_frames::crouch_tiles(53, ModernPose::Crouching, ModernAim::Forward).is_none());
-        assert!(modern_frames::crouch_tiles(0xF7, ModernPose::Crouching, ModernAim::Forward).is_none());
-        // 站立斜上/斜下/向下瞄准手臂；上瞄仍走 NES 帧 43/56。
-        let diag_up = modern_frames::aim_overlay(16, ModernPose::Standing, ModernAim::DiagonalUp).unwrap();
+        assert!(modern_frames::crouch_tiles(table, 53, ModernPose::Crouching, ModernAim::Forward).is_none());
+        assert!(modern_frames::crouch_tiles(table, 0xF7, ModernPose::Crouching, ModernAim::Forward).is_none());
+        // 站立斜上/斜下/向下瞄准整帧（基准帧去手臂 + 现代手臂，已由导出器展开）。
+        let diag_up = modern_frames::aim_overlay(table, 16, ModernPose::Standing, ModernAim::DiagonalUp).unwrap();
+        assert_eq!(diag_up.len(), 9);
         assert_eq!(
-            diag_up[0],
-            modern_frames::FrameTile {
-                dx: 4,
-                dy: -16,
-                tile: 105,
-                flip_h: true,
-                flip_v: false
-            }
+            (
+                diag_up[0].x,
+                diag_up[0].y,
+                diag_up[0].index,
+                diag_up[0].flip_h,
+                diag_up[0].flip_v
+            ),
+            (0, -16, 0, true, false)
         );
-        let diag_down = modern_frames::aim_overlay(16, ModernPose::Standing, ModernAim::DiagonalDown).unwrap();
-        assert_eq!((diag_down[0].dx, diag_down[0].dy), (4, 0));
-        assert!(diag_down[0].flip_v);
-        let down = modern_frames::aim_overlay(8, ModernPose::Standing, ModernAim::Down).unwrap();
-        assert_eq!((down[0].dx, down[0].dy), (-4, 0));
+        let arm = diag_up.last().unwrap();
+        assert_eq!(
+            (arm.x, arm.y, arm.index, arm.flip_h, arm.flip_v),
+            (4, -16, 105, true, false)
+        );
+        let diag_down = modern_frames::aim_overlay(table, 16, ModernPose::Standing, ModernAim::DiagonalDown).unwrap();
+        assert_eq!(diag_down.len(), 9);
+        assert_eq!((diag_down[8].x, diag_down[8].y), (4, 0));
+        assert!(diag_down[8].flip_v);
+        let down = modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Down).unwrap();
+        assert_eq!(down.len(), 9);
+        assert_eq!((down[8].x, down[8].y), (-4, 0));
+        // 缺表或未安装内容包时各分支回退 NES 路径。
+        assert!(modern_frames::crouch_tiles(None, 8, ModernPose::Crouching, ModernAim::Forward).is_none());
+        assert!(modern_frames::aim_overlay(None, 16, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
+        assert!(modern_frames::projectile_tiles(None, ShotDirection::DiagonalUp, 37).is_none());
     }
 
     #[test]
     fn modern_frames_place_mirrors_and_keeps_default_pixels() {
         // 朝右：相对锚点原样；朝左：dx' = -dx - 8 且水平翻转取反。
-        let tiles = [modern_frames::FrameTile {
-            dx: 4,
-            dy: -16,
-            tile: 105,
+        let tiles = [FrameElement {
+            asset: 6,
+            index: 105,
+            palette: 0,
+            x: 4,
+            y: -16,
             flip_h: true,
             flip_v: false,
+            layer: 0,
         }];
         let right = modern_frames::place(&tiles, 100, 120, false);
         assert_eq!((right[0].x, right[0].y), (104, 104));
@@ -1415,6 +1454,7 @@ mod tests {
                 modern_aim: ModernAim::Forward,
                 ..PlayerView::default()
             }),
+            content: Some(modern_content()),
             ..SceneView::default()
         };
         let mut projection = NesSceneProjection::new();
@@ -1439,6 +1479,7 @@ mod tests {
                 modern_aim: aim,
                 ..PlayerView::default()
             }),
+            content: Some(modern_content()),
             ..SceneView::default()
         };
         let mut projection = NesSceneProjection::new();
@@ -1579,6 +1620,7 @@ mod tests {
         let view = SceneView {
             area: 0,
             horizontal: false,
+            content: Some(modern_content()),
             ..SceneView::default()
         };
         let sprites_for = |direction: ShotDirection, anim_frame: u8| {
@@ -2533,5 +2575,140 @@ mod tests {
         let bottom_row = usize::from(single.background.rows) - 1;
         let bottom_extension = scene.background.cells[bottom_row * usize::from(scene.background.columns) + 32];
         assert_eq!(bottom_extension.tile, 5);
+    }
+
+    #[test]
+    fn modern_aim_frames_expand_arm_stripping_for_every_nes_frame() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let content = modern_content();
+        let table = modern_frames::frame_table(Some(&content)).unwrap();
+        let arm_tiles = [23u16, 73, 74, 75, 105];
+        let overlays = [
+            ("aim_diag_up", ModernAim::DiagonalUp, (4, -16, false)),
+            ("aim_diag_down", ModernAim::DiagonalDown, (4, 0, true)),
+            ("aim_down", ModernAim::Down, (-4, 0, true)),
+        ];
+        for frame_id in 0u8..=52 {
+            let base = samus_frame_sprites(frame_id, 0, 0, false, None);
+            for (name, aim, (arm_x, arm_y, arm_flip_v)) in overlays {
+                let frame = modern_frames::aim_overlay(Some(table), frame_id, ModernPose::Standing, aim).unwrap();
+                let expected: Vec<_> = base.iter().filter(|s| !arm_tiles.contains(&s.tile)).collect();
+                assert_eq!(frame.len(), expected.len() + 1, "frame {frame_id} {name}");
+                for (element, sprite) in frame.iter().zip(expected) {
+                    assert_eq!(element.asset, 6);
+                    assert_eq!(
+                        (
+                            element.index,
+                            element.palette,
+                            element.x,
+                            element.y,
+                            element.flip_h,
+                            element.flip_v
+                        ),
+                        (
+                            sprite.tile,
+                            sprite.palette,
+                            i32::from(sprite.x as i8),
+                            i32::from(sprite.y as i8),
+                            sprite.flip_horizontal,
+                            sprite.flip_vertical
+                        ),
+                        "frame {frame_id} {name}"
+                    );
+                }
+                let arm = frame.last().unwrap();
+                assert_eq!(
+                    (arm.index, arm.x, arm.y, arm.flip_h, arm.flip_v),
+                    (105, arm_x, arm_y, true, arm_flip_v),
+                    "frame {frame_id} {name}"
+                );
+            }
+        }
+        assert!(modern_frames::aim_overlay(Some(table), 53, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
+        assert!(modern_frames::aim_overlay(Some(table), 0xF7, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
+    }
+
+    /// 导出器（人工运行）：`cargo test -p game-render-nes --lib export_full_aim_frames -- --ignored --nocapture`，
+    /// 然后把 `target/samus_modern.json` 复制到 `data/content/frames/samus_modern.json`。
+    #[test]
+    #[ignore]
+    fn export_full_aim_frames() {
+        if !game_data::assets::ensure_ready() {
+            panic!("assets not ready");
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let current = root.join("data/content/frames/samus_modern.json");
+        let mut table: FrameTable = serde_json::from_str(&std::fs::read_to_string(&current).unwrap()).unwrap();
+        table.frames.retain(|f| !f.name.starts_with("aim_"));
+        let arm_tiles = [23u16, 73, 74, 75, 105];
+        let overlays = [
+            ("aim_diag_up", (4, -16, false)),
+            ("aim_diag_down", (4, 0, true)),
+            ("aim_down", (-4, 0, true)),
+        ];
+        let bbox = |elements: &[FrameElement]| -> game_render::BBox {
+            if elements.is_empty() {
+                return game_render::BBox {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                };
+            }
+            let min_x = elements.iter().map(|e| e.x).min().unwrap();
+            let min_y = elements.iter().map(|e| e.y).min().unwrap();
+            let max_x = elements.iter().map(|e| e.x + 8).max().unwrap();
+            let max_y = elements.iter().map(|e| e.y + 8).max().unwrap();
+            game_render::BBox {
+                x: min_x,
+                y: min_y,
+                width: (max_x - min_x) as u16,
+                height: (max_y - min_y) as u16,
+            }
+        };
+        for frame_id in 0u8..=52 {
+            let base = samus_frame_sprites(frame_id, 0, 0, false, None);
+            for (prefix, (arm_x, arm_y, arm_flip_v)) in overlays {
+                let mut elements: Vec<FrameElement> = Vec::new();
+                for sprite in base.iter().filter(|s| !arm_tiles.contains(&s.tile)) {
+                    elements.push(FrameElement {
+                        asset: 6,
+                        index: sprite.tile,
+                        palette: sprite.palette,
+                        x: i32::from(sprite.x as i8),
+                        y: i32::from(sprite.y as i8),
+                        flip_h: sprite.flip_horizontal,
+                        flip_v: sprite.flip_vertical,
+                        layer: elements.len() as i32,
+                    });
+                }
+                elements.push(FrameElement {
+                    asset: 6,
+                    index: 105,
+                    palette: 0,
+                    x: arm_x,
+                    y: arm_y,
+                    flip_h: true,
+                    flip_v: arm_flip_v,
+                    layer: elements.len() as i32,
+                });
+                table.frames.push(game_render::FrameDef {
+                    name: format!("{prefix}_{frame_id}"),
+                    bbox: Some(bbox(&elements)),
+                    elements,
+                });
+            }
+        }
+        let out = root.join("target/samus_modern.json");
+        std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+        std::fs::write(&out, serde_json::to_string_pretty(&table).unwrap()).unwrap();
+        println!(
+            "wrote {} frames={} elements={}",
+            out.display(),
+            table.frames.len(),
+            table.frames.iter().map(|f| f.elements.len()).sum::<usize>()
+        );
     }
 }
