@@ -1,6 +1,6 @@
 # 房间内容格式规格（MZM 对齐，NES 迁移）
 
-> 状态：2026-12-30 Task 2 草稿（去 NES 方案 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` Task 2）；2026-12-31 Task 4.5 起 **schema v2**（`serde` feature、`modern_objects`、全局 `assets: Vec<AssetRef>`、帧表数值类型、`ConversionReport` 移出 `ContentPack`、resolver 新分类、canonical checksum；见 §8）。
+> 状态：2026-12-30 Task 2 草稿（去 NES 方案 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` Task 2）；2026-12-31 Task 4.5 起 **schema v2**（Task 5A 复核起 serde 为 game-core 必需依赖、`modern_objects`、全局 `assets: Vec<AssetRef>`、帧表数值类型、`ConversionReport` 移出 `ContentPack`、resolver 新分类、canonical checksum；见 §8）。
 > 所有者：`game-core::content::format`（唯一内容模型；纯值对象/查询/投影，不读 ROM、不依赖 `game-data`、不接运行时）。
 > 参考（仅格式/设计参考，不复制代码与数据）：`refs/mzm/include/structs/{room.h,connection.h,scroll.h,clipdata.h,minimap.h}`、`docs/findings/mzm-resource-room-rendering-analysis.md`。
 > 关联：`docs/spec/room-data-format.md`（NES 输入格式）、`docs/design/concept-ownership.md`、`docs/design/legacy-retirement-ledger.md`。
@@ -60,7 +60,7 @@
 | `FrameTable` / `Frame` / `FrameElement` / `BBox` | `FrameTable{name, frames}`、`Frame{name, elements, bbox}`、`FrameElement{asset:u16, index:u16, palette:u8, x:i32, y:i32, flip_h:bool, flip_v:bool, layer:i32}`、`BBox{x,y,width,height}` | v2 现代帧表数值类型（归 `game-core`，无 render 依赖）；选择条件（pose/aim/shot/animation_frame/开火臂）留 `game-render-nes`，`ARM_TILES` 静态剔除由导出器展开 |
 | `ModernObject` | `SaveStation{pixel_x,pixel_y}`、`MapStation{pixel_x,pixel_y}` | v2 现代交互物（首版） |
 | `ConversionReport` | `rooms_converted, instances, out_of_range_cells:BTreeMap<u8,usize>, unresolved_edges, legacy_quirks, notes` | 转换计数与异常摘要；**v2 起不属于 `ContentPack`**：`convert_from_assets` 返回 `(ContentPack, ConversionReport)`，`build` 返回 `(ContentPack, BuildReport)`，报告写包外 `report.json`；等价比较只比数值统计（notes 不比较） |
-| `ContentPack` | `schema_version, areas, grids, rooms, graph, assets:Vec<AssetRef>, frames:Vec<FrameTable>, checksum` | v2 版本化内容包（无 `conversion_report`）；`checksum` 为 canonical JSON 的 sha256（`canonical_json/canonical_checksum/reseal/verify_checksum/to_json/from_json`，`serde` feature）；`validate()` 校验内部引用完整性 |
+| `ContentPack` | `schema_version, areas, grids, rooms, graph, assets:Vec<AssetRef>, frames:Vec<FrameTable>, checksum` | v2 版本化内容包（无 `conversion_report`）；`checksum` 为 canonical JSON 的 sha256（`canonical_json/canonical_checksum/reseal/verify_checksum/to_json/from_json`）；`validate()` 校验内部引用完整性 |
 | `PowerUpSpawn` | `kind: ItemKind, pixel_x:i32, pixel_y:i32` | 逐格特项 type 2 |
 | `TourianSpawn` | `Cannon{instruction_list,pixel_x,pixel_y} \| MotherBrain \| Zebetite{slot} \| RinkaSpawner{spawner}` | 逐格特项 type 5..8 |
 | `SpecialSpawn` | `MapEnemy{slot,enemy_type,position} \| Mellows` | 逐格特项 type 1/3 |
@@ -235,7 +235,7 @@ ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 aut
 
 ## 8. 2026-12-31 schema v2 更新（Task 4.5，进行中）
 
-- `CONTENT_SCHEMA_VERSION = 2`；`serde` feature（`serde`/`serde_json` optional 依赖）提供 `canonical_json`/`canonical_checksum`/`reseal`/`verify_checksum`/`to_json`/`from_json`；codecs 相关类型（`AreaId/RoomKey/DoorSide/DoorKind/ElevatorDestination/ItemKind/MusicId/ScrollDirection/StatueKind`）加 `cfg_attr(feature="serde", derive(Serialize, Deserialize))`。
+- `CONTENT_SCHEMA_VERSION = 2`；`serde`/`serde_json` 为 `game-core` 必需依赖（Task 5A 复核起，不再有 feature 门控；`--no-default-features` 必须可构建），提供 `canonical_json`/`canonical_checksum`/`reseal`/`verify_checksum`/`to_json`/`from_json`；codecs 相关类型（`AreaId/RoomKey/DoorSide/DoorKind/ElevatorDestination/ItemKind/MusicId/ScrollDirection/StatueKind`）均 derive `Serialize, Deserialize`。
 - 新增：`ModernObject`、`RoomDefinition.modern_objects`、`AssetKind`、`AssetSource`、`AssetRef` 全字段、`FrameTable/Frame/FrameElement/BBox`；`ContentPack.assets` 改为全局 `Vec<AssetRef>` 且 `conversion_report` 移出包；`ConversionReport` 仍定义于 `format.rs`（包外报告）。
 - 资产 id：NES 固定 `0=nes.tileset.0`、`1..=5=nes.palette.0..4`、`6=nes.sprites`；项目 `1000..=65535`。`convert_from_assets()` 产出 7 条 NES 资产（sha256/byte_len/`GeneratedFromRom{rom_sha256}`），`checksum` 由 `reseal()` 计算。
 - resolver：`AreaMapGrid::resolve_cell_target(x,y,room_exists)` 与 `ContentPack::resolve_cell_target(area,x,y)` 采用 §4.3 新分类（instance→Ok；raw==255→EmptyCell；raw!=255 无 instance 且该区存在该 index 房间→NoInstance；否则→OutOfRangeRoom）。转换器内部传 `usize::from(raw) < room_count` 以保持 seed 越界分类；作者内容/运行时用 `ContentPack` 房间集合判定。
@@ -244,5 +244,5 @@ ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 aut
 ## 9. Task 4.5 落地记录（2026-12-31）
 
 - `ContentPack` 增 `frames: Vec<FrameTable>` 并纳入 validate/canonical checksum；schema v2 与 `convert_from_assets() -> (ContentPack, ConversionReport)` 已由 `144c05cf`/本任务提交落地。
-- 内容源、编译、构建与包格式已实现于 `crates/pack-tool/src/{source.rs,build.rs,pack_format.rs,graph.rs,main.rs}`：作者源 `data/content/`（manifest.json + rooms/<area>/<index>.json + maps/<area>.json + areas/<area>.json + tilesets/<id>.json + frames/<name>.json + assets/）、seed `import-nes --out target/seed/`（单文件 content.json + 树，确定性、不入库）、`build --profile dev|release --content … [--seed …] [--rom …] --out target/content`；dev bundle 与 release `content.pak` 解码同一 `ContentPack`；`BuildReport` 写包外 `report.json`。
+- 内容源、编译、构建与包格式已实现于 `crates/pack-tool/src/{source.rs,build.rs,graph.rs,main.rs}`、`crates/game-core/src/content/pack_format.rs`（Task 5A 起）：作者源 `data/content/`（manifest.json + rooms/<area>/<index>.json + maps/<area>.json + areas/<area>.json + tilesets/<id>.json + frames/<name>.json + assets/）、seed `import-nes --out target/seed/`（单文件 content.json + 树，确定性、不入库）、`build --profile dev|release --content … [--seed …] [--rom …] --out target/content`；dev bundle 与 release `content.pak` 解码同一 `ContentPack`；`BuildReport` 写包外 `report.json`。
 - 验证基线：`content-equivalence` 升 schema v2（`checksum=b2044a879d4cadade9c8e444bff2f7eb6b6e4e9d179400ddc0eabb72975a170d`，193 房/2278 实例/1386 门边/11 电梯边/9112 开放边/2 legacy/3604 unresolved；Task 4.5 verifier 收口：`AssetKind` serde snake_case、等价参考独立 tile/palette 解码、`PackIndex` 版本/严格校验）+ 1127 单测；`content-boundary` 门禁（单独 gate commit）。

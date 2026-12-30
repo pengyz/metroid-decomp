@@ -52,6 +52,6 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 
 ## 4. 实现落点（Task 4.5，2026-12-31）
 
-- 实现：`crates/pack-tool/src/pack_format.rs`（`encode_pack`/`decode_pack`，单元测试 3 项）、`build.rs`（dev bundle/release pak 写出与 `report.json`，往返测试 2 项）。
+- 实现：`crates/game-core/src/content/pack_format.rs`（原 `crates/pack-tool/src/pack_format.rs`，Task 5A 迁入游戏内核，`encode_pack`/`decode_pack`，单元测试 3 项）、`crates/pack-tool/src/build.rs`（dev bundle/release pak 写出与 `report.json`，往返测试 2 项）。
 - index 中 `kind` 为 `AssetKind` serde 标签（snake_case：`"tileset"`/`"palette"`/`"sprite_page"`/`"image"`/`"frame_table"`/`"audio"`/`"other"`）；`offset` 自第一个 blob 起算（8 字节对齐），解码校验版本字段、`deny_unknown_fields`、偏移连续无重叠且 blob 区恰好填满到尾部。
 - 确定性/完整性/篡改/截断测试在 `build::tests`；`pack-tool equivalence --synthetic` 独立于 ROM 运行。

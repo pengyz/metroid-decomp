@@ -29,8 +29,7 @@ pub const DOOR_RIGHT_PIXEL_X: i32 = 240;
 /// `passable` 保留迁移期旧 `tile_passable` 的逐 tile 值（转换器派生），
 /// 运行时直接读取此字段而不是 tile id 魔法数；`collision_type`/`behavior_type`
 /// 为 NES 迁移期的 `None`（authored 字段）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TileCell {
     /// tile 索引（NES 迁移中保持原 u16 值，不重编号）。
     pub tile_id: u16,
@@ -73,8 +72,7 @@ pub struct BlockCell {
 }
 
 /// 地图格实例身份：区域 + 地图格坐标。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RoomCellRef {
     /// 所属区域。
     pub area: AreaId,
@@ -93,8 +91,7 @@ impl RoomCellRef {
 }
 
 /// 房间类型（NES 无该字段，由 AreaHeader/特项表/门/雕像等来源派生或 authored）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RoomType {
     /// 普通房间。
     Normal,
@@ -111,8 +108,7 @@ pub enum RoomType {
 }
 
 /// 房间流对象段中的敌人记录（canonical 像素坐标）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EnemySpawn {
     /// 目标槽号（b0 高 4 位）。
     pub slot: u8,
@@ -127,8 +123,7 @@ pub struct EnemySpawn {
 }
 
 /// 房间流对象段中的管道虫重生点（canonical 像素坐标）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PipeBugHoleSpawn {
     /// 目标敌槽字节偏移。
     pub enemy_slot: u8,
@@ -141,19 +136,17 @@ pub struct PipeBugHoleSpawn {
 }
 
 /// 房间流对象段中的雕像记录（无坐标，出现即两座像）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatueSpawn {
     /// 雕像类型。
-    #[cfg_attr(feature = "serde", serde(rename = "statue"))]
+    #[serde(rename = "statue")]
     pub kind: StatueKind,
 }
 
 /// 门模板（房间流对象段或特项表类型 9）。
 ///
 /// 位置固定：左门 `x=$10`、右门 `x=$F0`、`y=$68`；不含目标房间（由地图格与滚屏语义解析）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DoorTemplate {
     /// 门在房间哪侧。
     pub side: DoorSide,
@@ -168,8 +161,8 @@ pub struct DoorTemplate {
 }
 
 /// 房间定义中的对象记录（保持房间流出现顺序）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoomObject {
     /// 敌人实体。
@@ -183,8 +176,8 @@ pub enum RoomObject {
 }
 
 /// 现代交互对象（schema v2；不进入传统对象段）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModernObject {
     /// 存档站。
@@ -204,8 +197,7 @@ pub enum ModernObject {
 }
 
 /// 当前地图格上的 PowerUp 特项。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PowerUpSpawn {
     /// 道具类型。
     pub kind: ItemKind,
@@ -216,8 +208,8 @@ pub struct PowerUpSpawn {
 }
 
 /// 当前地图格上的 Tourian 特项。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TourianSpawn {
     /// 炮台（instruction list + 像素位置）。
@@ -244,8 +236,8 @@ pub enum TourianSpawn {
 }
 
 /// 当前地图格上的敌人池特项（handler 1/3）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpecialSpawn {
     /// `SpawnMapEnemy 07:EDF8`（Squeept 记录；`position` 保留原始位置字节）。
@@ -262,8 +254,7 @@ pub enum SpecialSpawn {
 }
 
 /// 特项表中的一条电梯记录（原始类型字节 + 解码语义）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ElevatorRecord {
     /// 原始 `ElevatorType` 字节（`$8F` 结局、bit7 上行、低半字节区号）。
     pub raw_type: u8,
@@ -276,8 +267,7 @@ pub struct ElevatorRecord {
 }
 
 /// 地图格特有的特项（来自逐格特项表；同一 `RoomDefinition` 在不同格可有不同特项）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct CellSpecials {
     /// 特项表类型 9 的门记录（按特项表顺序）。
     pub special_doors: Vec<DoorTemplate>,
@@ -294,8 +284,7 @@ pub struct CellSpecials {
 }
 
 /// 房间静态定义（唯一房间模板；由 `RoomKey` 标识）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct RoomDefinition {
     /// 房间身份（区域 + 房号）。
     pub key: RoomKey,
@@ -403,8 +392,7 @@ impl RoomDefinition {
 }
 
 /// 地图格上的房间实例（同一 `RoomDefinition` 可在多格复用）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct RoomInstance {
     /// 实例所在区域与地图格。
     pub cell: RoomCellRef,
@@ -418,8 +406,7 @@ pub struct RoomInstance {
 ///
 /// `raw_room_number` 永远保留（含 `$FF` 空房与越界房号）；只有房号在区域
 /// 房表存在时才为 `Some(RoomInstance)`。越界格不算空房，不得静默丢弃。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AreaMapCell {
     /// 原始房号字节（`$FF` = 空）。
     pub raw_room_number: u8,
@@ -428,8 +415,7 @@ pub struct AreaMapCell {
 }
 
 /// 每区独立的地图网格（默认 32×32，参数化）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AreaMapGrid {
     /// 所属区域。
     pub area: AreaId,
@@ -495,8 +481,7 @@ impl AreaMapGrid {
 }
 
 /// 区域定义（`AreaHeader` 派生字段 + 起始格/名）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AreaDefinition {
     /// 区域身份。
     pub area: AreaId,
@@ -517,8 +502,7 @@ pub struct AreaDefinition {
 }
 
 /// 边目标未解析原因。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnresolvedReason {
     /// 目标格为空房（raw=`$FF`）。
     EmptyCell,
@@ -531,8 +515,7 @@ pub enum UnresolvedReason {
 }
 
 /// 门边（含目标解析结果；未解析时保留原始记录索引与原因）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct DoorEdge {
     /// 源地图格实例。
     pub source: RoomCellRef,
@@ -555,8 +538,7 @@ pub struct DoorEdge {
 }
 
 /// 电梯边（全 11 条特项保留；legacy_quirk 不进入正常连接）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ElevatorEdge {
     /// 源地图格实例。
     pub source: RoomCellRef,
@@ -584,8 +566,7 @@ pub struct ElevatorEdge {
 }
 
 /// 开放过渡边（无门邻格；由 `AreaMapGrid` + 房间边界规则静态派生）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct OpenEdge {
     /// 源地图格实例。
     pub source: RoomCellRef,
@@ -600,8 +581,7 @@ pub struct OpenEdge {
 }
 
 /// 房间图（显式门/电梯/开放过渡边；规则无关查询）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoomGraph {
     /// 门边（含 unresolved 记录）。
     pub door_edges: Vec<DoorEdge>,
@@ -612,8 +592,8 @@ pub struct RoomGraph {
 }
 
 /// 资产类别。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AssetKind {
     /// tileset 元数据/图块集。
@@ -633,8 +613,7 @@ pub enum AssetKind {
 }
 
 /// 资产来源。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum AssetSource {
     /// 由 NES ROM 在构建期生成（不入库）。
     GeneratedFromRom {
@@ -649,8 +628,7 @@ pub enum AssetSource {
 }
 
 /// 资产引用（v2 全局资产表条目；`id` 为稳定逻辑编号）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AssetRef {
     /// 全局资产编号（NES 固定 0..=999；项目 1000..=65535）。
     pub id: u16,
@@ -671,8 +649,7 @@ pub struct AssetRef {
 }
 
 /// 帧表元素（现代动作帧的已解析几何；数值类型，无 render 依赖）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FrameElement {
     /// 资产 id（NES 精灵页为 6）。
     pub asset: u16,
@@ -693,8 +670,7 @@ pub struct FrameElement {
 }
 
 /// 帧包围盒（可选元数据）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BBox {
     /// 左上角 x。
     pub x: i32,
@@ -707,8 +683,7 @@ pub struct BBox {
 }
 
 /// 单个动作帧。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
     /// 帧名。
     pub name: String,
@@ -719,8 +694,7 @@ pub struct Frame {
 }
 
 /// 现代动作帧表。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FrameTable {
     /// 表名。
     pub name: String,
@@ -729,8 +703,7 @@ pub struct FrameTable {
 }
 
 /// 转换报告（计数与异常清单摘要；详细字段级报告由 Task 4 产出）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct ConversionReport {
     /// 转换的房间定义数。
     pub rooms_converted: usize,
@@ -747,8 +720,7 @@ pub struct ConversionReport {
 }
 
 /// 版本化内容包：运行时唯一内容模型。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ContentPack {
     /// schema 版本（`CONTENT_SCHEMA_VERSION`）。
     pub schema_version: u32,
@@ -823,7 +795,6 @@ impl ContentPack {
     }
 
     /// 规范 JSON 序列化（`checksum` 置空后序列化，供 canonical checksum 计算）。
-    #[cfg(feature = "serde")]
     #[must_use]
     pub fn canonical_json(&self) -> String {
         let mut clone = self.clone();
@@ -832,34 +803,29 @@ impl ContentPack {
     }
 
     /// 规范 checksum（规范 JSON 的 sha256）。
-    #[cfg(feature = "serde")]
     #[must_use]
     pub fn canonical_checksum(&self) -> String {
         crate::hash::sha256_hex(self.canonical_json().as_bytes())
     }
 
     /// 重新计算并写入 checksum（构建器/测试用）。
-    #[cfg(feature = "serde")]
     pub fn reseal(&mut self) {
         self.checksum = self.canonical_checksum();
     }
 
     /// 校验 `checksum` 是否等于当前规范 checksum。
-    #[cfg(feature = "serde")]
     #[must_use]
     pub fn verify_checksum(&self) -> bool {
         self.checksum == self.canonical_checksum()
     }
 
     /// JSON 序列化（带 checksum）。
-    #[cfg(feature = "serde")]
     #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("ContentPack serialization must succeed")
     }
 
     /// JSON 反序列化。
-    #[cfg(feature = "serde")]
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
     }

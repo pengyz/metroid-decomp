@@ -745,8 +745,7 @@ mod tests {
 // 方向码到语义方向的映射只在装载/契约边界使用。
 
 /// 滚动方向。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ScrollDirection {
     Up,
     Down,

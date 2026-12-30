@@ -14,6 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 game-data = { path = "../game-data", features = ["extract"] }
-game-core = { path = "../game-core", features = ["serde"] }
+game-core = { path = "../game-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

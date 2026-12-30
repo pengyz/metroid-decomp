@@ -129,8 +129,7 @@ impl SfxId {
 }
 
 /// 区域/标题音乐的语义标识（顺序与曲头偏移表一致）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MusicId {
     Ridley,
     Tourian,

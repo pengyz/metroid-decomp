@@ -1,8 +1,7 @@
 //! 道具与道具历史的语义类型。
 
 /// 道具种类（与能力/装备/历史记录使用同一稳定语义编号）。
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ItemKind {
     Bombs,
     HighJump,

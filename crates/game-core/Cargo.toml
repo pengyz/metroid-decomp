@@ -8,12 +8,8 @@ description = "NES 保真规则内核：玩家、敌人、房间/门/电梯/滚�
 # 不依赖平台/呈现/旧核心；后续 Task 增 content/flow/player/sim 模块。
 [dependencies]
 game-data = { path = "../game-data" }
-serde = { version = "1.0", features = ["derive"], optional = true }
-serde_json = { version = "1.0", optional = true }
-
-[features]
-default = ["serde"]
-serde = ["dep:serde", "dep:serde_json"]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [lib]
 name = "game_core"
