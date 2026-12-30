@@ -1,6 +1,6 @@
 # 房间内容格式规格（MZM 对齐，NES 迁移）
 
-> 状态：2026-12-30 Task 2 草稿（去 NES 方案 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` Task 2）。
+> 状态：2026-12-30 Task 2 草稿（去 NES 方案 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` Task 2）；2026-12-31 Task 4.5 起 **schema v2**（`serde` feature、`modern_objects`、全局 `assets: Vec<AssetRef>`、帧表数值类型、`ConversionReport` 移出 `ContentPack`、resolver 新分类、canonical checksum；见 §8）。
 > 所有者：`game-core::content::format`（唯一内容模型；纯值对象/查询/投影，不读 ROM、不依赖 `game-data`、不接运行时）。
 > 参考（仅格式/设计参考，不复制代码与数据）：`refs/mzm/include/structs/{room.h,connection.h,scroll.h,clipdata.h,minimap.h}`、`docs/findings/mzm-resource-room-rendering-analysis.md`。
 > 关联：`docs/spec/room-data-format.md`（NES 输入格式）、`docs/design/concept-ownership.md`、`docs/design/legacy-retirement-ledger.md`。
@@ -26,7 +26,7 @@
   Tourian 炮台 `p=args[0]`：`x=((p<<4)&0xFF)|7`、`y=(p&0xF0)|7`。像素值不得压缩成 block 坐标。
 - **地图格坐标**：每区一张 `AreaMapGrid`（默认 32×32，参数化），`(map_x, map_y)` 为世界图屏幕格。
   区域间不共享同一张网格；NES 的 5 区共用 WorldMap 由转换器拆为每区独立网格。
-- **身份**：房间定义身份 = `RoomKey{area, index}`（复用现有类型）；地图格实例身份 = `RoomCellRef{area, map_x, map_y}`
+- **身份**：房间定义身份 = `RoomKey{area, index}`（复用现有类型；NES 房号 `0..=46`，项目新增房 `128..=254`，`47..=127` 保留并由 validate 拒绝，`255` 保留为无房）；地图格实例身份 = `RoomCellRef{area, map_x, map_y}`
   （`RoomCellRef` 含区域 + 地图格，门/电梯/开放边的 key 均以实例为准，同一 `RoomKey` 可在多格复用）。
 - **越界房号**：`AreaMapCell.raw_room_number` 永远保留原始字节（含 `$FF` 空房）；仅当房号在区域房表存在
   且非 `$FF` 时才为 `Some(RoomInstance)`。越界格保留 raw、instance=None（见 §4.4）。
@@ -38,14 +38,14 @@
 | `TileCell` | `tile_id:u16, palette:u8, passable:bool, collision_type:Option<u8>, behavior_type:Option<u8>` | NES 迁移：前 3 字段来自旧 `RoomCell`（tile 经 metatile+结构叠加后解析，`passable = tile_id>=160` 由转换器派生并存入）；后 2 字段 NES 迁移为 `None`（authored，非 NES 字段） |
 | `BlockCell` | `passable_submask:u8, collision_type:Option<u8>, behavior_type:Option<u8>` | 由 `RoomDefinition::block(s)` 派生；保留 MZM clipdata 的 16px 视图，不存储 |
 | `RoomCellRef` | `area: AreaId, map_x:u8, map_y:u8` | 地图格实例身份 |
-| `RoomType` | `Normal, Start, Elevator, Boss, Save, Map` | 派生/authored（NES 无字段；后两类来自房表/特项表/门/雕像等综合判定） |
+| `RoomType` | `Normal, Start, Elevator, Boss, Save, Map` | **authored**（源显式填写；NES 转换暂仅派生 Start/Normal，其余由后续 authored 内容细化） |
 | `EnemySpawn` | `slot:u8, enemy_type:u8, special_attributes:u8, pixel_x:i32, pixel_y:i32` | 房间流对象段 3 字节 |
 | `PipeBugHoleSpawn` | `enemy_slot:u8, enemy_type:u8, pixel_x:i32, pixel_y:i32` | 对象段 |
 | `StatueSpawn` | `kind: StatueKind` | 对象段（无坐标，出现即两座像） |
 | `DoorTemplate` | `side: DoorSide, lock_kind: DoorKind, pixel_x:i32, pixel_y:i32, raw_record_index:u32` | 对象段或特项表 type 9；含位置常量 |
 | `RoomObject` | `Enemy(EnemySpawn) \| PipeBugHole(PipeBugHoleSpawn) \| Statue(StatueSpawn) \| Door(DoorTemplate)` | 房间流对象记录（保持出现顺序） |
 | `CellSpecials` | `special_doors, power_ups, special_spawns, elevators, tourian, palette_change` | **逐地图格**特项表；同一 `RoomDefinition` 不同格可不同 |
-| `RoomDefinition` | `key, width_tiles, height_tiles, tiles, base_palette, tileset, room_type, music, effect, objects` | 唯一房间模板（`RoomPtrs` 每项 → 一个定义） |
+| `RoomDefinition` | `key, width_tiles, height_tiles, tiles, base_palette, tileset, room_type, music, effect, objects, modern_objects` | 唯一房间模板（`RoomPtrs` 每项 → 一个定义）；`modern_objects: Vec<ModernObject>`（v2，首批 `SaveStation{pixel_x,pixel_y}`/`MapStation{pixel_x,pixel_y}`；传统 `objects` 不含现代对象） |
 | `RoomInstance` | `cell: RoomCellRef, room: RoomKey, specials: CellSpecials` | 一个地图格上的实例（NES 中 `RoomState::load(area,room,map_x,map_y,direction)` 的语义对应物） |
 | `AreaMapCell` | `raw_room_number:u8, instance:Option<RoomInstance>` | 每格原始房号 + 可选实例 |
 | `AreaMapGrid` | `area, width:u8, height:u8, cells: Vec<AreaMapCell>` | 每区独立地图网格 |
@@ -55,9 +55,12 @@
 | `ElevatorEdge` | `source:RoomCellRef, destination:ElevatorDestination, target_area:Option<AreaId>, target_cell:Option<(u8,u8)>, target:Option<RoomCellRef>, upward:bool, ending:bool, travel_screens:u8, legacy_quirk:bool, raw_record_index:u32, unresolved:Option<UnresolvedReason>` | 全 11 条特项保留；4 对正常连接 + Tourian 结局 + legacy_quirk |
 | `OpenEdge` | `source:RoomCellRef, direction:ScrollDirection, target:Option<RoomCellRef>, target_cell:Option<(u8,u8)>, unresolved:Option<UnresolvedReason>` | 无门邻格开放过渡（静态派生候选，见 §4.5） |
 | `RoomGraph` | `door_edges, elevator_edges, open_edges` | 显式连接图（规则无关查询；不保证 BFS 语义） |
-| `AssetRef` / `ContentAssets` | `id,name,byte_len` / `tilesets,palettes,sprite_pages` | 资产引用容器（Task 3 定义实际编码与字节） |
-| `ConversionReport` | `rooms_converted, instances, out_of_range_cells:BTreeMap<u8,usize>, unresolved_edges, legacy_quirks, notes` | 转换计数与异常摘要（详细字段级报告由 Task 4 产出） |
-| `ContentPack` | `schema_version, areas, grids, rooms, graph, assets, conversion_report, checksum` | 版本化内容包；`validate()` 校验内部引用完整性 |
+| `AssetRef` | `id:u16, name:String, kind:AssetKind, sha256:String, byte_len:u32, source:AssetSource, license:Option<String>, attribution:Option<String>` | v2 全局资产表条目；NES 固定 id：`0=nes.tileset.0`、`1..=5=nes.palette.0..4`、`6=nes.sprites`；项目 `1000..=65535`；blob 按 sha256 去重、逻辑 id 各自保留 source/license |
+| `AssetKind` / `AssetSource` | `Tileset, Palette, SpritePage, Image, FrameTable, Audio, Other` / `GeneratedFromRom{rom_sha256}`、`ProjectFile{path}` | v2；NES 生成资产 `license=None`，项目资产 license/source 必填 |
+| `FrameTable` / `Frame` / `FrameElement` / `BBox` | `FrameTable{name, frames}`、`Frame{name, elements, bbox}`、`FrameElement{asset:u16, index:u16, palette:u8, x:i32, y:i32, flip_h:bool, flip_v:bool, layer:i32}`、`BBox{x,y,width,height}` | v2 现代帧表数值类型（归 `game-core`，无 render 依赖）；选择条件（pose/aim/shot/animation_frame/开火臂）留 `game-render-nes`，`ARM_TILES` 静态剔除由导出器展开 |
+| `ModernObject` | `SaveStation{pixel_x,pixel_y}`、`MapStation{pixel_x,pixel_y}` | v2 现代交互物（首版） |
+| `ConversionReport` | `rooms_converted, instances, out_of_range_cells:BTreeMap<u8,usize>, unresolved_edges, legacy_quirks, notes` | 转换计数与异常摘要；**v2 起不属于 `ContentPack`**：`convert_from_assets` 返回 `(ContentPack, ConversionReport)`，`build` 返回 `(ContentPack, BuildReport)`，报告写包外 `report.json`；等价比较只比数值统计（notes 不比较） |
+| `ContentPack` | `schema_version, areas, grids, rooms, graph, assets:Vec<AssetRef>, checksum` | v2 版本化内容包（无 `conversion_report`）；`checksum` 为 canonical JSON 的 sha256（`canonical_json/canonical_checksum/reseal/verify_checksum/to_json/from_json`，`serde` feature）；`validate()` 校验内部引用完整性 |
 | `PowerUpSpawn` | `kind: ItemKind, pixel_x:i32, pixel_y:i32` | 逐格特项 type 2 |
 | `TourianSpawn` | `Cannon{instruction_list,pixel_x,pixel_y} \| MotherBrain \| Zebetite{slot} \| RinkaSpawner{spawner}` | 逐格特项 type 5..8 |
 | `SpecialSpawn` | `MapEnemy{slot,enemy_type,position} \| Mellows` | 逐格特项 type 1/3 |
@@ -98,6 +101,7 @@
   `raw_room_number` 永远保留原始字节（含 `$FF`）。
 - 当 raw 非 `$FF` 且 `< 该区 RoomPtrs 长度`：`instance = Some(RoomInstance{cell, room: RoomKey{area, index}, specials})`；
   否则 `instance = None`（越界房号不算空房，保留 raw，见 §4.4）。
+- 作者内容（`data/content/`，v2）：每个有实例格 `raw_room_number == instance.room.index` 且 `instance.room.area == grid.area`；`raw_only_cells` 只用于 seed 导入/越界 raw 保留；同格两列表不重叠。
 - `CellSpecials` 来自该格 `SpecItmsTbl` 特项链（按 (map_x,map_y) 选择）：
   - type 2（PowerUp）→ `PowerUpSpawn{kind, pixel_x, pixel_y}`（`kind` 由旧 `ItemKind` 映射；用 `RoomPowerUpRecord` 的像素公式）；
   - type 9（特项门）→ `special_doors` 的 `DoorTemplate`（同对象段门字段，`raw_record_index`=特项记录下标）；
@@ -112,7 +116,7 @@
 - 对每个实例，遍历其门模板（`objects` 中 `RoomObject::Door` + `specials.special_doors`），生成一条 `DoorEdge`：
   - source = 该实例 `RoomCellRef`；side/pixel_position/lock_kind/raw_record_index 取自模板；
   - 目标格：`Left` → `(map_x-1, map_y)`（同区），`Right` → `(map_x+1, map_y)`（同区）；
-    越界 → `unresolved=OutOfBounds`；目标格 raw=`$FF` → `EmptyCell`；目标格 raw 越界（无实例）→ `OutOfRangeRoom`；其它 → `NoInstance`（`validate()` 只要求无 target 的 DoorEdge/OpenEdge 必须有 `unresolved`；ElevatorEdge 仅在非 ending、非 legacy_quirk 时要求）；
+    统一 resolver（v2）：越界 → `OutOfBounds`；目标格 `instance Some` → `Ok`；`raw==255` → `EmptyCell`；`raw!=255 && 无 instance` 且该区存在 `index==raw` 的房间 → `NoInstance`，否则 → `OutOfRangeRoom`（seed 277 越界格仍为 `OutOfRangeRoom`；`validate()` 要求无 target 的 DoorEdge/OpenEdge 必须有 `unresolved`；ElevatorEdge 仅在非 ending、非 legacy_quirk 时要求）；
   - 目标实例存在 → `target=Some(RoomCellRef)`；`target_side=Some(opposite(side))`；
     `arrival_pixel=Some((opposite_side 常量 x, DOOR_PIXEL_Y))`（Left 门到达目标右侧 → x=240；Right 门到达目标左侧 → x=16）。
 - `DoorEdge` 键按 `(source, side, raw_record_index)` 唯一；同一实例多门记录各自保留。
@@ -139,9 +143,8 @@
   存档/地图房证据综合派生（NES 无字段；转换器标注 `derived` 并在报告列明规则）。
 - `music`/`effect`/`tileset`：NES 无对应字段的为 `None`（authored 由后续内容包填充）；
   能由 NES 数据派生的（如区域音乐 flag）标注 `derived`。
-- `ContentAssets`：tileset/调色板/精灵页引用（`AssetRef{id,name,byte_len}`）；Task 3 生成实际字节并写入字节长度；
-  等价证明要求字节级一致（资产编码规则由 Task 3 记录，不改变本格式语义）。
-- `checksum`：确定性构建的内容哈希字符串（Task 3 计算；同输入必须同输出）。
+- 全局资产表（v2）：`ContentPack.assets: Vec<AssetRef>`（NES 固定 id 0/1..=5/6，项目 1000+）；转换器生成 NES 资产的 name/kind/sha256/byte_len/source=GeneratedFromRom{rom_sha256}/license=None；`FrameTable` 由内容源 `frames/<name>.json` 编译（数值类型，当前转换器暂空）。
+- `checksum`：canonical JSON（`checksum` 置空后 serde_json 序列化）的 sha256（`canonical_checksum`/`reseal`；同输入必须同输出）；不再使用 Debug 串。
 
 ## 5. 新旧格式逻辑等价定义（Task 4 门禁）
 
@@ -192,9 +195,9 @@ D_new 为转换器输出的 `ContentPack`。等价 = 以下全部成立且字段
 | 邻格开放过渡候选 | `RoomGraph.open_edges` | derived（非可达断言） |
 | clipdata/block 碰撞视图 | `RoomDefinition::block(s)`（`BlockCell`） | derived（不存储） |
 | 房间类型/音乐/效果/tileset | `RoomDefinition.room_type/music/effect/tileset` | derived/authored |
-| 资产字节引用 | `ContentAssets.tilesets/palettes/sprite_pages`（`AssetRef`） | old(字节)/Task 3 编码 |
-| 房间/格/边计数与异常 | `ConversionReport.rooms_converted/instances/out_of_range_cells/unresolved_edges/legacy_quirks/notes` | derived |
-| 内容包哈希 | `ContentPack.checksum`（确定性 sha256 字符串） | derived（Task 3 计算） |
+| 资产引用 | `ContentPack.assets: Vec<AssetRef>`（v2 全局表，NES 固定 id/kind/sha256/source） | old(字节)/Task 3 编码 |
+| 房间/格/边计数与异常 | `ConversionReport`（包外报告；数值统计参与比较，notes 不参与） | derived |
+| 内容包哈希 | `ContentPack.checksum`（canonical JSON sha256，非 Debug 串） | derived（Task 3 计算） |
 
 **仍为 NES 派生表（暂留 game-data，不进入 ContentPack）**：区域敌人数值/动画/移动表（`enemy_*` 系列）、
 密码表（`password`）、标题/音频流表（`music_*`/`song_stream`/`sound_*`）、Samus 图形/调色板表（`gfx_*`/`palette_*`）、
@@ -205,9 +208,13 @@ ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 aut
 
 ## 6. 校验与查询 API（本 Task 已实现）
 
-- `ContentPack::validate() -> Result<(), Vec<String>>`：schema 版本、checksum 非空、房间尺寸/格数/key 唯一、
-  `DoorTemplate` 位置常量与 side 一致、网格宽高/长度、实例 cell 一致且引用存在的房间、门/电梯/开放边 source/target
-  均为已有实例、无 target 的边必须有 `unresolved` 原因；错误输出确定性顺序（`Vec<String>`）。
+- `ContentPack::validate() -> Result<(), Vec<String>>`（v2）：schema 版本==`CONTENT_SCHEMA_VERSION`(2)、checksum 非空且由 failed构造，
+  全局资产 id 唯一/name/sha256 非空、`GeneratedFromRom` id<1000 且 rom_sha256 非空、`ProjectFile` id>=1000 且 path/license 非空；
+  房间 key 唯一且 index∈`0..=46`∪`128..=254`、尺寸 `32×30` 且 tiles 长度匹配、门模板位置常量与 side 一致；
+  网格宽高/长度一致、实例 cell 自洽且 `instance.room.area==grid.area`、`raw_room_number==instance.room.index`、
+  实例引用存在房间；`areas` 的 `start_cell` 必须有实例且 `start_room==instance.room` 且房间存在、area 不重复；
+  门/电梯/开放边 source/target 均为已有实例（无 target 必须带 `unresolved`；电梯仅 `!ending && !legacy_quirk` 要求）；
+  错误输出确定性顺序（`Vec<String>`）。`validate()` 不比较 checksum 值（由 `verify_checksum()`/`reseal()` 负责）。
 - `RoomDefinition::tile/block/blocks`；`AreaMapGrid::empty/cell/set_cell/instance`；`ContentPack::room/grid`。
 - 单测（`content::format`）：block 2×2 子掩码与类型聚合、奇数边界、网格 raw 保留与越界 instance=None、
   fixture `validate()` 通过、断引用/缺 checksum/格数不符被拒绝。
@@ -223,3 +230,11 @@ ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 aut
 - 后续：Task 4 `content-equivalence` 门禁（`data/status/baselines/content_equivalence.json`，缺 ROM 显式 SKIP+生成命令+synthetic 常跑）；
   Task 5 运行时切换 + `SaveSnapshotV4` + 渲染适配（§3.4 计划）；Task 7 现代化地图暂缓。
 - 本 Task **不接运行时**：现有 `RoomState`/`load_room_layout`/`Sim` 行为不变；Task 5 才切换。
+
+## 8. 2026-12-31 schema v2 更新（Task 4.5，进行中）
+
+- `CONTENT_SCHEMA_VERSION = 2`；`serde` feature（`serde`/`serde_json` optional 依赖）提供 `canonical_json`/`canonical_checksum`/`reseal`/`verify_checksum`/`to_json`/`from_json`；codecs 相关类型（`AreaId/RoomKey/DoorSide/DoorKind/ElevatorDestination/ItemKind/MusicId/ScrollDirection/StatueKind`）加 `cfg_attr(feature="serde", derive(Serialize, Deserialize))`。
+- 新增：`ModernObject`、`RoomDefinition.modern_objects`、`AssetKind`、`AssetSource`、`AssetRef` 全字段、`FrameTable/Frame/FrameElement/BBox`；`ContentPack.assets` 改为全局 `Vec<AssetRef>` 且 `conversion_report` 移出包；`ConversionReport` 仍定义于 `format.rs`（包外报告）。
+- 资产 id：NES 固定 `0=nes.tileset.0`、`1..=5=nes.palette.0..4`、`6=nes.sprites`；项目 `1000..=65535`。`convert_from_assets()` 产出 7 条 NES 资产（sha256/byte_len/`GeneratedFromRom{rom_sha256}`），`checksum` 由 `reseal()` 计算。
+- resolver：`AreaMapGrid::resolve_cell_target(x,y,room_exists)` 与 `ContentPack::resolve_cell_target(area,x,y)` 采用 §4.3 新分类（instance→Ok；raw==255→EmptyCell；raw!=255 无 instance 且该区存在该 index 房间→NoInstance；否则→OutOfRangeRoom）。转换器内部传 `usize::from(raw) < room_count` 以保持 seed 越界分类；作者内容/运行时用 `ContentPack` 房间集合判定。
+- 验收：`crates/game-core` 7 个 format 单测 + `crates/pack-tool` 7 个转换/等价单测通过；`content-equivalence` 比较 v2（schema=2，checksum `04d74e24718d48229b8b6844634bfa60b811a99a14ad4f25d06a3efe8dab53cd`，rooms=193/instances=2278/door_edges=1386/elevator_edges=11/open_edges=9112/legacy_quirks=2/unresolved_edges=3604/comparisons=15835，0 diff）；v2 基线在 Task 4.5 重算并单独 commit 说明。内容源编译/import-nes/build/asset provider/`content-boundary` 门禁/`content-pack-format.md` 为 Task 4.5 后续切片。

@@ -1,0 +1,51 @@
+# 内容包运行产物格式（MDPK，Task 4.5）
+
+> 来源：`docs/design/content-sources-and-overrides.md` §3.2；Task 4.5 实施细化。**本文件是内容构建产物格式的唯一规格**（`ContentPack` 数据模型见 `docs/spec/room-content-format.md`）。发布产物只写入 `target/`，不入库。
+
+## 1. dev bundle（`pack-tool build --profile dev --out target/content`）
+
+```
+target/content/dev/
+  content.json          # 规范 ContentPack JSON（schema v2，含 checksum；无报告字段）
+  assets/index.json     # 资产 id/name/kind/sha256/byte_len/source/license/attribution + blob 文件路径
+  assets/<sha256>.<ext> # content-addressed blobs（按 sha256 去重；ext: png/json/bin 等）
+target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
+```
+
+## 2. release pack（`pack-tool build --profile release --out target/content`）
+
+单个文件 `target/content/content.pak`（无先导长度也可独立解析）：
+
+| 偏移 | 字段 | 说明 |
+|---|---|---|
+| 0 | `magic: [u8;4]` | `MDPK` |
+| 4 | `pack_format_version: u16` | `1`（与 `CONTENT_SCHEMA_VERSION` 独立） |
+| 6 | `flags: u16` | `0`（保留） |
+| 8 | `index_len: u32`（小端） | 其后 JSON 索引字节长度 |
+| 12 | `index_json: [u8; index_len]` | 规范 JSON 索引（见下） |
+| 12+index_len | 对齐到 8 字节后的 blobs | 按 `sha256` 字典序排序；每个 blob 原始字节；重复 sha256 只存一份 |
+| 末尾 32B | `integrity_sha256: [u8;32]` | 覆盖以上全部字节（含 blobs）的 sha256；解码前校验 |
+
+`index_json` 规范字段（serde 序列化，键序稳定）：
+
+```json
+{
+  "content_schema_version": 2,
+  "pack_format_version": 1,
+  "content_pack": { "...ContentPack（checksum 已计算）..." },
+  "assets": [
+    { "id": 0, "sha256": "…", "kind": "Tileset", "byte_len": 4, "offset": 8, "ext": "bin" }
+  ]
+}
+```
+
+- `offset` 是 blob 在**解码后偏移表**中的位置（从第一个 blob 起算，文件绝对偏移 = `12+index_len` 向上对齐 8 字节 + `offset`）；blobs 解码后拼接顺序同 `assets` 按 sha256 排序。
+- 解码等价：dev bundle 与 release pack 解码出**相同 `ContentPack`**（canonical checksum 相等；`pack-tool verify-content` 断言）。
+- 完整性：`integrity_sha256` 校验失败报错；截断/多余字节报错；`content_schema_version != CONTENT_SCHEMA_VERSION` 报错。
+- 确定性：同输入两次构建字节全等（index 键序/资产排序/对齐/尾部 hash 全部确定性）。
+- release 构建也写包外 `target/content/report.json`（BuildReport）；不嵌入 `ContentPack`。
+
+## 3. 校验清单
+
+- `magic`/version/flags/index_len 边界；JSON 解析严格（未知字段按 `serde` 规则拒绝或记录）；index 内 sha256/byte_len/offset 连续且无重叠；每个 blob 的 sha256 与文件名一致；尾部完整性 hash 覆盖全部前导字节；`ContentPack::validate()` 通过；`verify_checksum()` 通过。
+- 测试（Task 4.5）：dev/release 往返一致；损坏尾部 hash FAIL；篡改 blob FAIL；截断 FAIL；不同构建两次字节一致；缺 blob FAIL。
