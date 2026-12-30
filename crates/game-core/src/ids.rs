@@ -4,6 +4,7 @@
 //! （例如 `area + 1` 这种跨区域跳转是内容包的事，不是领域规则）。
 
 /// 区域编号。原版有若干区域，编号只是内容包里的键；领域层不解释其含义。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AreaId(u8);
 
@@ -30,6 +31,7 @@ impl AreaId {
 /// 房间身份 = 区域 + 区域内的房间序号。
 ///
 /// 房间序号在同一区域内唯一；跨区域比较只在内容包里成立。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RoomKey {
     /// 所属区域。

@@ -8,6 +8,7 @@ use crate::ability::AbilitySet;
 use crate::world::Minimap;
 
 /// 两座 Boss 雕像的语义身份。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatueKind {
     Kraid,

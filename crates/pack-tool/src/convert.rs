@@ -9,10 +9,10 @@
 use std::collections::BTreeMap;
 
 use game_core::content::{
-    self, AreaDefinition, AreaMapGrid, AssetRef, CellSpecials, ContentAssets, ContentPack, ConversionReport, DoorEdge,
-    DoorTemplate, ElevatorEdge, ElevatorRecord, OpenEdge, PowerUpSpawn, RoomCellRef, RoomDefinition, RoomGraph,
-    RoomInstance, RoomObject, RoomType, SpecialSpawn, TileCell, TourianSpawn, UnresolvedReason, CONTENT_SCHEMA_VERSION,
-    DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
+    self, AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
+    DoorEdge, DoorTemplate, ElevatorEdge, ElevatorRecord, OpenEdge, PowerUpSpawn, RoomCellRef, RoomDefinition,
+    RoomGraph, RoomInstance, RoomObject, RoomType, SpecialSpawn, TileCell, TourianSpawn, UnresolvedReason,
+    CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
 };
 use game_core::room::{decode_door_info, decode_elevator_info};
 use game_core::{AreaId, DoorSide, ElevatorDestination, ItemKind, RoomKey, ScrollDirection};
@@ -30,9 +30,11 @@ pub const MAP_SIDE: usize = 32;
 const LEGACY_ELEVATOR_RAW: u8 = 129;
 /// 结局电梯原始类型字节（`$8F`）。
 const ENDING_ELEVATOR_RAW: u8 = 143;
+/// NES ROM 身份锚点（数据源完整性；不参与内容内容 checksum）。
+pub const NES_ROM_SHA256: &str = "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6";
 
-/// 转换结果。
-pub fn convert_from_assets() -> Result<ContentPack, String> {
+/// 转换结果（运行内容包 + 独立转换报告；报告不进入运行时 ContentPack）。
+pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> {
     if !assets::ensure_ready() {
         return Err(
             "game-data 资产包未就绪：先运行 `cargo run -p pack-tool -- extract --rom <rom> --out assets/metroid.pack`"
@@ -129,6 +131,7 @@ pub fn convert_from_assets() -> Result<ContentPack, String> {
                 music: None,
                 effect: None,
                 objects,
+                modern_objects: Vec::new(),
             });
         }
         report.rooms_converted += room_count;
@@ -194,28 +197,50 @@ pub fn convert_from_assets() -> Result<ContentPack, String> {
         "legacy_quirk 电梯仅保留原始记录，不构成正常可乘连接".to_string(),
     ];
 
-    let assets = ContentAssets {
-        tilesets: vec![AssetRef {
-            id: 0,
-            name: "nes_gfx_data".to_string(),
-            byte_len: assets::gfx_data().len() as u32,
-        }],
-        palettes: (0..AREA_COUNT)
-            .map(|bank| {
-                let len = assets::palette_stream(bank, 0).map_or(0usize, |stream| stream.len());
-                AssetRef {
-                    id: bank as u16,
-                    name: format!("nes_palette_bank{bank}_first"),
-                    byte_len: len as u32,
-                }
-            })
-            .collect(),
-        sprite_pages: vec![AssetRef {
-            id: 0,
-            name: "nes_sprite_data".to_string(),
-            byte_len: assets::sprite_data().len() as u32,
-        }],
-    };
+    let rom_sha256 = NES_ROM_SHA256.to_string();
+    let mut assets_vec = Vec::new();
+    let gfx = assets::gfx_data();
+    assets_vec.push(AssetRef {
+        id: 0,
+        name: "nes.tileset.0".to_string(),
+        kind: AssetKind::Tileset,
+        sha256: game_core::hash::sha256_hex(gfx),
+        byte_len: gfx.len() as u32,
+        source: AssetSource::GeneratedFromRom {
+            rom_sha256: rom_sha256.clone(),
+        },
+        license: None,
+        attribution: None,
+    });
+    for bank in 0..AREA_COUNT {
+        let stream = assets::palette_stream(bank, 0).unwrap_or(&[]);
+        assets_vec.push(AssetRef {
+            id: 1 + bank as u16,
+            name: format!("nes.palette.{bank}"),
+            kind: AssetKind::Palette,
+            sha256: game_core::hash::sha256_hex(stream),
+            byte_len: stream.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha256.clone(),
+            },
+            license: None,
+            attribution: None,
+        });
+    }
+    let sprites = assets::sprite_data();
+    assets_vec.push(AssetRef {
+        id: 6,
+        name: "nes.sprites".to_string(),
+        kind: AssetKind::SpritePage,
+        sha256: game_core::hash::sha256_hex(sprites),
+        byte_len: sprites.len() as u32,
+        source: AssetSource::GeneratedFromRom {
+            rom_sha256: rom_sha256.clone(),
+        },
+        license: None,
+        attribution: None,
+    });
+    assets_vec.sort_by_key(|asset| asset.id);
 
     let mut pack = ContentPack {
         schema_version: CONTENT_SCHEMA_VERSION,
@@ -223,15 +248,16 @@ pub fn convert_from_assets() -> Result<ContentPack, String> {
         grids,
         rooms,
         graph,
-        assets,
-        conversion_report: report,
+        assets: assets_vec,
         checksum: String::new(),
     };
-    let bytes = format!("{pack:?}");
-    pack.checksum = game_core::hash::sha256_hex(bytes.as_bytes());
+    pack.reseal();
+    if !pack.verify_checksum() {
+        return Err("转换结果 canonical checksum 自检失败".to_string());
+    }
     pack.validate()
         .map_err(|errors| format!("转换结果未通过 validate(): {}", errors.join("; ")))?;
-    Ok(pack)
+    Ok((pack, report))
 }
 
 /// 将某一地图格的特项表条目转换为 `CellSpecials`。
@@ -311,23 +337,7 @@ pub fn resolve_cell_target(
     y: u8,
     room_count: usize,
 ) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
-    if x >= grid.width || y >= grid.height {
-        return (None, Some(UnresolvedReason::OutOfBounds));
-    }
-    let Some(cell) = grid.cell(x, y) else {
-        return (None, Some(UnresolvedReason::OutOfBounds));
-    };
-    if cell.raw_room_number == 255 {
-        return (None, Some(UnresolvedReason::EmptyCell));
-    }
-    if let Some(instance) = &cell.instance {
-        return (Some(instance.cell), None);
-    }
-    if usize::from(cell.raw_room_number) >= room_count {
-        (None, Some(UnresolvedReason::OutOfRangeRoom))
-    } else {
-        (None, Some(UnresolvedReason::NoInstance))
-    }
+    grid.resolve_cell_target(x, y, |raw| usize::from(raw) < room_count)
 }
 
 /// 解析门在相邻格（同区）的目标实例。
@@ -621,7 +631,7 @@ mod tests {
         if !assets::ensure_ready() {
             return;
         }
-        let pack = convert_from_assets().expect("conversion");
+        let (pack, report) = convert_from_assets().expect("conversion");
         assert_eq!(pack.schema_version, CONTENT_SCHEMA_VERSION);
         assert_eq!(pack.areas.len(), 5);
         assert_eq!(pack.grids.len(), 5);
@@ -644,16 +654,24 @@ mod tests {
                 .count(),
             8
         );
-        assert_eq!(pack.conversion_report.instances, 2278);
-        assert_eq!(pack.conversion_report.out_of_range_cells.get(&0), None);
-        assert_eq!(pack.conversion_report.out_of_range_cells.get(&1), Some(&1));
-        assert_eq!(pack.conversion_report.out_of_range_cells.get(&2), Some(&50));
-        assert_eq!(pack.conversion_report.out_of_range_cells.get(&3), Some(&210));
-        assert_eq!(pack.conversion_report.out_of_range_cells.get(&4), Some(&16));
+        assert_eq!(report.instances, 2278);
+        assert_eq!(report.out_of_range_cells.get(&0), None);
+        assert_eq!(report.out_of_range_cells.get(&1), Some(&1));
+        assert_eq!(report.out_of_range_cells.get(&2), Some(&50));
+        assert_eq!(report.out_of_range_cells.get(&3), Some(&210));
+        assert_eq!(report.out_of_range_cells.get(&4), Some(&16));
         assert!(pack.validate().is_ok());
         assert_eq!(pack.checksum.len(), 64);
-        let again = convert_from_assets().expect("second conversion");
+        assert!(pack.verify_checksum());
+        assert_eq!(pack.assets.len(), 7);
+        assert_eq!(pack.assets[0].id, 0);
+        assert_eq!(pack.assets[0].kind, AssetKind::Tileset);
+        assert_eq!(pack.assets[1].kind, AssetKind::Palette);
+        assert_eq!(pack.assets[6].id, 6);
+        assert_eq!(pack.assets[6].kind, AssetKind::SpritePage);
+        let (again, again_report) = convert_from_assets().expect("second conversion");
         assert_eq!(pack.checksum, again.checksum);
+        assert_eq!(report, again_report);
     }
 
     #[test]

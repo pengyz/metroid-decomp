@@ -11,10 +11,10 @@
 use std::collections::BTreeMap;
 
 use game_core::content::{
-    AreaDefinition, AreaMapGrid, AssetRef, CellSpecials, ContentAssets, ContentPack, ConversionReport, DoorEdge,
-    DoorTemplate, ElevatorEdge, ElevatorRecord, EnemySpawn, OpenEdge, PipeBugHoleSpawn, PowerUpSpawn, RoomCellRef,
-    RoomDefinition, RoomGraph, RoomInstance, RoomObject, RoomType, SpecialSpawn, StatueSpawn, TileCell, TourianSpawn,
-    UnresolvedReason, CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
+    AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
+    DoorEdge, DoorTemplate, ElevatorEdge, ElevatorRecord, EnemySpawn, OpenEdge, PipeBugHoleSpawn, PowerUpSpawn,
+    RoomCellRef, RoomDefinition, RoomGraph, RoomInstance, RoomObject, RoomType, SpecialSpawn, StatueSpawn, TileCell,
+    TourianSpawn, UnresolvedReason, CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
 };
 use game_core::hash::sha256_hex;
 use game_core::room::{decode_door_info, RoomSpecialSpawn, RoomState, RoomTourianItem};
@@ -27,6 +27,7 @@ const AREA_NAMES: [&str; AREA_COUNT] = ["Brinstar", "Norfair", "Kraid", "Tourian
 const MAP_SIDE: usize = 32;
 const LEGACY_ELEVATOR_RAW: u8 = 129;
 const ENDING_ELEVATOR_RAW: u8 = 143;
+const NES_ROM_SHA256: &str = "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6";
 const MAX_DIFFS: usize = 50;
 
 /// 旧解码路径（D_nes）独立重算出的参考内容包。
@@ -40,8 +41,8 @@ pub struct ReferencePack {
     pub rooms: Vec<RoomDefinition>,
     /// 各区域 RoomPtrs 数量（与 `convert` 的越界判定一致）。
     pub room_counts: Vec<usize>,
-    /// 资产表（NES 旧素材）。
-    pub assets: ContentAssets,
+    /// 资产表（NES 旧素材；v2 全局资产表）。
+    pub assets: Vec<AssetRef>,
 }
 
 /// 字段级比较结果（确定性顺序；`diffs` 截断到 `MAX_DIFFS`，`diff_count` 记录总数）。
@@ -454,33 +455,56 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
                 music: None,
                 effect: None,
                 objects,
+                modern_objects: Vec::new(),
             });
         }
         grids.push(grid);
     }
 
-    let content_assets = ContentAssets {
-        tilesets: vec![AssetRef {
-            id: 0,
-            name: "nes_gfx_data".to_string(),
-            byte_len: assets::gfx_data().len() as u32,
-        }],
-        palettes: (0..AREA_COUNT)
-            .map(|bank| {
-                let len = assets::palette_stream(bank, 0).map_or(0usize, |stream| stream.len());
-                AssetRef {
-                    id: bank as u16,
-                    name: format!("nes_palette_bank{bank}_first"),
-                    byte_len: len as u32,
-                }
-            })
-            .collect(),
-        sprite_pages: vec![AssetRef {
-            id: 0,
-            name: "nes_sprite_data".to_string(),
-            byte_len: assets::sprite_data().len() as u32,
-        }],
-    };
+    let rom_sha256 = NES_ROM_SHA256.to_string();
+    let mut content_assets = Vec::new();
+    let gfx = assets::gfx_data();
+    content_assets.push(AssetRef {
+        id: 0,
+        name: "nes.tileset.0".to_string(),
+        kind: AssetKind::Tileset,
+        sha256: sha256_hex(gfx),
+        byte_len: gfx.len() as u32,
+        source: AssetSource::GeneratedFromRom {
+            rom_sha256: rom_sha256.clone(),
+        },
+        license: None,
+        attribution: None,
+    });
+    for bank in 0..AREA_COUNT {
+        let stream = assets::palette_stream(bank, 0).unwrap_or(&[]);
+        content_assets.push(AssetRef {
+            id: 1 + bank as u16,
+            name: format!("nes.palette.{bank}"),
+            kind: AssetKind::Palette,
+            sha256: sha256_hex(stream),
+            byte_len: stream.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha256.clone(),
+            },
+            license: None,
+            attribution: None,
+        });
+    }
+    let sprites = assets::sprite_data();
+    content_assets.push(AssetRef {
+        id: 6,
+        name: "nes.sprites".to_string(),
+        kind: AssetKind::SpritePage,
+        sha256: sha256_hex(sprites),
+        byte_len: sprites.len() as u32,
+        source: AssetSource::GeneratedFromRom {
+            rom_sha256: rom_sha256.clone(),
+        },
+        license: None,
+        attribution: None,
+    });
+    content_assets.sort_by_key(|asset| asset.id);
 
     Ok(ReferencePack {
         areas,
@@ -872,9 +896,7 @@ fn reference_report(reference: &ReferencePack, graph: &RoomGraph) -> ConversionR
 }
 
 fn reseal(pack: &mut ContentPack) {
-    pack.checksum.clear();
-    let bytes = format!("{pack:?}");
-    pack.checksum = sha256_hex(bytes.as_bytes());
+    pack.reseal();
 }
 
 fn compare_edges<T: PartialEq + std::fmt::Debug>(
@@ -914,9 +936,7 @@ pub fn compare_pack_detailed(pack: &ContentPack, reference: &ReferencePack) -> C
     if let Err(errors) = pack.validate() {
         collector.merge(errors);
     }
-    let mut copy = pack.clone();
-    copy.checksum.clear();
-    let recomputed = sha256_hex(format!("{copy:?}").as_bytes());
+    let recomputed = pack.canonical_checksum();
     if pack.checksum != recomputed {
         collector.add(format!(
             "checksum mismatch: got {} expected {recomputed}",
@@ -1110,6 +1130,12 @@ pub fn compare_pack_detailed(pack: &ContentPack, reference: &ReferencePack) -> C
                 got.key, got.objects, expected.objects
             ));
         }
+        if got.modern_objects != expected.modern_objects {
+            collector.add(format!(
+                "room {:?} modern_objects {:?} != {:?}",
+                got.key, got.modern_objects, expected.modern_objects
+            ));
+        }
     }
 
     if pack.assets != reference.assets {
@@ -1126,39 +1152,42 @@ pub fn compare_pack_detailed(pack: &ContentPack, reference: &ReferencePack) -> C
     );
     compare_edges("open_edges", &pack.graph.open_edges, &graph.open_edges, &mut collector);
 
-    let report = reference_report(reference, &graph);
-    let got_report = &pack.conversion_report;
-    if got_report.rooms_converted != report.rooms_converted {
+    collector.into_outcome()
+}
+
+/// 比较转换报告（只比数值统计；`notes` 为人类可读日志不参与）。
+pub fn compare_report_detailed(actual: &ConversionReport, expected: &ConversionReport) -> CompareOutcome {
+    let mut collector = DiffCollector::new();
+    if actual.rooms_converted != expected.rooms_converted {
         collector.add(format!(
             "report.rooms_converted {} != {}",
-            got_report.rooms_converted, report.rooms_converted
+            actual.rooms_converted, expected.rooms_converted
         ));
     }
-    if got_report.instances != report.instances {
+    if actual.instances != expected.instances {
         collector.add(format!(
             "report.instances {} != {}",
-            got_report.instances, report.instances
+            actual.instances, expected.instances
         ));
     }
-    if got_report.out_of_range_cells != report.out_of_range_cells {
+    if actual.out_of_range_cells != expected.out_of_range_cells {
         collector.add(format!(
             "report.out_of_range_cells {:?} != {:?}",
-            got_report.out_of_range_cells, report.out_of_range_cells
+            actual.out_of_range_cells, expected.out_of_range_cells
         ));
     }
-    if got_report.unresolved_edges != report.unresolved_edges {
+    if actual.unresolved_edges != expected.unresolved_edges {
         collector.add(format!(
             "report.unresolved_edges {} != {}",
-            got_report.unresolved_edges, report.unresolved_edges
+            actual.unresolved_edges, expected.unresolved_edges
         ));
     }
-    if got_report.legacy_quirks != report.legacy_quirks {
+    if actual.legacy_quirks != expected.legacy_quirks {
         collector.add(format!(
             "report.legacy_quirks {} != {}",
-            got_report.legacy_quirks, report.legacy_quirks
+            actual.legacy_quirks, expected.legacy_quirks
         ));
     }
-
     collector.into_outcome()
 }
 
@@ -1171,10 +1200,15 @@ pub fn compare_pack(pack: &ContentPack, reference: &ReferencePack) -> Vec<String
 /// 对真实资产做完整等价比较（与 synthetic fixture 一起构成门禁主体）。
 pub fn check_equivalence_from_assets() -> Result<EquivalenceReport, String> {
     let reference = build_reference_from_assets()?;
-    let pack = crate::convert::convert_from_assets()?;
-    let outcome = compare_pack_detailed(&pack, &reference);
+    let (pack, actual_report) = crate::convert::convert_from_assets()?;
+    let mut outcome = compare_pack_detailed(&pack, &reference);
     let expected = expected_graph(&reference);
     let report = reference_report(&reference, &expected);
+    let report_outcome = compare_report_detailed(&actual_report, &report);
+    if report_outcome.diff_count != 0 {
+        outcome.diff_count += report_outcome.diff_count;
+        outcome.diffs.extend(report_outcome.diffs);
+    }
     let synthetic_ok = match run_synthetic_fixture() {
         Ok(()) => true,
         Err(error) => {
@@ -1234,14 +1268,11 @@ fn synthetic_reference() -> ReferencePack {
 
     let room = RoomDefinition {
         key: RoomKey::new(area, 0),
-        width_tiles: 2,
-        height_tiles: 2,
-        tiles: vec![
-            TileCell::new(1, 0, true),
-            TileCell::new(2, 0, false),
-            TileCell::new(3, 1, true),
-            TileCell::new(4, 1, false),
-        ],
+        width_tiles: 32,
+        height_tiles: 30,
+        tiles: (0..960)
+            .map(|index| TileCell::new((index % 5) as u16, (index % 2) as u8, index % 3 != 0))
+            .collect(),
         base_palette: 1,
         tileset: None,
         room_type: RoomType::Start,
@@ -1254,6 +1285,7 @@ fn synthetic_reference() -> ReferencePack {
             pixel_y: DOOR_PIXEL_Y,
             raw_record_index: 0,
         })],
+        modern_objects: Vec::new(),
     };
     let area_definition = AreaDefinition {
         area,
@@ -1265,15 +1297,18 @@ fn synthetic_reference() -> ReferencePack {
         item_rooms: [0; 7],
         samus_y: 0,
     };
-    let content_assets = ContentAssets {
-        tilesets: vec![AssetRef {
-            id: 0,
-            name: "synthetic.tileset".to_string(),
-            byte_len: 32,
-        }],
-        palettes: Vec::new(),
-        sprite_pages: Vec::new(),
-    };
+    let content_assets = vec![AssetRef {
+        id: 0,
+        name: "synthetic.tileset".to_string(),
+        kind: AssetKind::Tileset,
+        sha256: "00".repeat(32),
+        byte_len: 32,
+        source: AssetSource::GeneratedFromRom {
+            rom_sha256: "11".repeat(32),
+        },
+        license: None,
+        attribution: None,
+    }];
     ReferencePack {
         areas: vec![area_definition],
         grids: vec![grid],
@@ -1283,7 +1318,7 @@ fn synthetic_reference() -> ReferencePack {
     }
 }
 
-fn synthetic_pack(reference: &ReferencePack) -> ContentPack {
+fn synthetic_pack(reference: &ReferencePack) -> (ContentPack, ConversionReport) {
     let graph = expected_graph(reference);
     let report = reference_report(reference, &graph);
     let mut pack = ContentPack {
@@ -1293,11 +1328,10 @@ fn synthetic_pack(reference: &ReferencePack) -> ContentPack {
         rooms: reference.rooms.clone(),
         graph,
         assets: reference.assets.clone(),
-        conversion_report: report,
         checksum: String::new(),
     };
     reseal(&mut pack);
-    pack
+    (pack, report)
 }
 
 fn assert_detected(label: &str, pack: &ContentPack, reference: &ReferencePack) -> Result<(), String> {
@@ -1311,7 +1345,7 @@ fn assert_detected(label: &str, pack: &ContentPack, reference: &ReferencePack) -
 /// 不依赖 ROM 的 synthetic fixture：基线等价 + 负向扰动必须全部被检出。
 pub fn run_synthetic_fixture() -> Result<(), String> {
     let reference = synthetic_reference();
-    let pack = synthetic_pack(&reference);
+    let (pack, report) = synthetic_pack(&reference);
     pack.validate()
         .map_err(|errors| format!("synthetic fixture validate 失败：{}", errors.join("; ")))?;
     let outcome = compare_pack_detailed(&pack, &reference);
@@ -1319,6 +1353,14 @@ pub fn run_synthetic_fixture() -> Result<(), String> {
         return Err(format!(
             "synthetic fixture 基线比较出现差异：{}",
             outcome.diffs.join("; ")
+        ));
+    }
+    let expected_report = report.clone();
+    let report_baseline = compare_report_detailed(&report, &expected_report);
+    if report_baseline.diff_count != 0 {
+        return Err(format!(
+            "synthetic fixture 报告基线比较出现差异：{}",
+            report_baseline.diffs.join("; ")
         ));
     }
 
@@ -1358,14 +1400,16 @@ pub fn run_synthetic_fixture() -> Result<(), String> {
     assert_detected("area header", &mutated, &reference)?;
 
     let mut mutated = pack.clone();
-    mutated.assets.tilesets[0].byte_len += 1;
+    mutated.assets[0].byte_len += 1;
     reseal(&mut mutated);
     assert_detected("asset length", &mutated, &reference)?;
 
-    let mut mutated = pack.clone();
-    mutated.conversion_report.instances += 1;
-    reseal(&mut mutated);
-    assert_detected("report instances", &mutated, &reference)?;
+    let mut mutated_report = report.clone();
+    mutated_report.instances += 1;
+    let report_outcome = compare_report_detailed(&mutated_report, &expected_report);
+    if report_outcome.diff_count == 0 {
+        return Err("负向扰动「report instances」未被 compare_report_detailed 检出".to_string());
+    }
 
     let mut mutated = pack.clone();
     mutated.checksum = "0".repeat(64);

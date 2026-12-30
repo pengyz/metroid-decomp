@@ -1650,6 +1650,7 @@ mod tests {
 // 由世界/门规则层维护。
 
 /// 门在房间中的侧。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DoorSide {
     Left,
@@ -1657,6 +1658,7 @@ pub enum DoorSide {
 }
 
 /// 门的锁型（类型只作语义分类；解锁行为按切片范围处理）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DoorKind {
     /// 红门。

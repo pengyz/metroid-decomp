@@ -203,6 +203,8 @@ name = "game-core"
 version = "0.1.0"
 dependencies = [
  "game-data",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{AreaId, DoorKind, DoorSide, ElevatorDestination, ItemKind, MusicId, RoomKey, ScrollDirection, StatueKind};
 
 /// 内容包 schema 版本。
-pub const CONTENT_SCHEMA_VERSION: u32 = 1;
+pub const CONTENT_SCHEMA_VERSION: u32 = 2;
 /// 地图网格默认列数（NES 内容与 MZM 地图均为 32 列屏幕格）。
 pub const MAP_GRID_WIDTH: u8 = 32;
 /// 地图网格默认行数。
@@ -29,6 +29,7 @@ pub const DOOR_RIGHT_PIXEL_X: i32 = 240;
 /// `passable` 保留迁移期旧 `tile_passable` 的逐 tile 值（转换器派生），
 /// 运行时直接读取此字段而不是 tile id 魔法数；`collision_type`/`behavior_type`
 /// 为 NES 迁移期的 `None`（authored 字段）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TileCell {
     /// tile 索引（NES 迁移中保持原 u16 值，不重编号）。
@@ -72,6 +73,7 @@ pub struct BlockCell {
 }
 
 /// 地图格实例身份：区域 + 地图格坐标。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RoomCellRef {
     /// 所属区域。
@@ -91,6 +93,7 @@ impl RoomCellRef {
 }
 
 /// 房间类型（NES 无该字段，由 AreaHeader/特项表/门/雕像等来源派生或 authored）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RoomType {
     /// 普通房间。
@@ -108,6 +111,7 @@ pub enum RoomType {
 }
 
 /// 房间流对象段中的敌人记录（canonical 像素坐标）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EnemySpawn {
     /// 目标槽号（b0 高 4 位）。
@@ -123,6 +127,7 @@ pub struct EnemySpawn {
 }
 
 /// 房间流对象段中的管道虫重生点（canonical 像素坐标）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PipeBugHoleSpawn {
     /// 目标敌槽字节偏移。
@@ -136,6 +141,7 @@ pub struct PipeBugHoleSpawn {
 }
 
 /// 房间流对象段中的雕像记录（无坐标，出现即两座像）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatueSpawn {
     /// 雕像类型。
@@ -145,6 +151,7 @@ pub struct StatueSpawn {
 /// 门模板（房间流对象段或特项表类型 9）。
 ///
 /// 位置固定：左门 `x=$10`、右门 `x=$F0`、`y=$68`；不含目标房间（由地图格与滚屏语义解析）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DoorTemplate {
     /// 门在房间哪侧。
@@ -160,6 +167,7 @@ pub struct DoorTemplate {
 }
 
 /// 房间定义中的对象记录（保持房间流出现顺序）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoomObject {
     /// 敌人实体。
@@ -172,7 +180,28 @@ pub enum RoomObject {
     Door(DoorTemplate),
 }
 
+/// 现代交互对象（schema v2；不进入传统对象段）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModernObject {
+    /// 存档站。
+    SaveStation {
+        /// 像素横坐标。
+        pixel_x: i32,
+        /// 像素纵坐标。
+        pixel_y: i32,
+    },
+    /// 地图站。
+    MapStation {
+        /// 像素横坐标。
+        pixel_x: i32,
+        /// 像素纵坐标。
+        pixel_y: i32,
+    },
+}
+
 /// 当前地图格上的 PowerUp 特项。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PowerUpSpawn {
     /// 道具类型。
@@ -184,6 +213,7 @@ pub struct PowerUpSpawn {
 }
 
 /// 当前地图格上的 Tourian 特项。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TourianSpawn {
     /// 炮台（instruction list + 像素位置）。
@@ -210,6 +240,7 @@ pub enum TourianSpawn {
 }
 
 /// 当前地图格上的敌人池特项（handler 1/3）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpecialSpawn {
     /// `SpawnMapEnemy 07:EDF8`（Squeept 记录；`position` 保留原始位置字节）。
@@ -226,6 +257,7 @@ pub enum SpecialSpawn {
 }
 
 /// 特项表中的一条电梯记录（原始类型字节 + 解码语义）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ElevatorRecord {
     /// 原始 `ElevatorType` 字节（`$8F` 结局、bit7 上行、低半字节区号）。
@@ -239,6 +271,7 @@ pub struct ElevatorRecord {
 }
 
 /// 地图格特有的特项（来自逐格特项表；同一 `RoomDefinition` 在不同格可有不同特项）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CellSpecials {
     /// 特项表类型 9 的门记录（按特项表顺序）。
@@ -256,6 +289,7 @@ pub struct CellSpecials {
 }
 
 /// 房间静态定义（唯一房间模板；由 `RoomKey` 标识）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomDefinition {
     /// 房间身份（区域 + 房号）。
@@ -278,6 +312,8 @@ pub struct RoomDefinition {
     pub effect: Option<u8>,
     /// 房间流对象段记录（保持出现顺序）。
     pub objects: Vec<RoomObject>,
+    /// 现代交互对象（schema v2；传统对象段不含存档站/地图站）。
+    pub modern_objects: Vec<ModernObject>,
 }
 
 impl RoomDefinition {
@@ -362,6 +398,7 @@ impl RoomDefinition {
 }
 
 /// 地图格上的房间实例（同一 `RoomDefinition` 可在多格复用）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomInstance {
     /// 实例所在区域与地图格。
@@ -376,6 +413,7 @@ pub struct RoomInstance {
 ///
 /// `raw_room_number` 永远保留（含 `$FF` 空房与越界房号）；只有房号在区域
 /// 房表存在时才为 `Some(RoomInstance)`。越界格不算空房，不得静默丢弃。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AreaMapCell {
     /// 原始房号字节（`$FF` = 空）。
@@ -385,6 +423,7 @@ pub struct AreaMapCell {
 }
 
 /// 每区独立的地图网格（默认 32×32，参数化）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AreaMapGrid {
     /// 所属区域。
@@ -451,6 +490,7 @@ impl AreaMapGrid {
 }
 
 /// 区域定义（`AreaHeader` 派生字段 + 起始格/名）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AreaDefinition {
     /// 区域身份。
@@ -472,6 +512,7 @@ pub struct AreaDefinition {
 }
 
 /// 边目标未解析原因。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnresolvedReason {
     /// 目标格为空房（raw=`$FF`）。
@@ -485,6 +526,7 @@ pub enum UnresolvedReason {
 }
 
 /// 门边（含目标解析结果；未解析时保留原始记录索引与原因）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoorEdge {
     /// 源地图格实例。
@@ -508,6 +550,7 @@ pub struct DoorEdge {
 }
 
 /// 电梯边（全 11 条特项保留；legacy_quirk 不进入正常连接）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElevatorEdge {
     /// 源地图格实例。
@@ -536,6 +579,7 @@ pub struct ElevatorEdge {
 }
 
 /// 开放过渡边（无门邻格；由 `AreaMapGrid` + 房间边界规则静态派生）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenEdge {
     /// 源地图格实例。
@@ -551,6 +595,7 @@ pub struct OpenEdge {
 }
 
 /// 房间图（显式门/电梯/开放过渡边；规则无关查询）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoomGraph {
     /// 门边（含 unresolved 记录）。
@@ -561,29 +606,124 @@ pub struct RoomGraph {
     pub open_edges: Vec<OpenEdge>,
 }
 
-/// 资产引用（Task 3 定义实际资产编码；Task 2 只定义容器）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AssetRef {
-    /// 资产编号。
-    pub id: u16,
-    /// 资产名（用于报告/查错）。
-    pub name: String,
-    /// 字节长度（校验用）。
-    pub byte_len: u32,
+/// 资产类别。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AssetKind {
+    /// tileset 元数据/图块集。
+    Tileset,
+    /// 调色板。
+    Palette,
+    /// 精灵页。
+    SpritePage,
+    /// 非瓦片图片（UI 等）。
+    Image,
+    /// 动作帧表。
+    FrameTable,
+    /// 音频（后置）。
+    Audio,
+    /// 其它。
+    Other,
 }
 
-/// 内容包资产表。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ContentAssets {
-    /// tileset 资产。
-    pub tilesets: Vec<AssetRef>,
-    /// 调色板资产。
-    pub palettes: Vec<AssetRef>,
-    /// 精灵页资产。
-    pub sprite_pages: Vec<AssetRef>,
+/// 资产来源。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AssetSource {
+    /// 由 NES ROM 在构建期生成（不入库）。
+    GeneratedFromRom {
+        /// 生成来源 ROM 的 sha256。
+        rom_sha256: String,
+    },
+    /// 项目自有文件（相对 `data/content/`）。
+    ProjectFile {
+        /// 相对路径。
+        path: String,
+    },
+}
+
+/// 资产引用（v2 全局资产表条目；`id` 为稳定逻辑编号）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetRef {
+    /// 全局资产编号（NES 固定 0..=999；项目 1000..=65535）。
+    pub id: u16,
+    /// 稳定资产名（报告/查错用）。
+    pub name: String,
+    /// 资产类别。
+    pub kind: AssetKind,
+    /// 资产内容 sha256（去重/校验用）。
+    pub sha256: String,
+    /// 字节长度。
+    pub byte_len: u32,
+    /// 来源。
+    pub source: AssetSource,
+    /// 许可（项目资产必填）。
+    pub license: Option<String>,
+    /// 署名/归属（可选）。
+    pub attribution: Option<String>,
+}
+
+/// 帧表元素（现代动作帧的已解析几何；数值类型，无 render 依赖）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameElement {
+    /// 资产 id（NES 精灵页为 6）。
+    pub asset: u16,
+    /// 资产内图块/元素索引。
+    pub index: u16,
+    /// 调色板行。
+    pub palette: u8,
+    /// 像素横坐标。
+    pub x: i32,
+    /// 像素纵坐标。
+    pub y: i32,
+    /// 水平翻转。
+    pub flip_h: bool,
+    /// 垂直翻转。
+    pub flip_v: bool,
+    /// 绘制层级。
+    pub layer: i32,
+}
+
+/// 帧包围盒（可选元数据）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BBox {
+    /// 左上角 x。
+    pub x: i32,
+    /// 左上角 y。
+    pub y: i32,
+    /// 宽度。
+    pub width: u16,
+    /// 高度。
+    pub height: u16,
+}
+
+/// 单个动作帧。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    /// 帧名。
+    pub name: String,
+    /// 已解析几何元素。
+    pub elements: Vec<FrameElement>,
+    /// 可选包围盒。
+    pub bbox: Option<BBox>,
+}
+
+/// 现代动作帧表。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameTable {
+    /// 表名。
+    pub name: String,
+    /// 帧列表。
+    pub frames: Vec<Frame>,
 }
 
 /// 转换报告（计数与异常清单摘要；详细字段级报告由 Task 4 产出）。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ConversionReport {
     /// 转换的房间定义数。
@@ -601,6 +741,7 @@ pub struct ConversionReport {
 }
 
 /// 版本化内容包：运行时唯一内容模型。
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentPack {
     /// schema 版本（`CONTENT_SCHEMA_VERSION`）。
@@ -613,12 +754,38 @@ pub struct ContentPack {
     pub rooms: Vec<RoomDefinition>,
     /// 房间图。
     pub graph: RoomGraph,
-    /// 资产表。
-    pub assets: ContentAssets,
-    /// 转换报告。
-    pub conversion_report: ConversionReport,
-    /// 派生校验和（确定性构建；Task 3 计算）。
+    /// 全局资产表（按 id 升序；v2）。
+    pub assets: Vec<AssetRef>,
+    /// 派生校验和（规范序列化；构建器计算）。
     pub checksum: String,
+}
+
+impl AreaMapGrid {
+    /// 统一解析目标格（设计文档 §1 resolver 规则）。
+    ///
+    /// `room_exists` 判断该区是否存在 `index == raw_room_number` 的房间。
+    #[must_use]
+    pub fn resolve_cell_target<F: Fn(u8) -> bool>(
+        &self,
+        x: u8,
+        y: u8,
+        room_exists: F,
+    ) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
+        let Some(cell) = self.cell(x, y) else {
+            return (None, Some(UnresolvedReason::OutOfBounds));
+        };
+        if let Some(instance) = &cell.instance {
+            return (Some(instance.cell), None);
+        }
+        if cell.raw_room_number == 255 {
+            return (None, Some(UnresolvedReason::EmptyCell));
+        }
+        if room_exists(cell.raw_room_number) {
+            (None, Some(UnresolvedReason::NoInstance))
+        } else {
+            (None, Some(UnresolvedReason::OutOfRangeRoom))
+        }
+    }
 }
 
 impl ContentPack {
@@ -632,6 +799,61 @@ impl ContentPack {
     #[must_use]
     pub fn grid(&self, area: AreaId) -> Option<&AreaMapGrid> {
         self.grids.iter().find(|grid| grid.area == area)
+    }
+
+    /// 统一 resolver：按本包房间表判断 `raw` 是否对应已定义房间。
+    #[must_use]
+    pub fn resolve_cell_target(&self, area: AreaId, x: u8, y: u8) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
+        let Some(grid) = self.grid(area) else {
+            return (None, Some(UnresolvedReason::OutOfBounds));
+        };
+        grid.resolve_cell_target(x, y, |raw| {
+            self.rooms
+                .iter()
+                .any(|room| room.key.area == area && room.key.index == raw)
+        })
+    }
+
+    /// 规范 JSON 序列化（`checksum` 置空后序列化，供 canonical checksum 计算）。
+    #[cfg(feature = "serde")]
+    #[must_use]
+    pub fn canonical_json(&self) -> String {
+        let mut clone = self.clone();
+        clone.checksum.clear();
+        serde_json::to_string(&clone).expect("ContentPack serialization must succeed")
+    }
+
+    /// 规范 checksum（规范 JSON 的 sha256）。
+    #[cfg(feature = "serde")]
+    #[must_use]
+    pub fn canonical_checksum(&self) -> String {
+        crate::hash::sha256_hex(self.canonical_json().as_bytes())
+    }
+
+    /// 重新计算并写入 checksum（构建器/测试用）。
+    #[cfg(feature = "serde")]
+    pub fn reseal(&mut self) {
+        self.checksum = self.canonical_checksum();
+    }
+
+    /// 校验 `checksum` 是否等于当前规范 checksum。
+    #[cfg(feature = "serde")]
+    #[must_use]
+    pub fn verify_checksum(&self) -> bool {
+        self.checksum == self.canonical_checksum()
+    }
+
+    /// JSON 序列化（带 checksum）。
+    #[cfg(feature = "serde")]
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("ContentPack serialization must succeed")
+    }
+
+    /// JSON 反序列化。
+    #[cfg(feature = "serde")]
+    pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(json)
     }
 
     /// 校验内容包的基本引用完整性（不替代 Task 4 的字段级等价证明）。
@@ -651,10 +873,55 @@ impl ContentPack {
         if self.checksum.is_empty() {
             errors.push("checksum is empty".to_string());
         }
+        let mut asset_ids = BTreeSet::new();
+        for asset in &self.assets {
+            if !asset_ids.insert(asset.id) {
+                errors.push(format!("duplicate asset id {}", asset.id));
+            }
+            if asset.name.is_empty() {
+                errors.push(format!("asset {} has empty name", asset.id));
+            }
+            if asset.sha256.is_empty() {
+                errors.push(format!("asset {} has empty sha256", asset.id));
+            }
+            match &asset.source {
+                AssetSource::GeneratedFromRom { rom_sha256 } => {
+                    if rom_sha256.is_empty() {
+                        errors.push(format!("asset {} has empty rom_sha256", asset.id));
+                    }
+                    if asset.id >= 1000 {
+                        errors.push(format!("NES asset {} must use id < 1000", asset.id));
+                    }
+                }
+                AssetSource::ProjectFile { path } => {
+                    if path.is_empty() {
+                        errors.push(format!("asset {} has empty source path", asset.id));
+                    }
+                    if asset.id < 1000 {
+                        errors.push(format!("project asset {} must use id >= 1000", asset.id));
+                    }
+                    if asset.license.as_deref().is_none_or(str::is_empty) {
+                        errors.push(format!("project asset {} requires license", asset.id));
+                    }
+                }
+            }
+        }
         let mut room_keys = BTreeSet::new();
         for room in &self.rooms {
             if !room_keys.insert(room.key) {
                 errors.push(format!("duplicate room key {:?}", room.key));
+            }
+            if !(room.key.index <= 46 || (128..=254).contains(&room.key.index)) {
+                errors.push(format!(
+                    "room {:?} index must be 0..=46 or 128..=254 (reserved range)",
+                    room.key
+                ));
+            }
+            if room.width_tiles != 32 || room.height_tiles != 30 {
+                errors.push(format!(
+                    "room {:?} size {}x{} != 32x30",
+                    room.key, room.width_tiles, room.height_tiles
+                ));
             }
             if room.width_tiles == 0 || room.height_tiles == 0 {
                 errors.push(format!("room {:?} has zero dimension", room.key));
@@ -700,6 +967,20 @@ impl ContentPack {
                     if instance.cell != cell {
                         errors.push(format!("instance at {cell:?} has mismatched cell {:?}", instance.cell));
                     }
+                    if instance.room.area != grid.area {
+                        errors.push(format!(
+                            "instance at {cell:?} room {:?} area differs from grid area {:?}",
+                            instance.room, grid.area
+                        ));
+                    }
+                    if let Some(map_cell) = grid.cell(x, y) {
+                        if map_cell.raw_room_number != instance.room.index {
+                            errors.push(format!(
+                                "instance at {cell:?} raw {} != room index {}",
+                                map_cell.raw_room_number, instance.room.index
+                            ));
+                        }
+                    }
                     if !room_keys.contains(&instance.room) {
                         errors.push(format!(
                             "instance at {cell:?} references missing room {:?}",
@@ -722,6 +1003,39 @@ impl ContentPack {
                         errors.push(format!("duplicate instance at {cell:?}"));
                     }
                 }
+            }
+        }
+        let mut area_ids = BTreeSet::new();
+        for area in &self.areas {
+            if !area_ids.insert(area.area) {
+                errors.push(format!("duplicate area definition {:?}", area.area));
+            }
+            if !room_keys.contains(&area.start_room) {
+                errors.push(format!(
+                    "area {:?} start_room {:?} is missing",
+                    area.area, area.start_room
+                ));
+            }
+            let Some(grid) = self.grid(area.area) else {
+                errors.push(format!("area {:?} has no grid", area.area));
+                continue;
+            };
+            match grid.cell(area.start_cell.0, area.start_cell.1) {
+                None => errors.push(format!(
+                    "area {:?} start_cell {:?} is out of grid",
+                    area.area, area.start_cell
+                )),
+                Some(cell) => match &cell.instance {
+                    None => errors.push(format!(
+                        "area {:?} start_cell {:?} has no instance",
+                        area.area, area.start_cell
+                    )),
+                    Some(instance) if instance.room != area.start_room => errors.push(format!(
+                        "area {:?} start_room {:?} != instance room {:?} at start_cell {:?}",
+                        area.area, area.start_room, instance.room, area.start_cell
+                    )),
+                    Some(_) => {}
+                },
             }
         }
         let mut door_keys = BTreeSet::new();
@@ -815,6 +1129,7 @@ mod tests {
             music: None,
             effect: None,
             objects: Vec::new(),
+            modern_objects: Vec::new(),
         };
         let blocks = room.blocks();
         assert_eq!(blocks.len(), 4);
@@ -844,6 +1159,7 @@ mod tests {
             music: None,
             effect: None,
             objects: Vec::new(),
+            modern_objects: Vec::new(),
         };
         let block = room.block(0, 0).unwrap();
         assert_eq!(block.collision_type, None); // 2x2 中 collision 不一致
@@ -900,6 +1216,7 @@ mod tests {
                 pixel_y: DOOR_PIXEL_Y,
                 raw_record_index: 0,
             })],
+            modern_objects: Vec::new(),
         };
         let mut grid = AreaMapGrid::empty(area, 32, 32);
         let source = RoomCellRef::new(area, 22, 11);
@@ -964,8 +1281,8 @@ mod tests {
             areas: vec![AreaDefinition {
                 area,
                 name: "Brinstar".to_string(),
-                start_cell: (3, 14),
-                start_room: RoomKey::new(area, 9),
+                start_cell: (22, 11),
+                start_room: key,
                 music_flag: 0,
                 enemy_damage: 16,
                 item_rooms: [255; 7],
@@ -974,8 +1291,7 @@ mod tests {
             grids: vec![grid],
             rooms: vec![room],
             graph,
-            assets: ContentAssets::default(),
-            conversion_report: ConversionReport::default(),
+            assets: Vec::new(),
             checksum: "sha256:test".to_string(),
         }
     }
