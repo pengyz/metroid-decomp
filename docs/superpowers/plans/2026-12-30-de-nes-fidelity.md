@@ -281,3 +281,5 @@
 
 - 现代化地图（16px/格 房间语义、3 态配色、标记、HUD/暂停地图）：见 [2026-12-30-modern-map-16px.md](2026-12-30-modern-map-16px.md)，2026-12-30 用户 m46965 裁定暂缓，待去保真迁移完成后再排期；记录同步在 [现代化能力缺口清单](../../design/modern-engine-capability-backlog.md)。
 - 多屏/大房间支持：本轮保持单屏 32×30（`width_tiles/height_tiles` 参数化保留）；schema v3 扩展多屏定义/跨格实例（见 [content-sources-and-overrides.md](../../design/content-sources-and-overrides.md) §7）；音频/音乐资产管线、现代对象后续变体、`data/content/` 作者内容自足交付状态同样在 §7 开放问题。
+
+- 2026-12-31 Task 5D/5E verifier 收口：`verifier-task5d` 对 `cf2d2581`（含 `1fed8ee1`+`0f8e9437`）判 pass-with-changes（无 P0/P1）；P2 收口：`docs/spec/save-snapshot-format.md` 更正 Sim 恢复为玩家/进度/道具 + 按房间重建敌人/门/电梯瞬态、移除不存在的双向电梯端点声明；P3 收口：`crates/game-data/src/extract.rs:393` 历史桩注释去掉 `unported!` 措辞、`crates/game-render-nes/src/scene.rs` §3.4 投影测试改用显式 `assets_ready_for_test`、`crates/game-core/src/save.rs` 新增 `v1_v2_legacy_explored_entries_flow_through_decode_and_validate_against`（非空 explored 合法+未知房间经 decode→validate_against）；`cargo test --workspace --locked` 1131 passed/1 ignored，`gates check` PASS=24 FAIL=0 SKIP=1（基线 1131），提交并请 `verifier-task5d` 复核。

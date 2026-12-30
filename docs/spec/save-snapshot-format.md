@@ -42,11 +42,11 @@
 
 ## 5. 恢复语义
 
-- `Sim::restore_snapshot(&SaveSnapshotV4)` 读取 `RoomState` 时使用内容包（已安装时）或旧资产 fallback；恢复玩家/进度/事件/道具/敌人/门/电梯等仿真状态。
+- `Sim::restore_snapshot(&SaveSnapshotV4)` 读取 `RoomState` 时使用内容包（已安装时）或旧资产 fallback；从快照恢复玩家/进度/事件/道具历史，并按当前房间重建敌人、门、电梯等瞬态系统（瞬态不持久化）。
 - `game-app::SimSession::restore_snapshot` 在 Sim 恢复成功后同步应用层字段：`progress.minimap`、能力/能量罐/导弹罐、`camera` 与 `map_open`（Sim 不拥有小地图/相机）。
 - 视口规范化：`scroll_x=0`、`scroll_y=0`、`display_page=0`、`direction=ScrollDirection::Left`、`scroll_blocks=[0;2]`（随后由门与滚屏逻辑重建）。
 - `game-app::SimSession::load_from` 在已安装内容包时先做 `validate_against` 校验，不可映射返回存储错误。
 
 ## 6. 迁移用例基线
 
-`data/status/baselines/save_migration_cases.json` 登记迁移回归用例：5 区起始/存档点、电梯房（含 `player.on_elevator`）与双向电梯端点；覆盖 v1/v2/v3 读取为 v4。
+`data/status/baselines/save_migration_cases.json` 登记迁移回归用例：5 区起始/存档点、电梯房（含 `player.on_elevator`）；覆盖 v1/v2/v3 读取为 v4。

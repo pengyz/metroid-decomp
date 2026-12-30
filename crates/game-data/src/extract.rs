@@ -390,7 +390,7 @@ pub const ENEMY_SPRITES: [EnemySpriteSpec; 5] = [
 ///
 /// 旧形是 bank1 单表（`EN_ANIM_TABLE/EN_FRAME_PTRS/EN_PLACE_PTRS` 硬编码）⇒ 非 Brinstar
 /// 敌人的 `animIndex` 去查了 Brinstar 的表：Ridley 的 Dessgeega 取 `0x42`，`bank1[0x42]`
-/// 是 `0xFF` ⇒ 16 次原地回绕，落 `unported!("bank07:E0BC-wrap")`。
+/// 是 `0xFF` ⇒ 16 次原地回绕（保真期记录为 bank07:E0BC-wrap 历史桩，已随保真退役清理）。
 fn extract_enemy_sprites_all(prg: &[u8]) -> Result<Vec<Section>, String> {
     // 【2026-11-23 修】键必须按 **bank** 取，不能按 `ENEMY_SPRITES` 的下标取：
     // `ENEMY_SPRITES` 是按 bank 升序排的（`bank1/2/3/4/5`），而 Kraid=bank4、

@@ -1333,6 +1333,55 @@ mod tests {
     }
 
     #[test]
+    fn v1_v2_legacy_explored_entries_flow_through_decode_and_validate_against() {
+        let cases = migration_cases();
+        let pack = migration_pack(&cases);
+        let valid = RoomKey::new(AreaId::from_raw(0), 9);
+        let unknown = RoomKey::new(AreaId::from_raw(0), 200);
+        let mut snapshot = sample();
+        snapshot.run.area = AreaId::from_raw(0);
+        snapshot.run.room = valid;
+        snapshot.run.map_x = 3;
+        snapshot.run.map_y = 14;
+        snapshot.run.player.on_elevator = false;
+
+        let v1 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V1, &[valid], &[]);
+        let decoded = SaveSnapshotV4::decode(&v1).expect("v1 decode");
+        assert_eq!(decoded.world.legacy_explored, vec![valid]);
+        assert_eq!(decoded.validate_against(&pack), Ok(()), "v1 合法旧探索房间应可通过校验");
+
+        let v1_bad = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V1, &[valid, unknown], &[]);
+        let decoded = SaveSnapshotV4::decode(&v1_bad).expect("v1 decode");
+        assert_eq!(
+            decoded.validate_against(&pack),
+            Err(SaveError::UnknownRoom { area: 0, room: 200 }),
+            "v1 未知旧探索房间必须在 validate_against 显式报错"
+        );
+
+        // 当前区是 0；另一区（1）的旧房间留在 legacy_explored。
+        let other_area_valid = RoomKey::new(AreaId::from_raw(1), 2);
+        let other_area_unknown = RoomKey::new(AreaId::from_raw(1), 200);
+        let cells = snapshot.world.minimap.cells(snapshot.run.area).collect::<Vec<_>>();
+        let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &[other_area_valid], &cells);
+        let decoded = SaveSnapshotV4::decode(&v2).expect("v2 decode");
+        assert_eq!(decoded.world.legacy_explored, vec![other_area_valid]);
+        assert_eq!(decoded.validate_against(&pack), Ok(()), "v2 合法旧探索房间应可通过校验");
+
+        let v2_bad = encode_legacy(
+            &snapshot,
+            SAVE_SCHEMA_VERSION_V2,
+            &[other_area_valid, other_area_unknown],
+            &cells,
+        );
+        let decoded = SaveSnapshotV4::decode(&v2_bad).expect("v2 decode");
+        assert_eq!(
+            decoded.validate_against(&pack),
+            Err(SaveError::UnknownRoom { area: 1, room: 200 }),
+            "v2 未知旧探索房间必须在 validate_against 显式报错"
+        );
+    }
+
+    #[test]
     fn validate_against_checks_room_and_map_cell_mapping() {
         use crate::content::{
             AreaDefinition, AreaMapGrid, CellSpecials, ContentPack, RoomCellRef, RoomDefinition, RoomGraph,
