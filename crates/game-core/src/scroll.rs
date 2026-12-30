@@ -10,7 +10,7 @@
 
 use game_domain::{ScrollDirection, Viewport};
 
-use crate::world::world_room_number;
+use crate::map::world_room_number;
 
 /// 横向左滚动触发阈值：玩家屏幕 x 小于该值（旧 `SamusScrX < 0x71`）。
 pub const SCROLL_LEFT_TRIGGER: u8 = 113;
@@ -339,7 +339,7 @@ impl ScrollState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::world_room_number;
+    use crate::map::world_room_number;
 
     fn require_assets() {
         assert!(
