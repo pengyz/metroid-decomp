@@ -1365,6 +1365,17 @@ impl Player {
             && (self.diagonal_aim_state == DiagonalAim::None || self.modern_aim == ModernAim::DiagonalDown)
         {
             self.enter_modern_crouch(room);
+            // 进入下蹲的同一帧也处理开火边沿（MZM `SamusStanding` 先判
+            // `hasNewProjectile` 返回 `SPOSE_SHOOTING_AND_CROUCHING`）。
+            if fire_triggered(intent) {
+                out.fire = Some(FireRequest {
+                    direction: FireDirection::Forwards,
+                    facing: self.facing,
+                    origin: self.layout_position(),
+                });
+                self.anim_index = ANIM_STAND_FIRE;
+                self.anim_delay = 0;
+            }
             out.events.extend(std::mem::take(&mut self.lava_events));
             self.apply_anim_frame_radii();
             return out;
@@ -1442,7 +1453,7 @@ impl Player {
             // 判定；目标选择阶段不得预判 `can_enter_roll()`，否则落地帧会晚 1 帧。
             // 现代规则关闭 NES 的「按住 down 直接滚球」路径：开启后只有蹲姿再按 down 且持有
             // 变形球才变形（`changed.down` 边沿进入下蹲由 `tick_with_room` 入口处理）。
-            let down_roll = held.down && !self.modern_rules.crouch_active() && !modern_aim_active;
+            let down_roll = held.down && !self.modern_rules.enabled;
             let target = if moving {
                 PlayerAction::Running
             } else if down_roll {
@@ -2018,7 +2029,7 @@ impl Player {
         } else if held.left {
             self.facing = Facing::Left;
             target = PlayerAction::Running;
-        } else if held.down && !modern_aim_active && !self.modern_rules.crouch_active() {
+        } else if held.down && !self.modern_rules.enabled {
             // 同 `SamusStand`：`SamusPntUp`（07:D198）尾经 `SetSamusRoll` 07:D0B5；
             // 先无条件置目标 Rolling，物理后由后置门 `can_enter_roll()` 决定。
             // 现代规则开启后地面 down 不再直接进入 NES 滚球（须先下蹲再按 down）。
@@ -6546,6 +6557,49 @@ mod tests {
                 origin: Position { x: 128, y: 181 },
             })
         );
+    }
+
+    #[test]
+    fn modern_crouch_entry_fires_on_same_frame_edge() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules::phase1());
+        let mut prev = Buttons::none();
+        let down_shoot = Buttons {
+            down: true,
+            shoot: true,
+            ..Buttons::none()
+        };
+        let tick = player.tick(&edge_intent(down_shoot, &mut prev), &layout);
+        assert_eq!(player.modern_pose, ModernPose::Crouching);
+        assert_eq!(player.action, PlayerAction::Standing);
+        assert_eq!(
+            tick.fire,
+            Some(FireRequest {
+                direction: FireDirection::Forwards,
+                facing: Facing::Right,
+                origin: Position { x: 128, y: 181 },
+            })
+        );
+    }
+
+    #[test]
+    fn modern_enabled_without_crouch_disables_nes_down_roll() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules {
+            enabled: true,
+            crouch: false,
+            diagonal_aim: false,
+            air_down_aim: false,
+        });
+        player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        let mut prev = Buttons::none();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        assert_eq!(player.modern_pose, ModernPose::Standing);
+        assert_eq!(player.action, PlayerAction::Standing);
     }
 
     #[test]

@@ -340,8 +340,10 @@ impl WeaponSystem {
                 (FireDirection::Upwards, _) => 143,
                 (FireDirection::Forwards, Facing::Right) => 141,
                 (FireDirection::Forwards, Facing::Left) => 139,
-                // 现代斜向/向下导弹占位帧暂用 141（正式帧见 Task 8/9）。
-                (FireDirection::DiagonalUp | FireDirection::DiagonalDown | FireDirection::Downwards, _) => 141,
+                // 现代斜向/向下导弹：沿用左右导弹帧号标识朝向，渲染层按方向重排图块。
+                (FireDirection::DiagonalUp | FireDirection::DiagonalDown, Facing::Right) => 141,
+                (FireDirection::DiagonalUp | FireDirection::DiagonalDown, Facing::Left) => 139,
+                (FireDirection::Downwards, _) => 141,
             },
             _ => 27,
         };
@@ -565,9 +567,13 @@ impl WeaponSystem {
             self.record_tourian_special_hit(projectile, tile, projectile.position);
         }
         // 取本帧速度（旧 InstrID 当前项）；随后前进一步。
-        let step = projectile.wave_step;
-        projectile.apply_wave_step(step);
-        projectile.wave_step = (step + 1) % crate::projectile::WAVE_TRAJECTORY_STEPS;
+        // 现代斜向/向下波束（Phase 1 新增方向）不套 NES 水平/垂直波表：
+        // 波表会把方向速度覆写成水平轨迹，见 verifier-p1-final P1。
+        if matches!(projectile.direction, FireDirection::Forwards | FireDirection::Upwards) {
+            let step = projectile.wave_step;
+            projectile.apply_wave_step(step);
+            projectile.wave_step = (step + 1) % crate::projectile::WAVE_TRAJECTORY_STEPS;
+        }
 
         // 07:D580-D588：CollisionWithBG 对空气已 Move（carry set ⇒ 跳过第二次 Move）；
         // 对固实瓦只记可炸瓦/不移动（carry clear ⇒ 仍执行 UpdateBullet_Move，波束穿瓦
@@ -1983,14 +1989,57 @@ mod tests {
     }
 
     #[test]
-    fn modern_missile_frames_reuse_placeholder_assets() {
+    fn modern_wave_beam_diagonal_and_downward_keep_direction_velocity() {
+        let room = all_tiles_room(255);
+        let cases = [
+            (
+                FireDirection::DiagonalUp,
+                Facing::Right,
+                [2, 5, 8, 11, 14],
+                [-2, -5, -8, -11, -14],
+            ),
+            (
+                FireDirection::DiagonalDown,
+                Facing::Left,
+                [-2, -5, -8, -11, -14],
+                [2, 5, 8, 11, 14],
+            ),
+            (
+                FireDirection::Downwards,
+                Facing::Right,
+                [0, 0, 0, 0, 0],
+                [4, 8, 12, 16, 20],
+            ),
+        ];
+        for (direction, facing, expected_x, expected_y) in cases {
+            let (mut weapons, mut player) = empty_weapons();
+            player.abilities = AbilitySet::empty().with(AbilitySet::WAVE_BEAM);
+            player.facing = facing;
+            let mut events = Vec::new();
+            weapons.fire(fire_request(&player, direction), &mut player, &mut events);
+            let start = weapons.projectiles[0].position;
+            for tick in 0..5 {
+                weapons.update_projectiles_for_area(&room, 0);
+                let p = weapons.projectiles[0];
+                assert_eq!(p.state, ProjectileState::WaveBeam);
+                assert_eq!(p.direction, direction);
+                assert_eq!(p.position.x - start.x, expected_x[tick]);
+                assert_eq!(p.position.y - start.y, expected_y[tick]);
+            }
+        }
+    }
+
+    #[test]
+    fn modern_missile_frames_follow_facing_for_self_made_sprites() {
         for (direction, facing, frame) in [
             (FireDirection::Forwards, Facing::Right, 141),
             (FireDirection::Forwards, Facing::Left, 139),
             (FireDirection::Upwards, Facing::Right, 143),
             (FireDirection::DiagonalUp, Facing::Right, 141),
-            (FireDirection::DiagonalDown, Facing::Left, 141),
+            (FireDirection::DiagonalUp, Facing::Left, 139),
+            (FireDirection::DiagonalDown, Facing::Left, 139),
             (FireDirection::Downwards, Facing::Right, 141),
+            (FireDirection::Downwards, Facing::Left, 141),
         ] {
             let (mut weapons, mut player) = empty_weapons();
             player.abilities = AbilitySet::empty();

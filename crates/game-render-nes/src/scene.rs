@@ -7,11 +7,11 @@ use game_data::assets::{
     enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
 };
 use game_render::{
-    CameraOffset, DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, ModernAim, ModernPose,
-    Scene, SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef,
-    WideView,
+    CameraOffset, DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
+    SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef, WideView,
 };
 
+use crate::modern_frames;
 use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
 
 /// 精灵数据笔块基址（帧/位件指针均为绝对地址）。
@@ -502,7 +502,11 @@ fn projectile_sprites(
             projectile.name_table_page,
             view.draw_display_page,
         );
-        for mut sprite in frame_sprites(frame_id, sx, sy) {
+        let sprites = match modern_frames::projectile_tiles(projectile.direction, projectile.anim_frame) {
+            Some(tiles) => modern_frames::place(&tiles, sx, sy, false),
+            None => frame_sprites(frame_id, sx, sy),
+        };
+        for mut sprite in sprites {
             sprite.x += fine_x;
             sprite.y += fine_y;
             out.push(sprite);
@@ -603,36 +607,6 @@ fn samus_screen_coords(
         sy
     };
     (sx, sy)
-}
-
-/// 现代姿态占位帧映射（Phase 1 M5 Task 8）。
-///
-/// 现代下蹲/斜向/向下瞄准在 NES 帧表中没有对应帧，先复用现有 NES 帧占位：
-/// 下蹲复用站立帧（恒等）；斜上瞄准把跳跃帧映射为跳跃向上瞄准帧；
-/// 斜下/向下瞄准把跳跃向上瞄准帧映射回普通跳跃帧。
-/// 规则关闭或 `Standing + Forward` 时恒等，保证默认 NES 路径像素不变。
-/// 正式帧在 Task 9 替换。
-pub(crate) fn modern_samus_frame(animation_frame: u8, modern_pose: ModernPose, modern_aim: ModernAim) -> u8 {
-    const SAMUS_JUMP_FRAME: u8 = 16;
-    const SAMUS_JUMP_FIRE_FRAME: u8 = 18;
-    const SAMUS_JUMP_POINT_UP_FRAME: u8 = 56;
-    const SAMUS_JUMP_POINT_UP_FIRE_FRAME: u8 = 57;
-    if modern_pose == ModernPose::Standing && modern_aim == ModernAim::Forward {
-        return animation_frame;
-    }
-    match modern_aim {
-        ModernAim::DiagonalUp => match animation_frame {
-            SAMUS_JUMP_FRAME => SAMUS_JUMP_POINT_UP_FRAME,
-            SAMUS_JUMP_FIRE_FRAME => SAMUS_JUMP_POINT_UP_FIRE_FRAME,
-            _ => animation_frame,
-        },
-        ModernAim::Down | ModernAim::DiagonalDown => match animation_frame {
-            SAMUS_JUMP_POINT_UP_FRAME => SAMUS_JUMP_FRAME,
-            SAMUS_JUMP_POINT_UP_FIRE_FRAME => SAMUS_JUMP_FIRE_FRAME,
-            _ => animation_frame,
-        },
-        ModernAim::Forward | ModernAim::Up => animation_frame,
-    }
 }
 
 /// 玩家精灵帧解码：朝左时按旧 `SetMirrorCntrlBit` 给 `ObjectCntrl` 置 bit4
@@ -923,9 +897,8 @@ impl NesSceneProjection {
             // 在写 OAM 前调用 `IsObjectVisible 07:DFDF`：`Samus.hi`（玩家跨页位）
             // 与当前显示页不同页时按跨页可见性裁剪（场景注入后 `Samus.hi=0` 而
             // 门滚翻到页 1 即不绘制 Samus，见 docs/findings/placement-provision-known-gaps.md）。
-            let modern_frame = modern_samus_frame(player.animation_frame, player.modern_pose, player.modern_aim);
             let player_visible = !player.hidden
-                && frame_radius_x(usize::from(modern_frame)).is_some_and(|radius_x| {
+                && frame_radius_x(usize::from(player.animation_frame)).is_some_and(|radius_x| {
                     visible_at(
                         player.position_x as u8,
                         player.position_y as u8,
@@ -938,17 +911,36 @@ impl NesSceneProjection {
                     )
                 });
             if player_visible {
-                for mut sprite in samus_frame_sprites(
-                    modern_frame,
-                    sx,
-                    sy,
-                    player.facing == Facing::Left,
-                    Some(player.explode_draw_counter),
-                ) {
+                let mirror = player.facing == Facing::Left;
+                // 现代下蹲独立成帧；斜向/向下瞄准在 NES 基准帧上去掉手臂再叠加
+                // 自制手臂；其余走原 NES 帧表（默认路径逐像素不变）。
+                let mut drawn =
+                    match modern_frames::crouch_tiles(player.animation_frame, player.modern_pose, player.modern_aim) {
+                        Some(tiles) => modern_frames::place(&tiles, sx, sy, mirror),
+                        None => {
+                            let mut base = samus_frame_sprites(
+                                player.animation_frame,
+                                sx,
+                                sy,
+                                mirror,
+                                Some(player.explode_draw_counter),
+                            );
+                            if let Some(overlay) = modern_frames::aim_overlay(
+                                player.animation_frame,
+                                player.modern_pose,
+                                player.modern_aim,
+                            ) {
+                                modern_frames::strip_arms(&mut base);
+                                base.extend(modern_frames::place(&overlay, sx, sy, mirror));
+                            }
+                            base
+                        }
+                    };
+                for sprite in &mut drawn {
                     sprite.x += fine_x;
                     sprite.y += fine_y;
-                    sprites.push(sprite);
                 }
+                sprites.extend(drawn);
             }
             sprites.extend(elevator_sprites(
                 view.elevator,
@@ -1184,7 +1176,9 @@ impl SceneProjection for NesSceneProjection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_render::{DoorKind, DoorSide, DoorView, ElevatorView, PlayerView, ProjectileView};
+    use game_render::{
+        DoorKind, DoorSide, DoorView, ElevatorView, ModernAim, ModernPose, PlayerView, ProjectileView, ShotDirection,
+    };
 
     #[test]
     fn door_object_control_applies_palette_and_mirror() {
@@ -1334,39 +1328,99 @@ mod tests {
     }
 
     #[test]
-    fn modern_samus_frame_maps_placeholder_frames_and_default_is_identity() {
-        // 默认 Standing+Forward 恒等（NES 像素不变）。
-        for frame in [8u8, 16, 18, 27, 34, 43, 47, 56, 57] {
-            assert_eq!(
-                modern_samus_frame(frame, ModernPose::Standing, ModernAim::Forward),
-                frame,
-                "默认路径必须恒等"
-            );
-        }
-        // 下蹲占位复用站立帧（恒等）。
-        for frame in [8u8, 34] {
-            assert_eq!(
-                modern_samus_frame(frame, ModernPose::Crouching, ModernAim::Forward),
-                frame
-            );
-        }
-        // 斜上瞄准：跳跃帧映射为跳跃向上瞄准帧。
-        assert_eq!(modern_samus_frame(16, ModernPose::Standing, ModernAim::DiagonalUp), 56);
-        assert_eq!(modern_samus_frame(18, ModernPose::Standing, ModernAim::DiagonalUp), 57);
-        assert_eq!(modern_samus_frame(56, ModernPose::Standing, ModernAim::DiagonalUp), 56);
-        // 斜下/向下瞄准：把跳跃向上瞄准帧映射回普通跳跃帧。
+    fn modern_crouch_and_aim_frames_use_recomposed_tiles() {
+        // 默认 Standing+Forward 不走现代帧路径。
+        assert!(modern_frames::crouch_tiles(8, ModernPose::Standing, ModernAim::Forward).is_none());
+        assert!(modern_frames::aim_overlay(8, ModernPose::Standing, ModernAim::Forward).is_none());
+        assert!(modern_frames::aim_overlay(8, ModernPose::Standing, ModernAim::Up).is_none());
+        // 下蹲：6 躯干 + 1 手臂，行列相对锚点 -12/-4/+4（下蹲中心 = 站立中心 + 4）。
+        let crouch = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::Forward).unwrap();
+        assert_eq!(crouch.len(), 7);
         assert_eq!(
-            modern_samus_frame(56, ModernPose::Standing, ModernAim::DiagonalDown),
-            16
+            crouch[0],
+            modern_frames::FrameTile {
+                dx: -8,
+                dy: -12,
+                tile: 13,
+                flip_h: false,
+                flip_v: false
+            }
         );
+        assert_eq!(crouch[6].tile, 23);
+        assert_eq!((crouch[6].dx, crouch[6].dy), (4, -4));
+        // 下蹲开火帧（34）换开火臂位置；斜向/向下换手臂图块与翻转。
+        let crouch_fire = modern_frames::crouch_tiles(34, ModernPose::Crouching, ModernAim::Forward).unwrap();
+        assert_eq!((crouch_fire[6].dx, crouch_fire[6].dy), (2, -4));
+        let crouch_diag_up = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::DiagonalUp).unwrap();
+        assert_eq!(crouch_diag_up[6].tile, 105);
+        assert_eq!((crouch_diag_up[6].dx, crouch_diag_up[6].dy), (4, -12));
+        assert!(!crouch_diag_up[6].flip_v);
+        let crouch_diag_down = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::DiagonalDown).unwrap();
+        assert_eq!((crouch_diag_down[6].dx, crouch_diag_down[6].dy), (4, -4));
+        assert!(crouch_diag_down[6].flip_v);
+        let crouch_down = modern_frames::crouch_tiles(8, ModernPose::Crouching, ModernAim::Down).unwrap();
+        assert_eq!((crouch_down[6].dx, crouch_down[6].dy), (-4, -4));
+        // 爆炸帧 53 / 空帧 0xF7 不走现代帧。
+        assert!(modern_frames::crouch_tiles(53, ModernPose::Crouching, ModernAim::Forward).is_none());
+        assert!(modern_frames::crouch_tiles(0xF7, ModernPose::Crouching, ModernAim::Forward).is_none());
+        // 站立斜上/斜下/向下瞄准手臂；上瞄仍走 NES 帧 43/56。
+        let diag_up = modern_frames::aim_overlay(16, ModernPose::Standing, ModernAim::DiagonalUp).unwrap();
         assert_eq!(
-            modern_samus_frame(57, ModernPose::Standing, ModernAim::DiagonalDown),
-            18
+            diag_up[0],
+            modern_frames::FrameTile {
+                dx: 4,
+                dy: -16,
+                tile: 105,
+                flip_h: true,
+                flip_v: false
+            }
         );
-        assert_eq!(modern_samus_frame(56, ModernPose::Standing, ModernAim::Down), 16);
-        assert_eq!(modern_samus_frame(57, ModernPose::Standing, ModernAim::Down), 18);
-        // 上瞄保持不变。
-        assert_eq!(modern_samus_frame(56, ModernPose::Standing, ModernAim::Up), 56);
+        let diag_down = modern_frames::aim_overlay(16, ModernPose::Standing, ModernAim::DiagonalDown).unwrap();
+        assert_eq!((diag_down[0].dx, diag_down[0].dy), (4, 0));
+        assert!(diag_down[0].flip_v);
+        let down = modern_frames::aim_overlay(8, ModernPose::Standing, ModernAim::Down).unwrap();
+        assert_eq!((down[0].dx, down[0].dy), (-4, 0));
+    }
+
+    #[test]
+    fn modern_frames_place_mirrors_and_keeps_default_pixels() {
+        // 朝右：相对锚点原样；朝左：dx' = -dx - 8 且水平翻转取反。
+        let tiles = [modern_frames::FrameTile {
+            dx: 4,
+            dy: -16,
+            tile: 105,
+            flip_h: true,
+            flip_v: false,
+        }];
+        let right = modern_frames::place(&tiles, 100, 120, false);
+        assert_eq!((right[0].x, right[0].y), (104, 104));
+        assert!(right[0].flip_horizontal);
+        let left = modern_frames::place(&tiles, 100, 120, true);
+        assert_eq!((left[0].x, left[0].y), (88, 104));
+        assert!(!left[0].flip_horizontal);
+        assert_eq!(left[0].tile, 105);
+        assert_eq!(left[0].palette, 0);
+        // 默认 Standing+Forward：投影与 NES 帧表逐项一致。
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = SceneView {
+            area: 0,
+            player: Some(PlayerView {
+                position_x: 100,
+                position_y: 120,
+                animation_frame: 16,
+                facing: Facing::Right,
+                modern_pose: ModernPose::Standing,
+                modern_aim: ModernAim::Forward,
+                ..PlayerView::default()
+            }),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(view));
+        let expected = samus_frame_sprites(16, 100, 120, false, Some(0));
+        assert_eq!(scene.sprites, expected);
     }
 
     #[test]
@@ -1397,9 +1451,25 @@ mod tests {
             projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
         assert_eq!(default_scene.sprites, explicit_scene.sprites);
         let (diagonal, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::DiagonalUp)));
-        assert_ne!(diagonal.sprites, explicit_scene.sprites, "斜上瞄准必须改用占位帧 56");
-        let expected = samus_frame_sprites(56, 100, 120, false, Some(0));
+        assert_ne!(diagonal.sprites, explicit_scene.sprites, "斜上瞄准必须叠加斜向手臂");
+        let mut expected = samus_frame_sprites(16, 100, 120, false, Some(0));
+        expected.push(Sprite {
+            x: 104,
+            y: 104,
+            tile: 105,
+            palette: 0,
+            flip_horizontal: true,
+            flip_vertical: false,
+            priority: false,
+        });
         assert_eq!(diagonal.sprites, expected);
+        // 下蹲独立成帧（头/胸/腿三行 + 手臂，7 个精灵）。
+        let (crouch, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Crouching, ModernAim::Forward)));
+        assert_eq!(crouch.sprites.len(), 7);
+        assert_eq!(
+            (crouch.sprites[0].x, crouch.sprites[0].y, crouch.sprites[0].tile),
+            (92, 108, 13)
+        );
     }
 
     #[test]
@@ -1499,6 +1569,68 @@ mod tests {
         assert!(projectile_sprites(&with_frame(0xFF), &view, 0, 0).is_empty());
         // 普通子弹帧仍绘制。
         assert!(!projectile_sprites(&with_frame(40), &view, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn modern_projectile_directions_recompose_missile_sprites() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = SceneView {
+            area: 0,
+            horizontal: false,
+            ..SceneView::default()
+        };
+        let sprites_for = |direction: ShotDirection, anim_frame: u8| {
+            projectile_sprites(
+                &[ProjectileView {
+                    position_x: 100,
+                    position_y: 120,
+                    name_table_page: 0,
+                    anim_frame,
+                    direction,
+                    ..ProjectileView::default()
+                }],
+                &view,
+                0,
+                0,
+            )
+        };
+        // 斜上朝右导弹（帧 37）：94 右上、95 左下。
+        let diag_up = sprites_for(ShotDirection::DiagonalUp, 37);
+        assert_eq!(diag_up.len(), 2);
+        assert_eq!((diag_up[0].x, diag_up[0].y, diag_up[0].tile), (100, 112, 94));
+        assert_eq!((diag_up[1].x, diag_up[1].y, diag_up[1].tile), (92, 120, 95));
+        // 斜下朝左导弹（帧 38）：94 左下、95 右上。
+        let diag_down_left = sprites_for(ShotDirection::DiagonalDown, 38);
+        assert_eq!(diag_down_left.len(), 2);
+        assert_eq!(
+            (diag_down_left[0].x, diag_down_left[0].y, diag_down_left[0].tile),
+            (92, 120, 94)
+        );
+        assert_eq!(
+            (diag_down_left[1].x, diag_down_left[1].y, diag_down_left[1].tile),
+            (100, 112, 95)
+        );
+        // 向下导弹（帧 37）：20 在底、36 在顶（竖直翻转）。
+        let down = sprites_for(ShotDirection::Downwards, 37);
+        assert_eq!(down.len(), 2);
+        assert_eq!((down[0].x, down[0].y, down[0].tile), (96, 120, 20));
+        assert!(down[0].flip_vertical);
+        assert_eq!((down[1].x, down[1].y, down[1].tile), (96, 112, 36));
+        // 波束（帧 75）与普通弹（帧 40）仍走 NES 帧表。
+        let wave = sprites_for(ShotDirection::DiagonalUp, 75);
+        assert_eq!(wave.len(), 1);
+        assert_eq!(wave[0].tile, 76);
+        let ball = sprites_for(ShotDirection::Downwards, 40);
+        assert_eq!(ball.len(), 1);
+        assert_eq!(ball[0].tile, 48);
+        // 默认方向恒等：与直接 NES 帧一致。
+        for frame in [37u8, 38, 39] {
+            let plain = sprites_for(ShotDirection::Forwards, frame);
+            let expected = frame_sprites(usize::from(frame), 100, 120);
+            assert_eq!(plain, expected);
+        }
     }
 
     #[test]
