@@ -1710,6 +1710,97 @@ def gate_asset_pack() -> tuple[str, str]:
     return PASS, f"{len(ok_lines)} 段逐段 == ROM 重算（pack-tool verify）"
 
 
+CONTENT_EQUIV_BASELINE_REL = Path("data") / "status" / "baselines" / "content_equivalence.json"
+CONTENT_EQUIV_REPORT_REL = Path("target") / "content-equivalence.json"
+
+
+def content_equivalence_baseline_diffs(baseline: dict, report: dict) -> list[str]:
+    """纯函数：比较等价基线与当前报告的关键字段（确定性顺序）。"""
+    keys = (
+        "ok", "schema_version", "rooms", "instances", "door_edges", "elevator_edges",
+        "open_edges", "legacy_quirks", "unresolved_edges", "out_of_range_cells", "checksum",
+    )
+    return [
+        f"{key}: 基线={baseline.get(key)!r} 当前={report.get(key)!r}"
+        for key in keys
+        if baseline.get(key) != report.get(key)
+    ]
+
+
+def gate_content_equivalence() -> tuple[str, str]:
+    """G-CONTENT 内容等价（Task 4）：NES 旧解码 vs ContentPack 字段级比较。
+
+    synthetic fixture 不依赖 ROM，始终运行；缺 rom/pack 时显式 SKIP 并给生成命令。
+    有资产时跑 `pack-tool equivalence --report target/content-equivalence.json`，
+    并与基线 `data/status/baselines/content_equivalence.json` 逐字段比对。
+    """
+    try:
+        proc = subprocess.run(
+            ["cargo", "run", "-q", "-p", "pack-tool", "--", "equivalence", "--synthetic"],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=_child_env(), timeout=ASSET_PACK_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return FAIL, f"pack-tool equivalence --synthetic 超时（>{ASSET_PACK_TIMEOUT_S}s）"
+    except OSError as exc:
+        return FAIL, f"cargo 不可达（fail-loud）: {exc}"
+    synthetic_out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        tail = synthetic_out.splitlines()[-12:]
+        return FAIL, "内容等价 synthetic fixture 失败：\n  - " + "\n  - ".join(tail)
+
+    rom_ok = (ROOT / PROOF_ROM_REL).is_file()
+    pack_ok = (ROOT / PACK_REL).is_file()
+    skip = asset_pack_skip_detail(rom_ok, pack_ok)
+    if skip:
+        return SKIP, f"synthetic fixture PASS；{skip}"
+
+    report_path = ROOT / CONTENT_EQUIV_REPORT_REL
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        proc = subprocess.run(
+            ["cargo", "run", "-q", "-p", "pack-tool", "--", "equivalence",
+             "--report", CONTENT_EQUIV_REPORT_REL.as_posix()],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=_child_env(), timeout=ASSET_PACK_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return FAIL, f"pack-tool equivalence 超时（>{ASSET_PACK_TIMEOUT_S}s）"
+    except OSError as exc:
+        return FAIL, f"cargo 不可达（fail-loud）: {exc}"
+    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        tail = out.splitlines()[-15:]
+        return FAIL, ("内容等价比较失败（旧解码 vs ContentPack 字段级差异）：\n  - "
+                      + "\n  - ".join(tail))
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return FAIL, f"等价报告不可读（{CONTENT_EQUIV_REPORT_REL.as_posix()}）：{exc}"
+    if not report.get("ok") or report.get("diff_count") != 0:
+        return FAIL, (f"等价报告未通过：ok={report.get('ok')} "
+                      f"diff_count={report.get('diff_count')}")
+    baseline_path = ROOT / CONTENT_EQUIV_BASELINE_REL
+    if not baseline_path.is_file():
+        return FAIL, (f"缺基线 {CONTENT_EQUIV_BASELINE_REL.as_posix()}："
+                      f"`cargo run -p pack-tool -- equivalence --report "
+                      f"{CONTENT_EQUIV_BASELINE_REL.as_posix()}` 生成并提交")
+    try:
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return FAIL, f"等价基线不可读（{CONTENT_EQUIV_BASELINE_REL.as_posix()}）：{exc}"
+    diffs = content_equivalence_baseline_diffs(baseline, report)
+    if diffs:
+        return FAIL, ("内容等价基线漂移（确认是有意变更后更新 "
+                      f"{CONTENT_EQUIV_BASELINE_REL.as_posix()} 并在 commit 说明）：\n  - "
+                      + "\n  - ".join(diffs))
+    return PASS, (
+        f"{report['rooms']} 房 / {report['instances']} 实例 / {report['door_edges']} 门边 / "
+        f"{report['elevator_edges']} 电梯边 / {report['open_edges']} 开放边字段级等价，"
+        f"0 差异（checksum {report['checksum'][:12]}…）"
+    )
+
+
 
 # ---------------------------------------------------------------- report-only 门（#369）
 # #367 迁移顺序第 1 条：l4-reference-provenance，先 report-only，不进入 GATES 计数，
@@ -2778,6 +2869,9 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("architecture-boundary", "启用（阶段 1）", "check",
      "新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（gates/architecture_boundary.py）",
      gate_architecture_boundary),
+    ("content-equivalence", "启用（Task 4）", "check",
+     "内容等价：NES 旧解码 vs ContentPack 字段级比较（pack-tool equivalence；缺资产显式 SKIP + synthetic 常跑）",
+     gate_content_equivalence),
 ]
 
 
