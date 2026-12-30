@@ -252,6 +252,27 @@ impl SaveSnapshotV4 {
     /// 旧档迁移（v1/v2/v3→v4）后的房间若在当前内容中被删除、或所在格不再对应
     /// 该房间实例，返回显式错误（`UnknownRoom` / `RoomCellMismatch`）。
     pub fn validate_against(&self, pack: &crate::content::ContentPack) -> Result<(), SaveError> {
+        if self.content_schema_version != crate::content::CONTENT_SCHEMA_VERSION
+            || pack.schema_version != self.content_schema_version
+        {
+            return Err(SaveError::UnsupportedContentSchema(self.content_schema_version));
+        }
+        // v1/v2 迁移保留的旧房间级探索列表也必须能在当前内容包中解析：
+        // 未知/已删除房间显式报错，不能静默丢失探索语义。
+        for legacy in &self.world.legacy_explored {
+            let has_placement = pack.room(*legacy).is_some()
+                && pack.grid(legacy.area).is_some_and(|grid| {
+                    grid.cells
+                        .iter()
+                        .any(|cell| cell.instance.as_ref().is_some_and(|instance| instance.room == *legacy))
+                });
+            if !has_placement {
+                return Err(SaveError::UnknownRoom {
+                    area: legacy.area.raw(),
+                    room: legacy.index,
+                });
+            }
+        }
         let key = self.run.room;
         if pack.room(key).is_none() {
             return Err(SaveError::UnknownRoom {
@@ -259,23 +280,27 @@ impl SaveSnapshotV4 {
                 room: key.index,
             });
         }
-        if let Some(grid) = pack.grid(key.area) {
-            let cell = grid
-                .cell(self.run.map_x, self.run.map_y)
-                .ok_or(SaveError::RoomCellMismatch {
-                    area: key.area.raw(),
-                    room: key.index,
-                    map_x: self.run.map_x,
-                    map_y: self.run.map_y,
-                })?;
-            if cell.instance.as_ref().map(|instance| instance.room) != Some(key) {
-                return Err(SaveError::RoomCellMismatch {
-                    area: key.area.raw(),
-                    room: key.index,
-                    map_x: self.run.map_x,
-                    map_y: self.run.map_y,
-                });
-            }
+        let grid = pack.grid(key.area).ok_or(SaveError::RoomCellMismatch {
+            area: key.area.raw(),
+            room: key.index,
+            map_x: self.run.map_x,
+            map_y: self.run.map_y,
+        })?;
+        let cell = grid
+            .cell(self.run.map_x, self.run.map_y)
+            .ok_or(SaveError::RoomCellMismatch {
+                area: key.area.raw(),
+                room: key.index,
+                map_x: self.run.map_x,
+                map_y: self.run.map_y,
+            })?;
+        if cell.instance.as_ref().map(|instance| instance.room) != Some(key) {
+            return Err(SaveError::RoomCellMismatch {
+                area: key.area.raw(),
+                room: key.index,
+                map_x: self.run.map_x,
+                map_y: self.run.map_y,
+            });
         }
         Ok(())
     }
@@ -989,6 +1014,7 @@ mod tests {
         let snapshot = sample();
         let bytes = snapshot.encode();
         assert_eq!(&bytes[..4], b"MDSV");
+        assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), SAVE_SCHEMA_VERSION);
         assert_eq!(SaveSnapshotV4::decode(&bytes), Ok(snapshot));
     }
 
@@ -1004,13 +1030,13 @@ mod tests {
         assert_eq!(
             decoded.world.minimap.cells(AreaId::from_raw(1)).collect::<Vec<_>>(),
             vec![MapCell::new(1, 1)],
-            "v3 小地图持久化全部区域"
+            "v4 小地图持久化全部区域"
         );
-        // v3 只编码小地图位图；legacy_explored 仅供旧档读入，写出后被丢弃。
+        // v4 只编码小地图位图；legacy_explored 仅供旧档读入，写出后被丢弃。
         let mut legacy = snapshot.world.clone();
         legacy.legacy_explored = vec![RoomKey::new(AreaId::from_raw(2), 17)];
         let legacy = SaveSnapshotV4::from_parts(legacy, snapshot.run.clone());
-        let decoded = SaveSnapshotV4::decode(&legacy.encode()).expect("v3 写出不携带旧列表");
+        let decoded = SaveSnapshotV4::decode(&legacy.encode()).expect("v4 写出不携带旧列表");
         assert_eq!(decoded, snapshot);
     }
 
@@ -1068,11 +1094,11 @@ mod tests {
     }
 
     #[test]
-    fn v3_minimap_payload_round_trips_all_areas() {
+    fn v4_minimap_payload_round_trips_all_areas() {
         let mut snapshot = sample();
         snapshot.world.minimap.mark(AreaId::from_raw(7), MapCell::new(31, 31));
         snapshot.world.minimap.mark(AreaId::from_raw(0), MapCell::new(0, 0));
-        let decoded = SaveSnapshotV4::decode(&snapshot.encode()).expect("v3 全区小地图往返");
+        let decoded = SaveSnapshotV4::decode(&snapshot.encode()).expect("v4 全区小地图往返");
         assert_eq!(decoded.world.minimap, snapshot.world.minimap);
         assert!(decoded.world.legacy_explored.is_empty());
         assert_eq!(
@@ -1158,50 +1184,150 @@ mod tests {
         assert_eq!(SaveSnapshotV4::decode(&extended), Err(SaveError::BadLength));
     }
 
+    #[derive(serde::Deserialize)]
+    struct MigrationCase {
+        area: u8,
+        room: u8,
+        map_x: u8,
+        map_y: u8,
+        label: String,
+        on_elevator: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct MigrationFile {
+        cases: Vec<MigrationCase>,
+    }
+
+    fn migration_cases() -> Vec<MigrationCase> {
+        let raw = include_str!("../../../data/status/baselines/save_migration_cases.json");
+        serde_json::from_str::<MigrationFile>(raw)
+            .expect("迁移用例基线 JSON 必须可解析")
+            .cases
+    }
+
+    fn migration_pack(cases: &[MigrationCase]) -> crate::content::ContentPack {
+        use crate::content::{
+            AreaDefinition, AreaMapGrid, CellSpecials, ContentPack, RoomCellRef, RoomDefinition, RoomGraph,
+            RoomInstance, RoomType, TileCell, CONTENT_SCHEMA_VERSION,
+        };
+        let mut rooms: Vec<RoomDefinition> = Vec::new();
+        let mut grids: Vec<AreaMapGrid> = Vec::new();
+        let mut areas: Vec<AreaDefinition> = Vec::new();
+        for area_raw in 0..=4u8 {
+            let area = AreaId::from_raw(area_raw);
+            let mut grid = AreaMapGrid::empty(area, 32, 32);
+            let mut start: Option<(u8, u8, RoomKey)> = None;
+            for case in cases.iter().filter(|case| case.area == area_raw) {
+                let key = RoomKey::new(area, case.room);
+                rooms.push(RoomDefinition {
+                    key,
+                    width_tiles: 32,
+                    height_tiles: 30,
+                    tiles: vec![TileCell::new(0, 0, true); 32 * 30],
+                    base_palette: 0,
+                    tileset: None,
+                    room_type: RoomType::Normal,
+                    music: None,
+                    effect: None,
+                    objects: Vec::new(),
+                    modern_objects: Vec::new(),
+                });
+                assert!(grid.set_cell(
+                    case.map_x,
+                    case.map_y,
+                    case.room,
+                    Some(RoomInstance {
+                        cell: RoomCellRef::new(area, case.map_x, case.map_y),
+                        room: key,
+                        specials: CellSpecials::default(),
+                    }),
+                ));
+                if !case.on_elevator && start.is_none() {
+                    start = Some((case.map_x, case.map_y, key));
+                }
+            }
+            let (start_x, start_y, start_room) = start.expect("每个区必须有起始/存档点用例");
+            grids.push(grid);
+            areas.push(AreaDefinition {
+                area,
+                name: format!("area-{area_raw}"),
+                start_cell: (start_x, start_y),
+                start_room,
+                music_flag: 0,
+                enemy_damage: 0,
+                item_rooms: [255; 7],
+                samus_y: 112,
+            });
+        }
+        let mut pack = ContentPack {
+            schema_version: CONTENT_SCHEMA_VERSION,
+            areas,
+            grids,
+            rooms,
+            graph: RoomGraph {
+                door_edges: Vec::new(),
+                elevator_edges: Vec::new(),
+                open_edges: Vec::new(),
+            },
+            assets: Vec::new(),
+            frames: Vec::new(),
+            checksum: String::new(),
+        };
+        pack.reseal();
+        pack
+    }
+
     #[test]
     fn v4_reader_migrates_legacy_snapshots_for_five_areas_elevators_and_save_points() {
-        // 迁移用例清单（基线 data/status/baselines/save_migration_cases.json）：
-        // 5 区起始/存档点 + 电梯房 + 双向电梯两端。
-        let cases: &[(u8, u8, u8, u8, &str, bool)] = &[
-            (0, 9, 3, 14, "Brinstar 起始/存档点", false),
-            (0, 11, 22, 11, "Brinstar 电梯房", true),
-            (1, 2, 22, 13, "Norfair 起始/存档点", false),
-            (1, 5, 25, 22, "Norfair 电梯房", true),
-            (2, 2, 7, 20, "Kraid 起始/存档点", false),
-            (2, 28, 7, 18, "Kraid 电梯房", true),
-            (3, 14, 3, 4, "Tourian 起始/存档点", false),
-            (4, 2, 25, 24, "Ridley 起始/存档点", false),
-        ];
-        for &(area_raw, room_index, map_x, map_y, label, on_elevator) in cases {
+        // 迁移用例清单来自基线 data/status/baselines/save_migration_cases.json，
+        // 防止测试硬编码与基线双份漂移；迁移后必须能通过当前内容包校验。
+        let cases = migration_cases();
+        assert!(!cases.is_empty());
+        let pack = migration_pack(&cases);
+        for case in &cases {
             for version in [SAVE_SCHEMA_VERSION_V1, SAVE_SCHEMA_VERSION_V2, SAVE_SCHEMA_VERSION_V3] {
                 let mut snapshot = sample();
-                snapshot.run.area = AreaId::from_raw(area_raw);
-                snapshot.run.room = RoomKey::new(snapshot.run.area, room_index);
-                snapshot.run.map_x = map_x;
-                snapshot.run.map_y = map_y;
-                snapshot.run.player.on_elevator = on_elevator;
+                snapshot.run.area = AreaId::from_raw(case.area);
+                snapshot.run.room = RoomKey::new(snapshot.run.area, case.room);
+                snapshot.run.map_x = case.map_x;
+                snapshot.run.map_y = case.map_y;
+                snapshot.run.player.on_elevator = case.on_elevator;
                 let legacy = encode_legacy(&snapshot, version, &[], &[]);
-                let decoded = SaveSnapshotV4::decode(&legacy).expect(label);
-                assert_eq!(decoded.run.area.raw(), area_raw, "{label}: v{version} area");
-                assert_eq!(decoded.run.room, snapshot.run.room, "{label}: v{version} room");
+                let decoded = SaveSnapshotV4::decode(&legacy).expect(&case.label);
+                assert_eq!(decoded.run.area.raw(), case.area, "{}: v{version} area", case.label);
+                assert_eq!(decoded.run.room, snapshot.run.room, "{}: v{version} room", case.label);
                 assert_eq!(
                     (decoded.run.map_x, decoded.run.map_y),
-                    (map_x, map_y),
-                    "{label}: v{version} cell"
+                    (case.map_x, case.map_y),
+                    "{}: v{version} cell",
+                    case.label
                 );
                 assert_eq!(
-                    decoded.run.player.on_elevator, on_elevator,
-                    "{label}: v{version} elevator player flag"
+                    decoded.run.player.on_elevator, case.on_elevator,
+                    "{}: v{version} elevator player flag",
+                    case.label
                 );
                 assert_eq!(decoded.content_schema_version, crate::content::CONTENT_SCHEMA_VERSION);
                 if version == SAVE_SCHEMA_VERSION_V3 {
-                    assert_eq!(decoded.world.minimap, snapshot.world.minimap, "{label}: v3 minimap");
+                    assert_eq!(
+                        decoded.world.minimap, snapshot.world.minimap,
+                        "{}: v3 minimap",
+                        case.label
+                    );
                 } else {
                     assert!(
                         decoded.world.legacy_explored.is_empty(),
-                        "{label}: v{version} legacy list"
+                        "{}: v{version} legacy list",
+                        case.label
                     );
                 }
+                assert_eq!(
+                    decoded.validate_against(&pack),
+                    Ok(()),
+                    "{}: v{version} 迁移结果必须可在当前内容包解析",
+                    case.label
+                );
             }
         }
     }
@@ -1270,6 +1396,21 @@ mod tests {
             unknown.validate_against(&pack),
             Err(SaveError::UnknownRoom { area: 2, room: 18 })
         );
+        let mut schema_mismatch = snapshot.clone();
+        schema_mismatch.content_schema_version = 99;
+        assert_eq!(
+            schema_mismatch.validate_against(&pack),
+            Err(SaveError::UnsupportedContentSchema(99))
+        );
+        let mut legacy_unknown = snapshot.clone();
+        legacy_unknown.world.legacy_explored = vec![RoomKey::new(area, 200)];
+        assert_eq!(
+            legacy_unknown.validate_against(&pack),
+            Err(SaveError::UnknownRoom { area: 2, room: 200 })
+        );
+        let mut legacy_known = snapshot.clone();
+        legacy_known.world.legacy_explored = vec![key];
+        assert_eq!(legacy_known.validate_against(&pack), Ok(()));
         let mut mismatch = snapshot;
         mismatch.run.map_x = 4;
         assert_eq!(
@@ -1281,6 +1422,26 @@ mod tests {
                 map_y: 9,
             })
         );
+        let mut grid_missing = pack;
+        grid_missing.grids.clear();
+        assert_eq!(
+            snapshot_for_grid_missing().validate_against(&grid_missing),
+            Err(SaveError::RoomCellMismatch {
+                area: 2,
+                room: 17,
+                map_x: 3,
+                map_y: 9,
+            })
+        );
+    }
+
+    fn snapshot_for_grid_missing() -> SaveSnapshotV4 {
+        let mut snapshot = sample();
+        snapshot.run.area = AreaId::from_raw(2);
+        snapshot.run.room = RoomKey::new(snapshot.run.area, 17);
+        snapshot.run.map_x = 3;
+        snapshot.run.map_y = 9;
+        snapshot
     }
 
     #[test]
