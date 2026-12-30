@@ -89,6 +89,7 @@
 | `dependency-direction` | crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL | 启用（#372 阻断） |
 | `architecture-boundary` | 新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（`gates/architecture_boundary.py`） | 启用（阶段 1） |
 | `content-equivalence` | 内容等价：NES 旧解码 vs ContentPack 字段级比较（`pack-tool equivalence`；缺资产显式 SKIP + synthetic 常跑） | 启用（Task 4） |
+| `content-boundary` | 内容边界：data/content 只放作者 JSON/PNG（禁 seed/生成物/大文件；manifest schema=2；项目资产登记许可） | 启用（Task 4.5） |
 
 ## 退役门禁（Task 8，2026-12-29）
 

@@ -1802,6 +1802,137 @@ def gate_content_equivalence() -> tuple[str, str]:
 
 
 
+# ---------------------------------------------------------------- 内容边界（Task 4.5）
+CONTENT_DIR_REL = "data/content"
+CONTENT_ALLOWED_EXTS = {".json", ".png"}
+CONTENT_MAX_FILE_BYTES = 2 * 1024 * 1024
+CONTENT_ASSET_KINDS = {"tileset", "palette", "sprite_page", "image", "frame_table", "audio", "other"}
+CONTENT_FORBIDDEN_DIRS = {"dev", "release", "seed", "target"}
+
+
+def _content_json_has_key(obj, key: str) -> bool:
+    if isinstance(obj, dict):
+        if key in obj:
+            return True
+        return any(_content_json_has_key(v, key) for v in obj.values())
+    if isinstance(obj, list):
+        return any(_content_json_has_key(v, key) for v in obj)
+    return False
+
+
+def content_boundary_violations(root: Path) -> list[str]:
+    """内容边界（纯函数，可单测）：`data/content/` 只放作者 JSON/PNG。
+
+    规则：manifest 必存（schema=2 / name 非空 / 无 seed 字段 / assets id>=1000 唯一且
+    name/source/license/kind/path 合法且文件存在）；扩展名只许 .json/.png；单文件
+    ≤2MiB；顶层禁生成物/种子目录；JSON 递归禁 `seed_provenance`；tilesets/*.json
+    须 id>=1000 且在 manifest 登记、source.kind 不得为 nes；PNG 必须在 manifest 登记。
+    """
+    problems: list[str] = []
+    base = root / CONTENT_DIR_REL
+    if not base.is_dir():
+        return [f"{CONTENT_DIR_REL}/ 缺失（作者内容目录必须存在且含 manifest.json）"]
+    manifest_path = base / "manifest.json"
+    manifest = None
+    if not manifest_path.is_file():
+        problems.append(f"{CONTENT_DIR_REL}/manifest.json 缺失")
+    else:
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            problems.append(f"{CONTENT_DIR_REL}/manifest.json 不可解析: {exc}")
+    registered: set[str] = set()
+    registered_ids: set[int] = set()
+    if isinstance(manifest, dict):
+        if manifest.get("schema_version") != 2:
+            problems.append(f"{CONTENT_DIR_REL}/manifest.json schema_version 必须为 2，实为 {manifest.get('schema_version')!r}")
+        if not isinstance(manifest.get("name"), str) or not manifest["name"].strip():
+            problems.append(f"{CONTENT_DIR_REL}/manifest.json name 不能为空")
+        if "seed" in manifest:
+            problems.append(f"{CONTENT_DIR_REL}/manifest.json 含 seed 字段（seed bundle 不得入库）")
+        if "seed_provenance" in manifest:
+            problems.append(f"{CONTENT_DIR_REL}/manifest.json 含 seed_provenance 字段（seed 不得入库）")
+        assets = manifest.get("assets")
+        if not isinstance(assets, list):
+            problems.append(f"{CONTENT_DIR_REL}/manifest.json assets 必须是数组")
+            assets = []
+        for i, e in enumerate(assets):
+            if not isinstance(e, dict):
+                problems.append(f"manifest.assets[{i}] 必须是对象")
+                continue
+            aid = e.get("id")
+            if not isinstance(aid, int) or isinstance(aid, bool) or aid < 1000:
+                problems.append(f"manifest.assets[{i}].id={aid!r} 必须为 >=1000 的整数")
+            elif aid in registered_ids:
+                problems.append(f"manifest.assets[{i}].id={aid} 重复")
+            else:
+                registered_ids.add(aid)
+            for field in ("name", "source", "license"):
+                if not isinstance(e.get(field), str) or not e[field].strip():
+                    problems.append(f"manifest.assets[{i}] 缺 {field}（必填）")
+            if e.get("kind") not in CONTENT_ASSET_KINDS:
+                problems.append(f"manifest.assets[{i}].kind={e.get('kind')!r} 非法（须为 {'/'.join(sorted(CONTENT_ASSET_KINDS))}）")
+            path = e.get("path")
+            if not isinstance(path, str) or not path.strip():
+                problems.append(f"manifest.assets[{i}] 缺 path")
+            else:
+                pp = Path(path)
+                if pp.is_absolute() or ".." in pp.parts:
+                    problems.append(f"manifest.assets[{i}].path={path!r} 必须为 data/content 内安全相对路径")
+                else:
+                    if pp.suffix.lower() not in CONTENT_ALLOWED_EXTS:
+                        problems.append(f"manifest.assets[{i}].path={path!r} 扩展名须为 .json/.png")
+                    if not (base / path).is_file():
+                        problems.append(f"manifest.assets[{i}].path={path!r} 指向的文件不存在")
+                    registered.add(pp.as_posix())
+    elif manifest is not None:
+        problems.append(f"{CONTENT_DIR_REL}/manifest.json 必须是 JSON 对象")
+
+    for f in sorted(base.rglob("*")):
+        if not f.is_file():
+            continue
+        rel = f.relative_to(base).as_posix()
+        rp = Path(rel)
+        if rp.parts and rp.parts[0] in CONTENT_FORBIDDEN_DIRS:
+            problems.append(f"data/content/{rel}: 生成物/种子目录不得入库（生成物只放 target/）")
+        ext = f.suffix.lower()
+        if ext not in CONTENT_ALLOWED_EXTS:
+            problems.append(f"data/content/{rel}: 扩展名 {ext or '(无)'} 不允许（仅 .json/.png；ROM/资产包/二进制不得入库）")
+        size = f.stat().st_size
+        if size > CONTENT_MAX_FILE_BYTES:
+            problems.append(f"data/content/{rel}: {size} B 超过上限 {CONTENT_MAX_FILE_BYTES} B（大文件不得入库）")
+        if ext == ".json":
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                problems.append(f"data/content/{rel}: JSON 不可解析: {exc}")
+                continue
+            if _content_json_has_key(data, "seed_provenance"):
+                problems.append(f"data/content/{rel}: 含 seed_provenance 字段（seed 不得入库）")
+            if rp.parts and rp.parts[0] == "tilesets":
+                tid = data.get("id") if isinstance(data, dict) else None
+                if not isinstance(tid, int) or isinstance(tid, bool) or tid < 1000:
+                    problems.append(f"data/content/{rel}: tileset id={tid!r} 必须为 >=1000 的整数")
+                elif tid not in registered_ids:
+                    problems.append(f"data/content/{rel}: tileset id={tid} 未在 manifest.assets 登记")
+                src = data.get("source") if isinstance(data, dict) else None
+                if isinstance(src, dict) and src.get("kind") == "nes":
+                    problems.append(f"data/content/{rel}: tileset source.kind=nes（NES 派生元数据不得入库）")
+        elif ext == ".png" and rel not in registered:
+            problems.append(f"data/content/{rel}: PNG 未在 manifest.assets 登记（license/source 必须声明）")
+    return problems
+
+
+def gate_content_boundary() -> tuple[str, str]:
+    """G-CB 内容边界（Task 4.5）：`data/content/` 只放作者 JSON/PNG 与许可登记。"""
+    problems = content_boundary_violations(ROOT)
+    if problems:
+        return FAIL, "内容边界违规：\n  - " + "\n  - ".join(problems)
+    base = ROOT / CONTENT_DIR_REL
+    count = sum(1 for f in base.rglob("*") if f.is_file())
+    return PASS, f"data/content/{count} 个文件通过内容边界（仅作者 JSON/PNG、无 seed/生成物、manifest schema=2、PNG 已登记许可）"
+
+
 # ---------------------------------------------------------------- report-only 门（#369）
 # #367 迁移顺序第 1 条：l4-reference-provenance，先 report-only，不进入 GATES 计数，
 # 因此 check 仍 PASS24/FAIL0；但每次 check 都单独打印一行计数/状态，绝不静默。
@@ -2872,6 +3003,9 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("content-equivalence", "启用（Task 4）", "check",
      "内容等价：NES 旧解码 vs ContentPack 字段级比较（pack-tool equivalence；缺资产显式 SKIP + synthetic 常跑）",
      gate_content_equivalence),
+    ("content-boundary", "启用（Task 4.5）", "check",
+     "内容边界：data/content 只放作者 JSON/PNG（禁 seed/生成物/大文件；manifest schema=2；项目资产登记许可）",
+     gate_content_boundary),
 ]
 
 
@@ -3762,6 +3896,60 @@ def cmd_selftest(_args) -> int:
               v == FAIL and "CLI 留痕" in d, f"{v}: {d}")
     v, d = gate_coverage_ratchet()
     check("coverage-ratchet 门禁实跑（本仓台账 vs 基线）", v == PASS, d)
+
+    with tempfile.TemporaryDirectory(prefix="content-boundary-selftest-") as td:
+        root = Path(td)
+        cdir = root / "data/content"
+        (cdir / "assets").mkdir(parents=True)
+        (cdir / "assets/a.png").write_bytes(b"png-selftest")
+        (cdir / "tilesets").mkdir()
+        (cdir / "tilesets/1000.json").write_text(json.dumps({
+            "id": 1000, "name": "tiles", "source": {"kind": "project", "path": "assets/a.png"}, "tiles": {},
+        }), encoding="utf-8")
+        good_manifest = {
+            "schema_version": 2, "name": "selftest",
+            "assets": [{"id": 1000, "name": "tiles", "kind": "tileset", "path": "assets/a.png",
+                        "source": "self", "license": "CC0"}],
+        }
+        mpath = cdir / "manifest.json"
+        mpath.write_text(json.dumps(good_manifest), encoding="utf-8")
+        check("content-boundary 正向 fixture ⇒ 绿", content_boundary_violations(root) == [],
+              str(content_boundary_violations(root)))
+        (cdir / "assets/b.png").write_bytes(b"png-unregistered")
+        check("content-boundary 未登记 PNG ⇒ 红",
+              any("未在 manifest.assets 登记" in p for p in content_boundary_violations(root)))
+        (cdir / "assets/b.png").unlink()
+        m = dict(good_manifest); m["seed_provenance"] = {"rom_sha256": "00"}
+        mpath.write_text(json.dumps(m), encoding="utf-8")
+        check("content-boundary manifest 含 seed_provenance ⇒ 红",
+              any("seed_provenance" in p for p in content_boundary_violations(root)))
+        m = {"schema_version": 2, "name": "selftest",
+             "assets": [{"id": 1000, "name": "tiles", "kind": "tileset", "path": "assets/a.png",
+                         "source": "self"}]}
+        mpath.write_text(json.dumps(m), encoding="utf-8")
+        check("content-boundary 资产缺 license ⇒ 红",
+              any("缺 license" in p for p in content_boundary_violations(root)))
+        mpath.write_text(json.dumps(good_manifest), encoding="utf-8")
+        (cdir / "tilesets/1000.json").write_text(json.dumps({
+            "id": 1000, "name": "tiles", "source": {"kind": "nes"}, "tiles": {},
+        }), encoding="utf-8")
+        check("content-boundary tileset source.kind=nes ⇒ 红",
+              any("source.kind=nes" in p for p in content_boundary_violations(root)))
+        (cdir / "tilesets/1000.json").write_text(json.dumps({
+            "id": 1000, "name": "tiles", "source": {"kind": "project", "path": "assets/a.png"}, "tiles": {},
+        }), encoding="utf-8")
+        (cdir / "content.pak").write_bytes(b"MDPK")
+        check("content-boundary .pak 入库 ⇒ 红",
+              any("扩展名" in p for p in content_boundary_violations(root)))
+        (cdir / "content.pak").unlink()
+        (cdir / "big.json").write_bytes(b" " * (2 * 1024 * 1024 + 1))
+        check("content-boundary 超过 2MiB ⇒ 红",
+              any("超过上限" in p for p in content_boundary_violations(root)))
+        (cdir / "big.json").unlink()
+        (cdir / "seed").mkdir()
+        (cdir / "seed/content.json").write_text("{}", encoding="utf-8")
+        check("content-boundary seed 目录入库 ⇒ 红",
+              any("生成物/种子目录" in p for p in content_boundary_violations(root)))
 
     failed = [c for c in cases if not c[1]]
     for name, ok, detail in cases:
