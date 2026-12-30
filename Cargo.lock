@@ -409,6 +409,7 @@ dependencies = [
 name = "pack-tool"
 version = "0.1.0"
 dependencies = [
+ "game-core",
  "game-data",
 ]
 

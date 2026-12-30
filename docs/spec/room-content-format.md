@@ -216,7 +216,10 @@ ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 aut
 
 - 所有者：`crates/game-core/src/content/format.rs`（`game-core::content::format`），`content/mod.rs` 重导出。
   不新增 domain/engine 层；不依赖 `game-data`（转换器在 `pack-tool`，`game-data` 保持独立防循环）。
-- 后续：Task 3 转换器/内容包（含 `RoomType`/`music`/`effect` 派生规则具体化与报告）；
-  Task 4 `content-equivalence` 门禁（`data/status/baselines/content_equivalence.json`，缺 ROM 显式 SKIP+生成命令+synthetic 常跑）；
+- Task 3 已实现（`crates/pack-tool/src/convert.rs` + `crates/game-core/src/room.rs::room_template_objects`）：
+  `convert_from_assets()` 生成 `ContentPack`（193 房间定义、5×32×32 网格、2278 实例、越界统计 Br 0/Norfair 1/Kraid 50/Tourian 210/Ridley 16、
+  11 电梯边含 2 legacy_quirk + 1 ending + 8 正常连接、门边/开放边、确定性 checksum、`validate()`）；`game-data` 保持独立、不接运行时；
+  `RoomType` 当前仅派生 Start/Normal（其余由 Task 5/后续 authored 细化）；`music`/`effect`/`tileset` 为 None。
+- 后续：Task 4 `content-equivalence` 门禁（`data/status/baselines/content_equivalence.json`，缺 ROM 显式 SKIP+生成命令+synthetic 常跑）；
   Task 5 运行时切换 + `SaveSnapshotV4` + 渲染适配（§3.4 计划）；Task 7 现代化地图暂缓。
 - 本 Task **不接运行时**：现有 `RoomState`/`load_room_layout`/`Sim` 行为不变；Task 5 才切换。

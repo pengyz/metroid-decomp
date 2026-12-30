@@ -696,6 +696,93 @@ fn parse_room_objects(
     }
 }
 
+/// 按房间流对象段出现顺序解码模板对象（Task 3 内容转换参考）。
+///
+/// 与运行时收集器不同，本函数保留对象在流中的出现顺序；`raw_record_index`
+/// 是记录在对象段中的序号（雕像记录展开为两个对象时共享同一次记录序号）。
+/// 未知记录类型停止解析；ExitSub（kind 3/5）按原版长度跳过。
+#[must_use]
+pub fn room_template_objects(area: u8, room: u8) -> Option<Vec<crate::content::RoomObject>> {
+    if !assets::ensure_ready() {
+        return None;
+    }
+    let stream = *assets::room_streams(area)?.get(usize::from(room))?;
+    let (room_def, _) = game_data::parse_room(stream)?;
+    use crate::content::{
+        DoorTemplate, EnemySpawn, PipeBugHoleSpawn, RoomObject, StatueSpawn, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y,
+        DOOR_RIGHT_PIXEL_X,
+    };
+    let mut objects = Vec::new();
+    let mut index = 0usize;
+    let mut record_index = 0u32;
+    let mut statue_seen = false;
+    while let Some(&first) = room_def.tail.get(index) {
+        if first == ROOM_END {
+            break;
+        }
+        let kind = first & 15;
+        let stride = match kind {
+            1 => 3,
+            2 => 2,
+            3 => 3,
+            4 => 2,
+            5 => 5,
+            6 => 1,
+            7 => 3,
+            _ => break,
+        };
+        let info = room_def.tail.get(index + 1).copied().unwrap_or(0);
+        let third = room_def.tail.get(index + 2).copied().unwrap_or(0);
+        match kind {
+            1 => objects.push(RoomObject::Enemy(EnemySpawn {
+                slot: first >> 4,
+                enemy_type: info & 63,
+                special_attributes: info & 192,
+                pixel_x: i32::from((third << 4) | 12),
+                pixel_y: i32::from((third & 240) | 8),
+            })),
+            2 => {
+                let door = decode_door_info(info);
+                let pixel_x = match door.side {
+                    DoorSide::Left => DOOR_LEFT_PIXEL_X,
+                    DoorSide::Right => DOOR_RIGHT_PIXEL_X,
+                };
+                objects.push(RoomObject::Door(DoorTemplate {
+                    side: door.side,
+                    lock_kind: door.kind,
+                    pixel_x,
+                    pixel_y: DOOR_PIXEL_Y,
+                    raw_record_index: record_index,
+                }));
+            }
+            4 => {
+                // 历史扫描确认房间流对象段不含电梯记录（kind 4 = 0 处）；按原版长度跳过。
+            }
+            6 => {
+                if !statue_seen {
+                    statue_seen = true;
+                    objects.push(RoomObject::Statue(StatueSpawn {
+                        kind: StatueKind::Kraid,
+                    }));
+                    objects.push(RoomObject::Statue(StatueSpawn {
+                        kind: StatueKind::Ridley,
+                    }));
+                }
+            }
+            7 => objects.push(RoomObject::PipeBugHole(PipeBugHoleSpawn {
+                enemy_slot: first & 240,
+                enemy_type: info,
+                pixel_x: i32::from(third << 4),
+                pixel_y: i32::from((third & 240) | 8),
+            })),
+            _ => {}
+        }
+        index += stride;
+        record_index += 1;
+    }
+    Some(objects)
+}
+
 impl RoomDoor {
     /// 等价域门状态（新门默认未开启）。供后续门行为任务转换。
     #[must_use]
