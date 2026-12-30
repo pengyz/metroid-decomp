@@ -929,6 +929,15 @@ impl NesSceneProjection {
                         player.modern_pose,
                         player.modern_aim,
                     ) {
+                        Some(tiles) if player.animation_frame == 7 => {
+                            // 旧 NES 渲染对正面帧 7 有 `mirror && animation_frame != 7`
+                            // 例外（正面帧不镜像），现代手臂叠加仍按朝向镜像。
+                            let (base, arm): (Vec<_>, Vec<_>) =
+                                tiles.iter().cloned().partition(|element| element.layer == 0);
+                            let mut drawn = modern_frames::place(&base, sx, sy, false);
+                            drawn.extend(modern_frames::place(&arm, sx, sy, mirror));
+                            drawn
+                        }
                         Some(tiles) => modern_frames::place(&tiles, sx, sy, mirror),
                         None => samus_frame_sprites(
                             player.animation_frame,
@@ -1180,8 +1189,9 @@ impl SceneProjection for NesSceneProjection {
 mod tests {
     use super::*;
     use game_render::{
-        ContentPack, DoorKind, DoorSide, DoorView, ElevatorView, FrameElement, FrameTable, ModernAim, ModernPose,
-        PlayerView, ProjectileView, RoomGraph, ShotDirection, CONTENT_SCHEMA_VERSION,
+        AssetKind, AssetRef, AssetSource, ContentPack, DoorKind, DoorSide, DoorView, ElevatorView, FrameElement,
+        FrameTable, ModernAim, ModernPose, PlayerView, ProjectileView, RoomGraph, ShotDirection,
+        CONTENT_SCHEMA_VERSION,
     };
     use std::sync::Arc;
 
@@ -1194,7 +1204,18 @@ mod tests {
             grids: Vec::new(),
             rooms: Vec::new(),
             graph: RoomGraph::default(),
-            assets: Vec::new(),
+            assets: vec![AssetRef {
+                id: 6,
+                name: "nes.sprites".to_string(),
+                kind: AssetKind::SpritePage,
+                sha256: "test".to_string(),
+                byte_len: 0,
+                source: AssetSource::GeneratedFromRom {
+                    rom_sha256: "test".to_string(),
+                },
+                license: None,
+                attribution: None,
+            }],
             frames: vec![table],
             checksum: String::new(),
         })
@@ -1511,6 +1532,93 @@ mod tests {
             (crouch.sprites[0].x, crouch.sprites[0].y, crouch.sprites[0].tile),
             (92, 108, 13)
         );
+    }
+
+    #[test]
+    fn modern_aim_frame_7_keeps_front_base_unmirrored_and_mirrors_arm() {
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = SceneView {
+            area: 0,
+            player: Some(PlayerView {
+                position_x: 100,
+                position_y: 120,
+                animation_frame: 7,
+                facing: Facing::Left,
+                modern_pose: ModernPose::Standing,
+                modern_aim: ModernAim::DiagonalUp,
+                ..PlayerView::default()
+            }),
+            content: Some(modern_content()),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(view));
+        let mut expected = samus_frame_sprites(7, 100, 120, true, None);
+        assert!(!expected.is_empty());
+        expected.push(Sprite {
+            x: 88,
+            y: 104,
+            tile: 105,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: false,
+        });
+        assert_eq!(scene.sprites, expected);
+    }
+
+    #[test]
+    fn modern_frame_table_requires_registered_sprite_page_asset() {
+        let mut content = (*modern_content()).clone();
+        content.assets.clear();
+        assert!(modern_frames::frame_table(Some(&content)).is_none());
+        let mixed = [
+            FrameElement {
+                asset: 1000,
+                index: 13,
+                palette: 0,
+                x: 0,
+                y: 0,
+                flip_h: false,
+                flip_v: false,
+                layer: 0,
+            },
+            FrameElement {
+                asset: 6,
+                index: 14,
+                palette: 0,
+                x: 0,
+                y: 0,
+                flip_h: false,
+                flip_v: false,
+                layer: 0,
+            },
+        ];
+        let placed = modern_frames::place(&mixed, 10, 20, false);
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[0].tile, 14);
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let view = SceneView {
+            area: 0,
+            player: Some(PlayerView {
+                position_x: 100,
+                position_y: 120,
+                animation_frame: 16,
+                facing: Facing::Right,
+                modern_pose: ModernPose::Standing,
+                modern_aim: ModernAim::DiagonalUp,
+                ..PlayerView::default()
+            }),
+            content: Some(Arc::new(content)),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, _, _) = projection.project(&ScreenView::Game(view));
+        assert_eq!(scene.sprites, samus_frame_sprites(16, 100, 120, false, Some(0)));
     }
 
     #[test]
@@ -2590,7 +2698,10 @@ mod tests {
             ("aim_diag_down", ModernAim::DiagonalDown, (4, 0, true)),
             ("aim_down", ModernAim::Down, (-4, 0, true)),
         ];
-        for frame_id in 0u8..=52 {
+        for frame_id in 0u8..=66 {
+            if frame_id == 53 {
+                continue;
+            }
             let base = samus_frame_sprites(frame_id, 0, 0, false, None);
             for (name, aim, (arm_x, arm_y, arm_flip_v)) in overlays {
                 let frame = modern_frames::aim_overlay(Some(table), frame_id, ModernPose::Standing, aim).unwrap();
@@ -2598,6 +2709,7 @@ mod tests {
                 assert_eq!(frame.len(), expected.len() + 1, "frame {frame_id} {name}");
                 for (element, sprite) in frame.iter().zip(expected) {
                     assert_eq!(element.asset, 6);
+                    assert_eq!(element.layer, 0);
                     assert_eq!(
                         (
                             element.index,
@@ -2619,6 +2731,7 @@ mod tests {
                     );
                 }
                 let arm = frame.last().unwrap();
+                assert_eq!(arm.layer, 1);
                 assert_eq!(
                     (arm.index, arm.x, arm.y, arm.flip_h, arm.flip_v),
                     (105, arm_x, arm_y, true, arm_flip_v),
@@ -2628,10 +2741,16 @@ mod tests {
         }
         assert!(modern_frames::aim_overlay(Some(table), 53, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
         assert!(modern_frames::aim_overlay(Some(table), 0xF7, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
+        assert!(modern_frames::aim_overlay(Some(table), 67, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
     }
 
     /// 导出器（人工运行）：`cargo test -p game-render-nes --lib export_full_aim_frames -- --ignored --nocapture`，
     /// 然后把 `target/samus_modern.json` 复制到 `data/content/frames/samus_modern.json`。
+    ///
+    /// 非瞄准帧（下蹲/弹丸）是作者定义，随导出器固定在本测试常量里，因此导出器不依赖
+    /// 既有 `samus_modern.json` 即可从 NES 精灵数据完整重建整张表。
+    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":2,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-12,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"crouch_aim_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":-4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null}]"#;
+
     #[test]
     #[ignore]
     fn export_full_aim_frames() {
@@ -2639,9 +2758,11 @@ mod tests {
             panic!("assets not ready");
         }
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let current = root.join("data/content/frames/samus_modern.json");
-        let mut table: FrameTable = serde_json::from_str(&std::fs::read_to_string(&current).unwrap()).unwrap();
-        table.frames.retain(|f| !f.name.starts_with("aim_"));
+        let authored: Vec<game_render::FrameDef> = serde_json::from_str(AUTHORED_FRAMES).unwrap();
+        let mut table = FrameTable {
+            name: modern_frames::TABLE_NAME.to_string(),
+            frames: authored,
+        };
         let arm_tiles = [23u16, 73, 74, 75, 105];
         let overlays = [
             ("aim_diag_up", (4, -16, false)),
@@ -2668,7 +2789,12 @@ mod tests {
                 height: (max_y - min_y) as u16,
             }
         };
-        for frame_id in 0u8..=52 {
+        // 覆盖 Samus 动画索引 0..=55 经 `ObjAnimIndexTbl` 可达的全部帧号 0..=66
+        // （53 为爆炸帧，现代瞄准不套帧）；不导出不可达的 67+。
+        for frame_id in 0u8..=66 {
+            if frame_id == 53 {
+                continue;
+            }
             let base = samus_frame_sprites(frame_id, 0, 0, false, None);
             for (prefix, (arm_x, arm_y, arm_flip_v)) in overlays {
                 let mut elements: Vec<FrameElement> = Vec::new();
@@ -2681,7 +2807,7 @@ mod tests {
                         y: i32::from(sprite.y as i8),
                         flip_h: sprite.flip_horizontal,
                         flip_v: sprite.flip_vertical,
-                        layer: elements.len() as i32,
+                        layer: 0,
                     });
                 }
                 elements.push(FrameElement {
@@ -2692,7 +2818,7 @@ mod tests {
                     y: arm_y,
                     flip_h: true,
                     flip_v: arm_flip_v,
-                    layer: elements.len() as i32,
+                    layer: 1,
                 });
                 table.frames.push(game_render::FrameDef {
                     name: format!("{prefix}_{frame_id}"),

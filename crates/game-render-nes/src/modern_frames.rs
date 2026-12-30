@@ -6,14 +6,25 @@
 //! （作者源 `data/content/frames/samus_modern.json`）。素材来源与许可登记见
 //! `docs/findings/modern-player-action-assets.md`。
 
-use game_render::{ContentPack, FrameElement, FrameTable, ModernAim, ModernPose, ShotDirection, Sprite};
+use game_render::{AssetKind, ContentPack, FrameElement, FrameTable, ModernAim, ModernPose, ShotDirection, Sprite};
 
 /// 现代玩家动作帧表名（`data/content/frames/samus_modern.json`）。
 pub(crate) const TABLE_NAME: &str = "samus_modern";
 
 /// 从已安装内容包中取现代帧表。
+///
+/// 帧表元素当前只有 `asset == 6`（NES 精灵页）一种几何来源；资产表未登记
+/// 精灵页资产时整张表不可用，渲染回退 NES 路径（避免静默按错误 tile 绘制）。
 pub(crate) fn frame_table(content: Option<&ContentPack>) -> Option<&FrameTable> {
-    content?.frames.iter().find(|table| table.name == TABLE_NAME)
+    let content = content?;
+    if !content
+        .assets
+        .iter()
+        .any(|asset| asset.id == 6 && asset.kind == AssetKind::SpritePage)
+    {
+        return None;
+    }
+    content.frames.iter().find(|table| table.name == TABLE_NAME)
 }
 
 fn frame_elements(table: Option<&FrameTable>, name: &str) -> Option<Vec<FrameElement>> {
@@ -84,9 +95,13 @@ pub(crate) fn projectile_tiles(
 }
 
 /// 把图块表放到场景锚点（`sx`/`sy` 为玩家/弹丸屏幕坐标，`mirror` 镜像朝左）。
+///
+/// 只绘制 `asset == 6`（NES 精灵页）的元素；其它资产类型目前没有对应的
+/// 现代精灵页绘制通路，跳过而不是按 tile 序号误读 NES 精灵。
 pub(crate) fn place(tiles: &[FrameElement], sx: u8, sy: u8, mirror: bool) -> Vec<Sprite> {
     tiles
         .iter()
+        .filter(|t| t.asset == 6)
         .map(|t| {
             let (dx, flip_h) = if mirror { (-t.x - 8, !t.flip_h) } else { (t.x, t.flip_h) };
             Sprite {
