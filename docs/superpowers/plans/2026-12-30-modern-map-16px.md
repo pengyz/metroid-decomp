@@ -7,8 +7,9 @@
 
 ## 需求（已确认）
 
-1. 放弃纯色块小地图/暂停地图；按 **16px/格**（1px = 一个 8×8 房间 tile）用真实房间布局（`game-core::content::load_room_layout` 32×30）程序生成形状，隐藏地形细节。
-2. **房间语义**：一个房间是一个方块；大房间可更长/更宽；房间边界由门/与其他区域的连接点决定。临时原型 `target/map-rooms-brinstar.png` 用「相邻屏幕边缘可通行且两边均无门对象则合并，有门/跨区断开」得到 54 个房间组，作为初始算法。
+1. 放弃纯色块小地图/暂停地图；按 **16px/格**（1px = 一个 8×8 房间 tile）用真实房间布局程序生成形状，隐藏地形细节。
+   > 【2026-12-30 更正】去保真后数据源改为新 `ContentPack` 的 `RoomDefinition`（canonical 8px tile 层）；`game-core::content::load_room_layout`（32×30 为 NES 内容默认，新模型宽高参数化）仅作迁移前参考。见 `2026-12-30-de-nes-fidelity.md`。
+2. **房间语义**：一个房间是一个方块；大房间可更长/更宽；房间边界由门/与其他区域的连接点决定。临时原型 `target/map-rooms-brinstar.png` 用「相邻屏幕边缘可通行且两边均无门对象则合并，有门/跨区断开」得到 54 个房间组，作为初始算法（去保真后由 `RoomGraph` 显式门/电梯边替代该启发式）。
 3. **三态配色**：未探索=灰/黑、已探索=蓝、隐藏房间=绿（进入隐藏空间后点亮）。
 4. **显示信息**：区域名称、已获得道具（能量罐/超级导弹等）、地图房、Boss 房、电梯房、存档房、恢复房等特殊房间使用文字/特殊图案标识、当前位置；**不显示未拿到的隐藏/特殊物品**。
 5. 探索记录在**进入房间后**更新（进入过程可逐帧变化，但不实时写地图）。
@@ -35,10 +36,10 @@
 ## 任务分解（待评审）
 
 1. **连通性与分组**：按真实滚屏模型修正全图可达（解释/消除 93 缺口），给出 `game-core`/`game-engine` 可测 API；房间语义分组（门/跨区断开）；按区独立布局。
-2. **渲染**：16px/格 房间形状、三态配色，替换 `ui.rs` 纯色块；`Overlay` 像素输出测试；默认 256×224 路径不变。
+2. **渲染**：16px/格 房间形状、三态配色，替换 `ui.rs` 纯色块；`Overlay` 像素输出测试；去保真后不再以「默认 256×224 路径像素不变」为验收（按现代语义功能脚本+人看录像）。
 3. **标记与信息**：区域名、已获道具、地图/存档/恢复/电梯/Boss 房、当前位置；不显示未拿隐藏物品。
 4. **交互/更新**：进房后写探索记录；`--map-overlay`/`M` 键/HUD 尺寸。
-5. **验收**：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`、截图/脚本（`data/scenarios/`+人看录像）、独立 verifier pass。
+5. **验收**：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、`python3 gates/cli.py check`、截图/脚本（`data/scenarios/`+人看录像）、独立 verifier pass（`tools/contract/run.py check` 随去保真退役，不再作为本方案验收项）。
 
 ## 下一步
 

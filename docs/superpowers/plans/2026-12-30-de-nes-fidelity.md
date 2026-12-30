@@ -1,7 +1,7 @@
 # 去 NES 保真语义：现代化语义迁移、房间格式对齐与等价证明方案
 
-> 状态：草案 2026-12-30，待独立 verifier 对抗复核；分支 `feat/modern-map-16px`，HEAD `b1cccda5`。
-> 依据（用户裁定）：m46941「给出完整实现方案，尤其要考虑现有NES房间数据格式如何更新成新格式，如何证明新旧数据格式逻辑等价，给出方案后使用子agent对抗复核」；m46964 答复获用户认可；m46965「我认可方案，我认为应该先把现代化地图记录下来作为待实现项；我们的中心转到去NES保真语义，只保留现代化语义」。
+> 状态：修订版 2026-12-30（按 `verifier-de-nes-plan` P0/P1/P2 修订），待复审；分支 `feat/modern-map-16px`，HEAD 见 `git log -1`。
+> 依据（用户裁定）：m46941「给出完整实现方案，尤其要考虑现有NES房间数据格式如何更新成新格式，如何证明新旧数据格式逻辑等价，给出方案后使用子agent对抗复核」；m46965「我认可方案，我认为应该先把现代化地图记录下来作为待实现项；我们的中心转到去NES保真语义，只保留现代化语义」。
 > 关联文档：[现代地图方案（待实现项）](2026-12-30-modern-map-16px.md)、[验收范式](../../spec/acceptance-paradigm.md)、[现代化重写宪章](../../design/modern-rewrite-charter.md)、[现代引擎能力缺口清单](../../design/modern-engine-capability-backlog.md)、[NES 房间数据格式](../../spec/room-data-format.md)、[MZM 概念对齐](../../spec/mzm-concept-alignment.md)、[MZM 小地图考证](../../findings/mzm-minimap-rendering.md)。
 
 ## 1. 决策与目标
@@ -11,74 +11,146 @@
 **完成态目标**：
 
 1. **运行时只有一种语义**：没有 NES 保真/现代双路径。`ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 等开关与补丁删除，现代动作（下蹲、斜向瞄准、空中下斜瞄准、下蹲同帧开火等）成为普通逻辑，无条件生效。
-2. **内容格式现代化**：MZM 式房间模型（`RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`RoomGraph`/`ContentPack`）成为唯一规范内容格式与运行时模型；NES ROM 只作为**内容源**，经确定性转换器生成版本化内容包；运行时不再按 NES 房间流格式直接解释、不再有固定 32×30 屏/WorldMap 格查房的隐式语义。
+2. **内容格式现代化**：MZM 式房间模型（`RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`RoomGraph`/`ContentPack`）成为唯一规范内容格式与运行时模型；NES ROM 只作为**内容源**，经确定性转换器生成版本化内容包；运行时不再按 NES 房间流格式直接解释、不再有固定 32×30 屏的隐式语义（32×30 只是一类内容）。
 3. **正确性判据替换**：内容转换字段级等价 + 现代行为规格/不变量 + 确定性功能测试/脚本 + 人看录像；不再以 NES oracle 帧/像素/事件对拍、默认 NES 路径零变化、`unported!` 覆盖为验收门。
 4. **旧保真门禁/基线/桩/文档按清单退役或原地更正**（保留历史证据，不静默删历史结论）。
 
-**非目标**：不搬运 MZM 代码/数据/美术（D5，仅参考格式与设计）；不做通用 NES 模拟器；不保留 NES 内存布局/硬件时序（8 sprites/scanline、闪烁、掉帧、NMI 相位）为约束；不实现现代化地图 UI（待实现项，见 §7 Task 7）；不再新增保真测试/基线。
+**非目标**：不搬运 MZM 代码/数据/美术（D5，仅参考格式与设计）；不做通用 NES 模拟器；不保留 NES 内存布局/硬件时序（8 sprites/scanline、闪烁、掉帧、NMI 相位）为约束；不实现现代化地图 UI（待实现项，见 Task 7）；不再新增保真测试/基线。
+
+### 1.1 去 NES 语义的作用域（封闭清单）
+
+| 类别 | 明确清单 |
+|---|---|
+| **保留为现代基线**（NES 派生，但不再称「保真」、不再由 NES oracle 验收） | 基础玩法数值与规则：移动/重力/跳跃物理、武器伤害与计时、敌人 AI/生成参数、Boss/结局流程、密码系统、道具经济、房间/地图内容、现有渲染/音频后端（另切片替换）。这些规则以 `docs/spec/` 的现代规格为准，测试作为现代回归基线；`docs/spec/` 各 `R-*` 规则与 `crates/game-core/src/{player,enemies,weapons,ending,password}.rs` 保留并标注「现代基线」。 |
+| **本次丢弃**（不再作为约束或验收） | NES 硬件/时序行为（8 sprite/scanline、闪烁、掉帧、lag、NMI 相位、240px 固定滚动触发阈值）；NES 房间流运行时格式与 WorldMap 共享坐标运行时依赖；`ModernRules` 双路径与补丁开关；NES oracle 验收门（`tools/contract/run.py` 84 场景、L4 像素矩阵）；`unported!` 保真完备性；bug 台账 TOLERATED 机制；「默认 NES 路径像素不变」；ROM 作为验收 oracle（仍作为内容源与取证锚点）。 |
+| **新增/升级为默认语义** | Phase 1 现代玩家动作（下蹲、斜向瞄准、空中下斜瞄准、下蹲同帧开火等）无条件生效；后续现代功能按各自规格实施。 |
 
 ## 2. 去 NES 保真语义清单（保留 / 去除 / 降级）
 
 | 范畴 | 现状（证据位置） | 处置 |
 |---|---|---|
-| 运行时现代开关 | `crates/game-domain/src/modern.rs` `ModernRules`；`crates/game-core/src/player/mod.rs`、`sim/mod.rs`、`weapons.rs` 的 `modern_rules` 门控；`crates/game-pc/src/main.rs` `--modern-actions` | **删除开关**：现代语义成为唯一逻辑；命名/文件可合并进正常模块 |
-| NES 硬件拟合 | 8 sprite/scanline、闪烁、掉帧、lag、NMI 时序、240px 固定滚屏触发（`SCROLL_*_TRIGGER/EDGE`） | 删除/不作为约束；保留 60Hz 确定性逻辑 tick（属于逻辑） |
-| NES 房间数据形状 | `crates/game-domain/src/room.rs` `RoomLayout{32×30}`；`crates/game-core/src/content.rs:299 load_room_layout`；`crates/game-core/src/room.rs:200 RoomState::load` 解析 NES 流；`crates/game-core/src/map.rs:18 world_room_number`；`crates/game-core/src/player/mod.rs` 固定 32×30 滚屏边界 | 运行时改用新房间模型（§3–§4）；NES 流解码只保留在转换器/对照测试 |
-| 门语义 | `crates/game-core/src/room.rs:21` `RoomDoor{side,kind}`、`:586 decode_door_info`；门位固定 `x=$10/$F0, y=$68`；目标由 WorldMap 邻格+滚屏决定 | 新模型显式 `DoorEdge`（源房/位置/锁型/目标房/到达位置）；转换器解析 |
-| 电梯语义 | `items.asm` 11 条 `it_Elevator`；`crates/game-core/src/elevator.rs` 十态机；elevator 终点由 `$8F`/bit7/低半字节决定 | 新模型显式 `ElevatorEdge`（源/目标区+格、方向、行程 2 屏）；转换器全量保留 |
-| NES oracle 验收 | `tools/contract/run.py` 43 字段/15 事件/84 场景；`gates/cli.py` `l4`；默认 256×224 像素不变；`--modern-actions` 双路径测试 | 退役/移出验收门（脚本与基线可保留为历史证据）；新功能测试+人看录像 |
-| 完备性/保真桩 | `gates/cli.py` `completeness-ratchet`/`coverage-ratchet`；`unported!`（`crates/game-data/src/extract.rs`、`crates/game-data/src/area/mod.rs`、`crates/game-render-nes/src/lib.rs`） | 退役计数门禁；清理运行时 `unported!` 桩或改为现代语义的显式缺口；不要求保真覆盖 |
+| 运行时现代开关 | `crates/game-domain/src/modern.rs` `ModernRules`；`crates/game-core/src/player/mod.rs`（21 处 `modern_rules` + 4 处 `ModernRules`）、`sim/mod.rs`（8）、`sim/password.rs`（1）、`player/tests/*`、`sim/tests/part1.rs`、`crates/game-app/src/{lib.rs,session/mod.rs,session/tests.rs}`、`crates/game-domain/src/{lib.rs,modern.rs}`、`crates/game-pc/src/main.rs`（`--modern-actions`） | **删除开关**：现代语义成为唯一逻辑；`player/modern.rs` 内容并入正常模块 |
+| NES 硬件拟合 | 8 sprite/scanline、闪烁、掉帧、lag、NMI 时序、240px 固定滚屏触发（`crates/game-core/src/scroll.rs:16,18` `SCROLL_LEFT_TRIGGER=113`/`SCROLL_RIGHT_TRIGGER=143`、`crates/game-core/src/player/mod.rs:49,51` `SCROLL_DOWN_EDGE=132`/`SCROLL_UP_EDGE=102`） | 删除/不作为约束；保留 60Hz 确定性逻辑 tick（属于逻辑）；替换的现代滚动/相机语义在 Task 2 spec 中定义 |
+| NES 房间数据形状 | `crates/game-domain/src/room.rs:19` `RoomLayout{columns, rows, cells}`（参数化，NES 内容为 32×30）；`crates/game-core/src/content.rs:299 load_room_layout`；`crates/game-core/src/room.rs:200 RoomState::load` 解析 NES 流；`crates/game-core/src/map.rs:18 world_room_number`；`crates/game-core/src/player/mod.rs` 固定 32×30 滚屏边界 | 运行时改用新房间模型（§3–§4）；NES 流解码只保留在转换器/对照测试 |
+| 门语义 | `crates/game-core/src/room.rs:21` `RoomDoor{side,kind}`、`:586 decode_door_info`；门位固定 `x=$10/$F0, y=$68`；目标由 WorldMap 邻格+滚屏决定 | 新模型显式 `DoorEdge`（源房/像素位置/锁型/目标房/到达位置）；转换器按 §4.3 算法解析 |
+| 电梯语义 | `items.asm` 11 条 `it_Elevator`；`crates/game-core/src/elevator.rs` 十态机；终点由 `$8F`/bit7/低半字节决定 | 新模型显式 `ElevatorEdge`（源/目标区+格、方向、行程 2 屏）；转换器全量保留（含 2 条 `legacy_quirk`） |
+| NES oracle 验收 | `tools/contract/run.py` 43 字段/15 事件/84 场景；`gates/cli.py` `l4`；默认 256×224 像素不变；`--modern-actions` 双路径测试 | 退役/移出验收门（脚本与基线保留为历史证据）；新功能测试+人看录像 |
+| 完备性/保真桩 | `gates/cli.py` `completeness-ratchet`/`coverage-ratchet`；`unported!`：仅 `crates/game-render-nes/src/lib.rs:48` 为真实宏调用，`crates/game-data/src/extract.rs:393`、`crates/game-data/src/area/mod.rs:10` 是注释 | 退役 NES 完备性计数门禁，替换为内容覆盖矩阵 + 现代场景覆盖台账；清理运行时真实 `unported!` |
 | Bug 台账 | `docs/bug-ledger.md` D4「Stage A 只登记不修」；TOLERATED 基线 | 保真保留义务终止；台账保留为历史与行为决策参考；验收无 bug 路线继续 |
 | ROM | `rom/Metroid (USA).nes` sha256 `e6e6b701…`；`rom-integrity` 门 | **保留**：ROM 仍为唯一初始内容源与取证锚点，绝不修改 |
 | 反汇编/规格/findings | `reference/`、`docs/spec/`、`docs/findings/`、`docs/knowledge/` | 保留为历史取证资料（标注保真期用途/在新模型 spec 中引用）；新运行时不再依赖地址语义 |
-| 通用门禁 | `rust-fmt`、`rust-tests`、`no-env-hooks`、`architecture-boundary`、`dependency-direction`、`core-shape`、`docs-links`、`tree-coherence`、`staged-surface`、`shared-inode-locks`、`data-boundary`、`tools-boundary`、`assets-manifest`（改内容校验）、`rom-integrity` | 保留并适配；逐个核对是否引用保真概念 |
-| 现代语义 | 下蹲/斜向瞄准/空中下斜等已实现语义（`ModernRules::phase1` 行为）、`game-domain::modern`、键盘输入 | 保留并升级为唯一语义；规格化 |
-| 存档 | `SaveSnapshotV3`（`crates/game-domain/src/save.rs`）、`Minimap` 32×32、v1/v2 迁移 | 随新模型更新 schema/迁移（§7 开放决策） |
-| 渲染/音频 | `game-render-nes`/`game-audio-apu` 的 NES 后端 | 本次只保证可运行；现代渲染/音频替换另切片（§7） |
+| 存档 | `SaveSnapshotV3`（`crates/game-domain/src/save.rs:296`）、`Minimap` 32×32、v1/v2 迁移 | 新 `SaveSnapshotV4` 语义 schema（§4.9），v1–v3 读取迁移，删 NES viewport 页字段 |
+| 渲染/音频 | `game-render-nes`/`game-audio-apu` 的 NES 后端 | 本次只保证可运行；须经 §3.4 适配层消费新模型；现代渲染/音频替换另切片 |
+| 其余 NES 派生数据表 | 区域级敌人定义表（移动选择/伤害/动画参数）、密码表、标题/音频表、Samus 图形表（`game-data`/pack） | 暂保留为 `game-data` 只读 NES 派生数据（不进入 ContentPack 的房间内容，也不称为保真）；在 `docs/spec/room-content-format.md` 列出「已迁入 ContentPack」与「仍为 NES 派生表」分界，后续可独立迁移 |
+
+### 2.1 门禁处置表（对应 `gates/cli.py` GATES 实际 23 项 + report-only）
+
+> 事实更正：`core-shape` 不在 `GATES`/`check` 中，是 report-only（`gates/cli.py:1866,2022`）；`visual` 门早已从 GATES 移除（仅历史注释/帮助字符串），没有可退役的 `visual` 门。
+
+| 门禁 | 处置 |
+|---|---|
+| `rom-integrity`、`seed-integrity` | 保留（ROM/冻结投影完整性，取证锚点；不再作验收裁判） |
+| `assets-manifest` | 适配：改为 ContentPack/资产生成清单校验 |
+| `naming-ledger`、`knowledge-format`、`docs-links`、`staged-surface`、`tree-coherence`、`doc-sync`、`shared-inode-locks`、`arch-contract`、`data-boundary`、`tools-boundary`、`no-env-hooks` | 保留（通用质量/边界门禁；逐个核对是否仍引用保真概念） |
+| `rust-tests`、`rust-fmt` | 保留（基线随测试重建更新） |
+| `dependency-direction`、`architecture-boundary` | 保留并适配新 crate/类型落点（strict 目录、允许依赖图） |
+| `asset-pack` | 保留直到 ContentPack 取代 pack 流程；Task 3/6 改为 ContentPack 构建/校验 |
+| `l4` | 退役出默认 `check`（单独 commit、基线归档历史）；替换为现代功能脚本+人看录像 |
+| `completeness-ratchet` | 退役（原 NES 完备性分母）；替换为内容字段/房间/对象覆盖矩阵报告 |
+| `coverage-ratchet` | 适配并更名/改口径为「现代场景覆盖台账」 |
+| `bankvars` | 退役出默认 `check`（NES 按区变量账本改为历史文档核对或归档） |
+| report-only：`core-shape`、`layer-ledger` | 保留（`core-shape` 不在 `check` 计数中） |
+| report-only：`l4-reference-provenance` | 随 `l4` 退役归档（历史证据） |
+| `visual`（不存在） | 无需处置（早已退役） |
 
 ## 3. 目标内容/房间模型（MZM 对齐，不复制代码）
 
 概念参考 [MZM 概念对齐 §3.1](../../spec/mzm-concept-alignment.md) 与历史实现 `git show 95ddb925:crates/game-domain/src/room_graph.rs`、`git show f2efaa66:crates/game-engine/src/room.rs`（被 `9121ee0b` 删除的薄包装不够完整，需按本节重建）。
 
-### 3.1 类型
+### 3.1 坐标与粒度（可逆性保证）
+
+- **规范（canonical）单位**：
+  - 房间瓦片/碰撞：**每个 8×8 tile** 一条记录（`tile_id: u16`、`palette: u8`、`passable: bool`、可选 `collision_type: Option<u8>`、`behavior_type: Option<u8>`）。NES 房间为 `32×30` tile（`width_tiles`/`height_tiles` 参数化，支持多屏）；`passable` 逐 tile 保留旧值（旧 `tile_passable(tile)=tile>=160` 只用于转换器派生，不再作为运行时魔法数）。
+  - 16×16 block 视图（`blocks = tiles/2`）是**派生层**：每 block 携带 `2×2` tile 的 `passable` 子掩码（`submask: u8`）；block 级 `collision_type`/`behavior_type` 仅当 2×2 一致时派生，否则保留 per-tile 值。`behavior_type` 在 NES 迁移中恒为 `None`（旧数据无此字段，属 authored/派生）。MZM 式多屏房间用 `width_tiles`/`height_tiles` 与 block 网格表达，但以 tile 层为真源。
+  - **对象位置一律以像素坐标 `(x: i32, y: i32)` 为规范**：敌人 `y=(third&0xF0)|8, x=(third<<4)|12`、管道虫 `y=(third&0xF0)|8, x=third<<4`、门 `x=$10/$F0, y=$68`（104）、PowerUp `y=(pos&0xF0)|8, x=((pos<<4)&0xF0)|8`、Tourian 炮台 `x=((byte<<4)&0xFF)|7` 等全部原值保留；`block_position`/`tile_position` 只是 `(x/16,y/16)`、`(x/8,y/8)` 派生视图（不另存、不做有损取整比较）。因此 `$68=104`、`0x0C=12` 等非 8/16 对齐位置可逐位还原。
+  - 电梯坐标用**地图查看格（area, map_x, map_y）**为规范，并另存 `RoomRef{area, room_index}`（由房号经房表解析）。
+- **内容包存储约束**：`ContentPack` 保存上述结构化字段与资产引用，**不得保存 NES 房间原始流字节**或「运行时再按 NES 格式解释」的字段。
+
+### 3.2 类型
 
 - **`RoomDefinition`**（唯一房间模板，`RoomId{area, index}`）：
-  - 几何：`width_blocks`/`height_blocks`（block=16×16 px，支持多屏房间）与背景 tile 层（每格 8×8 tile + palette 属性）；NES 单屏 32×30 tile → 16×15 block。
-  - 图层/资产：tileset 引用（tile 图形+调色板）、背景层属性（滚动方式/滚动区、透明等）、默认精灵层/精灵集事件。
-  - 碰撞：`clipdata` 网格（每 block：collision type + behavior type）；NES `passable` 由 tile id ≥160 的规则映射到明确 collision 类型；不保留阈值魔法数在运行时。
-  - 元数据：地图原点/占用的屏幕格、类型（Normal/Start/Elevator/Boss/Save/Map，NES 无字段的标 `derived`/`authored`）、音乐/环境 effect、区域名引用。
-  - 对象/生成：`EntitySpawn`（敌人/管道虫/雕像/炮台等）、`ItemSpawn`（PowerUp/道具/事件）、特殊触发（Tourian 项、调色板切换等）——位置以 tile/block 坐标表示。
-- **`RoomInstance`**：`AreaMapGrid` 上的格（屏幕格）→ `RoomDefinition` 引用；同一定义可多格复用（NES 同房号多格保留）。
-- **`AreaMapGrid`/`AreaDefinition`**：每区独立地图网格（32×32 屏幕格；宽度参数化）`cell → RoomInstance`；含区域名、起始格/起始房、music/header。5 区不再共享一张 WorldMap 坐标表（NES 共享表仅存在于转换输入）。
-- **`RoomGraph`**（显式边，规则无关查询，放在 `game-engine` 层）：
-  - `DoorEdge{source: RoomId, side, block_position, lock_kind, target: RoomId, target_side/arrival}`；
-  - `ElevatorEdge{source: RoomId, source_cell, target_area: AreaId, target: RoomId/cell, direction, travel_screens=2}`（Tourian(1,3) `$8F` → `Ending` 边）；
-  - `WorldMapEdge`（无门开放过渡，由邻格+纹理开口确定）与后续 `EventGate`；
-  - 所有边引用必须存在；转换报告列出解析失败/单向/异常条目（不静默丢）。
-- **`ContentPack`**：版本化 schema（如 `content_schema_version`），包含 `areas: Vec<AreaDefinition>`、`rooms: Vec<RoomDefinition>`、`graph: RoomGraph`、资产（tileset/palette/CHR 引用）、生成表、校验和/确定性哈希。
-- 分层落点（以 `dependency-direction` 门为准）：
-  - `game-domain`：纯值对象（id、tile/clipdata、RoomDefinition 等，无 I/O）；
-  - `game-engine`：规则无关语义（AreaMapGrid、RoomGraph 查询、投影、滚动区）；
-  - `game-data` + `pack-tool`：NES->ContentPack 转换/编解码/校验（旧 NES 解码只在此与工具/测试）；
-  - `game-core`：Sim 从 ContentPack 加载房间/实体，唯一现代语义；
+  - 几何：`width_tiles`/`height_tiles`；`tiles: Vec<TileCell>`（canonical 8px tile 层，含 tile id/palette/passable、可选 collision/behavior）；派生 `blocks`（16px，submask）；
+  - 图层/资产：tileset 引用（图形+调色板）、背景层属性（滚动相关字段为 MZM 式 authored/派生，NES 迁移默认单屏无滚动区，见 §4.2）、默认精灵层/精灵集事件；调色板 `base_palette`；
+  - 元数据（NES 无字段者标 `derived`/`authored`）：地图原点/占用屏幕格、`RoomType`（Normal/Start/Elevator/Boss/Save/Map）、音乐/环境 effect、区域名引用；
+  - 对象/生成：`EntitySpawn`（敌人/管道虫/雕像/炮台，像素坐标+槽位/类型/attr）、`ItemSpawn`/`SpecialSpawn`（PowerUp/特项/电梯/调色板切换/Tourian 项），位置用像素坐标，顺序保留。
+- **`RoomInstance`**：`AreaMapGrid` 上的屏幕格 → `RoomDefinition` 引用；同一定义可多格复用（NES 同房号多格保留）；记录 `cell(x,y)` 与 `raw_room_number`（§4.6）。
+- **`AreaMapGrid`/`AreaDefinition`**：每区独立地图网格（`width=32,height=32` 参数化），`cell → AreaMapCell{raw_room_number: u8, instance: Option<RoomRef>}`；`AreaDefinition` 含区域名、起始格/起始房、`AreaHeader` 派生字段（music/effect/item_rooms 等）。5 区不再共享一张 WorldMap 坐标表（NES 共享表仅是转换输入）。
+- **`RoomGraph`**（显式边，规则无关查询，放 `game-engine` 层）：
+  - `DoorEdge{source: RoomRef, side, pixel_position(x,y), lock_kind, target: Option<RoomRef>, target_side, arrival_pixel, raw_record_index}`；目标解析算法见 §4.3；解析失败进 unresolved 列表（不静默丢）；
+  - `ElevatorEdge{source: RoomRef, source_cell, target_area, target_cell, target: Option<RoomRef>, upward, ending, travel_screens=2, legacy_quirk: bool}`；`$8F` → `Ending` 边；算法见 §4.4；
+  - `OpenEdge`（无门开放过渡：相邻格的开放边界/滚屏过渡，由 §4.2 规则从 `AreaMapGrid` + 房间边界派生）；
+  - 事件门 `EventGate` 后续扩展；
+  - 约束：`RoomGraph` 内所有边引用的 `RoomRef`/`AreaId` 必须存在；无法解析的记录保留在 `RoomDefinition` 原始记录 + `ConversionReport.unresolved` 中并计数。
+- **`ContentPack`**：版本化 schema（`content_schema_version`），包含 `areas`、`rooms`、`graph`、资产、生成表、`conversion_report`、`checksum/derived_hash`。
+- **分层落点**（以 `dependency-direction` 门为准）：
+  - `game-domain`：纯值对象（id、tile/clipdata、RoomDefinition、RoomRef、对象记录等，无 I/O）；
+  - `game-engine`：规则无关语义（AreaMapGrid、RoomGraph 查询、投影、滚动/相机区域）；
+  - `game-data` + `pack-tool`：NES→ContentPack 转换/编解码/校验（旧 NES 解码只在此与工具/测试）；
+  - `game-core`：Sim 从 ContentPack 加载，唯一现代语义；
   - `game-app`/`game-pc`：会话/输入/UI，去掉 `--modern-actions`；
-  - `game-render-nes`/`game-audio-apu`：现有后端保留，现代渲染/音频另切片。
-- 内容包存储：由 ROM 确定性生成到 `assets/`（可再生，不入库）；schema 版本化 + 校验和；CI 可从 ROM 重建并比对哈希；不依赖运行时直接读 ROM bank 字节。
+  - `game-render-nes`/`game-audio-apu`：保留，经 §3.4 适配层消费新模型。
+- 内容包存储：由 ROM 确定性生成到 `assets/`（可再生，不入库）；schema 版本化 + 校验和；CI/本地可从 ROM 重建并比对派生哈希；运行时只加载 ContentPack，不直接读 ROM bank 字节。
+
+### 3.4 渲染适配（`game-render-nes`）
+
+- `RoomDefinition` 的 canonical 8px tile 层 → 渲染页/名表投影：`width_tiles×height_tiles` 的房间按屏切页（NES 32×30 单屏 → 一页），`RoomInstance` 切换边界由 `AreaMapGrid` 单元格决定；渲染器不再解析 NES 房间流，不依赖 `load_room_layout`。
+- 过渡期不变量（Task 5 测试）：对同一 NES 房间内容，新模型经渲染适配产出的页/名表像素与旧路径（`game-render-nes` 原 32×30 tile 布局渲染）逐 tile 一致；多屏房间后续扩展时该不变量以单屏子集/新测试定义。
+- 现有后端保留；现代渲染/音频替换另切片（§7.5）。
 
 ## 4. NES 数据 → 新格式迁移（逐字段映射）
 
-**输入源（旧解码基准，现存代码）**：`crates/game-data/src/lib.rs`（`parse_room`/`room_streams`/`world_map`/`area_header`）、`crates/game-core/src/content.rs:299 load_room_layout`、`crates/game-core/src/room.rs:200 RoomState::load`、`crates/game-core/src/room.rs:586 decode_door_info`、`:606 decode_elevator_info`、`crates/game-core/src/elevator.rs` `decode_destination`、`crates/game-core/src/map.rs:18 world_room_number`、`refs/m1disasm/SRC/*/items.asm` 的 `SpecItmsTbl`（已考证：11 条 `it_Elevator`）。
+**输入源（旧解码基准，现存代码）**：`crates/game-data/src/lib.rs:36 parse_room`、`crates/game-data/src/assets.rs:153 world_map`、`:208 room_ptrs`、`:258 room_streams`、`:1470 area_header`；`crates/game-core/src/content.rs:299 load_room_layout`；`crates/game-core/src/room.rs:200 RoomState::load`、`:586 decode_door_info`、`:606 decode_elevator_info`；`crates/game-core/src/elevator.rs:119 decode_destination`；`crates/game-core/src/map.rs:18 world_room_number`；`refs/m1disasm/SRC/*/items.asm` `SpecItmsTbl`（已考证 11 条 `it_Elevator`）。
 
 | # | 旧数据（NES 解码） | 新格式 | 转换/校验要点 |
 |---|---|---|---|
-| 1 | `RoomLayout{columns:32, rows:30, cells[RoomCell{tile:TileRef{tile:u16,palette:u8}, passable:bool}], palette}` | `RoomDefinition`：几何 16×15 block、BG tile 层（tile+palette 属性）、clipdata（collision×behavior）、room 基底调色板 | 保留每格 tile 索引与调色板；`passable` ↔ clipdata collision 双向映射；NES 32×30 8px tile 的坐标系映射写入 spec（tile (x,y) → block (x/2,y/2) 占 2×2 tile）；投影回旧视图必须全等 |
+| 1 | `RoomLayout{columns:32, rows:30, cells[RoomCell{tile:TileRef{tile:u16,palette:u8}, passable:bool}], palette}` | `RoomDefinition`：`width_tiles/height_tiles` + canonical `tiles`（tile/palette/passable）+ 派生 blocks（16px、2×2 submask）+ `base_palette` | tile 索引/调色板/逐 8px `passable` 原样保留；block 视图是派生层（2×2 子掩码）；投影回旧视图在 canonical 字段上全等（不承诺派生字段逐值可逆） |
 | 2 | 结构记录/元 tile/属性（`parse_room`、`overlay_structure` 结果） | BG tile 层 + attribute/palette 层 | 逐 tile 比对；metatile→tile 展开与属性继承在转换器内完成，运行时不再读 metatile |
-| 3 | `RoomDoor{side: Left/Right, kind: Red/Blue/Missile/BlueWithMusicSwap}`（无位置，固定 `x=$10/$F0, y=$68`）、`decode_door_info` | `DoorEdge{source, side, block_position(x=$10/$F0, y=$68), lock_kind, target, arrival}` | 门位置由固定规则解析为坐标；target 由 WorldMap 当前区邻格 + 滚屏方向解析；无法解析/单向/无门记录进报告不丢；门位置换算到 block/tile 坐标需单测 |
-| 4 | `RoomElevator{destination, upward}` + `elevator_types`；`items.asm` 11 条 `it_Elevator`（Brinstar (3,2)$03、(22,11)$01、(7,18)$02；Norfair (22,11)$81、(22,13)$81、(25,22)$04；Kraid (7,18)$81、(7,20)$82；Tourian (1,3)$8F、(3,4)$83；Ridley (25,24)$84） | `ElevatorEdge{source(area,room,cell), target_area, target_room/cell, upward, ending, travel_screens=2}` | 全 11 条全量转换；`$8F`→Ending；bit7 上行/低半字节下行；Norfair(22,11)/Kraid(7,18) 两条 "from Brinstar" 保留但标 `legacy_unused`；电梯行程 2 屏（480px=2 行）写入边语义 |
-| 5 | 对象段：`RoomEnemyRecord`、`RoomPipeBugHoleRecord`、`RoomStatueRecord`、`RoomPowerUpRecord`、`RoomSpecialSpawn`、`RoomTourianItem`、`palette_change` | `EntitySpawn`/`ItemSpawn`/`SpecialTrigger`/`PaletteChange`（位置=block/tile+槽位/参数） | 按旧记录顺序与字段全量映射；槽位/类型/attr 保留；特项表（Y 节点+X 链）每条→物品/电梯/门锁/调色板切换/敌人池触发，数量与字段校验 |
-| 6 | `WorldMap` 32×32（`GameRom::world_map`，`GetRoomNum` 的 `$7000` 表，值=房号，`$FF` 空；511 非空格） | 每区独立 `AreaMapGrid`：`cell(x,y) → RoomInstance(area, room)`；`AreaHeader`（5 区起始格/header）→ `AreaDefinition` | 房号按当前区 `RoomPtrs` 解释；跨区坐标复用显式保留在各区网格中（不再判重叠错误）；每区 32×32 全部 1024 格逐格比对；空/`,$FF` 保持 None；不依赖旧 BFS 规则 |
-| 7 | `RoomPtrs` 房表（Brinstar 47/Norfair 46/Kraid 37/Tourian 21/Ridley 42=193 项）、空房/全实心房（area0 r8）、重复房号格 | 全部 `RoomDefinition` + 每区网格实例 | 193 项全量转换（含无效/未用项）；异常写入报告不静默 drop |
-| 8 | 调色板/metatile/CHR/瓦片图形（`game-data` 解析、pack 资产） | `ContentPack` 资产（tileset/palette/CHR 引用） | tile id 重编号时提供 `tile_map`；逐字节/逐像素一致校验；palette 值域检查 |
+| 3 | `RoomDoor{side: Left/Right, kind: Red/Blue/Missile/BlueWithMusicSwap}`（无位置，固定 `x=$10/$F0, y=$68`）、`decode_door_info` | `DoorEdge{source, side, pixel_position(x=$10/$F0, y=$68), lock_kind, target: Option<RoomRef>, target_side, arrival_pixel, raw_record_index}` | 位置保留像素值；target 按 §4.3 算法解析；无法解析的记录保留原始记录+unresolved 原因并计数（不静默丢） |
+| 4 | `RoomElevator{destination, upward}` + `elevator_types`；`items.asm` 11 条 `it_Elevator`：Brinstar (3,2)$03、(22,11)$01、(7,18)$02；Norfair (22,11)$81、(22,13)$81、(25,22)$04；Kraid (7,18)$81、(7,20)$82；Tourian (1,3)$8F、(3,4)$83；Ridley (25,24)$84 | `ElevatorEdge{source, source_cell, target_area, target_cell, target: Option<RoomRef>, upward, ending, travel_screens=2, legacy_quirk}` + 原始 `SpecialSpawn::Elevator` 记录 | 全 11 条全量保留；`$8F`→Ending；bit7 上行/低半字节下行；目标格=(map_x, map_y∓2) 见 §4.4；Norfair(22,11)/Kraid(7,18) 两条 `from Brinstar` 标 `legacy_quirk=true`（不进入正常 `RoomGraph` 边，原始记录保留，行为基线见 §4.4） |
+| 5 | 对象段：`RoomEnemyRecord`、`RoomPipeBugHoleRecord`、`RoomStatueRecord`、`RoomPowerUpRecord`、`RoomSpecialSpawn`、`RoomTourianItem`、`palette_change` | `EntitySpawn`/`ItemSpawn`/`SpecialSpawn`/`PaletteChange`（位置=像素坐标 `(x,y)` + 槽位/参数；顺序保留） | 按旧记录顺序与字段全量映射；槽位/类型/attr 保留；特项表（Y 节点+X 链）每条→物品/电梯/门锁/调色板切换/敌人池触发，数量与字段校验；像素坐标原值保留 |
+| 6 | `WorldMap` 32×32（`WorldMap` 1KB，`$7000`，值=房号，`$FF` 空；非空 511 格，值 0..46） | 每区独立 `AreaMapGrid`：`cell(x,y) → AreaMapCell{raw_room_number: u8, instance: Option<RoomRef>}`；`AreaHeader`→`AreaDefinition` | 房号按当前区 `RoomPtrs` 解释；`$FF` ⇒ instance None、raw 保留 0xFF；**区房表越界**（Br 0/Norfair 1/Kraid 50/Tourian 210/Ridley 16 = 277 格）⇒ instance None、raw 保留并在 report 按区计数；非 `$FF` 但无实例的格子不算空、不得静默丢弃；每区 1024 格逐格比对 |
+| 7 | `RoomPtrs` 房表（47/46/37/21/42=193 项）、空房/全实心房（area0 r8）、重复房号格 | 全部 `RoomDefinition` + 每区网格实例 | 193 项全量转换（含无效/未用项）；异常写入报告不静默 drop |
+| 8 | 调色板/metatile/CHR/瓦片图形（`game-data` 解析、pack 资产） | `ContentPack` 资产（tileset/palette/CHR 引用） | **tile id 保持原 u16 值**（`tile_map` 在 NES 迁移中为恒等）；如未来重编号须显式提供 `tile_map` 并记录；逐字节/逐像素一致校验；palette 值域检查 |
+| 9 | 滚动/房间元数据（旧无字段；`docs/spec/room-data-format.md` A 级负面结论）：`SCROLL_*` 触发常量、`AreaMapGrid` 邻格、`AreaHeader`、特项/`item_rooms` | `RoomDefinition.width_tiles/height_tiles`（NES 默认 32×30）；`RoomGraph.OpenEdge`（邻格开放过渡）与滚动/相机区（现代语义 spec 定义）；`RoomType`/music/effect（`derived`/`authored`） | 不虚构 NES 旧值：`width/height` 默认 32×30；`OpenEdge` 由 `AreaMapGrid` 邻格 + 房间边界/旧 `scroll.rs` 规则派生并逐格对照；旧 `SCROLL_*` 常量仅保留在旧路径 reference，不进入新运行时；`room_type`/music/effect 来源表写入字段覆盖矩阵；现代滚动/相机规则在 `docs/spec/room-content-format.md` + 现代语义 spec 定义并有功能脚本 |
+| 10 | 存档 `SaveSnapshotV3`（`crates/game-domain/src/save.rs:296`）含 NES viewport 页语义 | `SaveSnapshotV4` 语义 schema（§4.9） | 默认决策：v4 保留语义字段（玩家/进度/能力/道具/事件/minimap 32×32 位图/当前区域-房间-格-出生点），删除 NES viewport 页/scroll 页字段；v1–v3 读取迁移（映射当前房间到 `RoomRef`；不可映射则显式报错并记录）；迁移单测+基线 |
+
+### 4.2 滚动/房间元数据派生规则（补 P1-2）
+
+- NES 房间格式无 width/height/scroll 字段（`docs/spec/room-data-format.md`）；新模型 `width_tiles=32,height_tiles=30` 为 NES 内容默认值，多屏房间由 `width_tiles/height_tiles` 与 block 网格表达（现代 authored 内容）。
+- `OpenEdge` 派生：对每个可达/已定义 `RoomInstance` cell，按四方向检查 `AreaMapGrid` 邻格是否存在 `RoomRef`（同一区）且边界可通/可滚屏（旧 reference 规则：`scroll.rs` 邻格 + `scroll_blocks`）；该派生结果在 Task 4 与旧 reference 的邻格检查逐一对照并计数；运行时按新现代滚动/相机规格（`docs/spec/room-content-format.md` + 现代语义 spec）实现，不再使用 113/143/102/132 魔法数（旧常量仅留在转换对照中）。
+- `RoomType`/music/effect 来源：`AreaHeader.item_rooms`/起始格、`SpecItmsTbl` 特项（电梯/门/雕像等）、`AreaHeader` 音乐标志；NES 无字段的标 `derived`（来源函数注明）或 `authored`（默认 None）；不得把推导失败当旧字段值参与等价断言。
+
+### 4.3 门目标解析算法（补 P1-3）
+
+- 源房位于 `(area, map_x, map_y)`、`RoomRef` 已知：
+  - `side=Left`：目标格 `(map_x-1, map_y)`，同区；`side=Right`：目标格 `(map_x+1, map_y)`，同区。
+  - 目标格查 `AreaMapGrid`：若 `instance=Some(target)` 则成边；`target_side = Right`（Left 门）或 `Left`（Right 门）；`arrival_pixel = ($F0, $68)`（源 Left 门到达目标右侧）或 `($10, $68)`（源 Right 门到达目标左侧）。
+  - 目标格为空/越界/无实例：`DoorEdge.target=None` + `unresolved_reason=Empty/OutOfBounds/OutOfRangeRoom`，保留 `raw_record_index` 并在 report 计数。
+- 旧门对象没有行/位置字段，门位像素 = `(x=$10 左 / $F0 右, y=$68)` 直接写入 canonical `pixel_position`。
+
+### 4.4 电梯目标解析算法（补 P1-3）
+
+- `decode_destination`：`$8F`→`Ending`；bit7=1 上行 → 默认 `Area0`（Brinstar），`$84`→`Area1`（Norfair）；bit7=0 下行 → 低半字节区号。
+- 目标格：上行 `(map_x, map_y-2)`；下行 `(map_x, map_y+2)`（每趟 2 屏=480px=2 行）；目标 `RoomRef` = 目标区 `AreaMapGrid` 目标格的 `instance`；若 None → `target=None` + unresolved 原因，report 计数。
+- 4 对正常电梯：B(22,11)↓↔N(22,13)↑、B(7,18)↓↔K(7,20)↑、B(3,2)↓↔T(3,4)↑、N(25,22)↓↔R(25,24)↑；Tourian(1,3) `$8F`→Ending 单向。
+- 两条 `legacy_quirk`：Norfair(22,11) `$81`（房间 0x0B 电梯埋在地板内，玩家不可站立触发）、Kraid(7,18) `$81`（滚屏上方 `(7,17)=FF` 回滚，原地换区到 Brinstar(7,18)）。处置：原始 `SpecialSpawn::Elevator` 记录保留（供内容等价与历史），`legacy_quirk=true` 不进入正常 `RoomGraph` 双向边；现代语义默认不纳入可乘电梯（Task 2 spec 显式记录行为）。
+
+### 4.9 存档 schema 默认决策（补 P1-8）
+
+- 新 `SaveSnapshotV4`：schema 版本 4，字段按现代语义组织：玩家状态（位置/生命/弹药/姿态）、能力/道具/energy_tanks/missile_tanks、进度/事件标志、minimap（每区 32×32 visited 位图）、当前 `AreaId`/`RoomRef`/cell/出生点；**不保存** NES viewport 页/scroll 页语义；现代动作/相机状态按需存或不存（spec 定义）。
+- 迁移：v1/v2/v3 读取器保留于 `game-domain` 测试/迁移函数；v3→v4：视口页/scroll 丢弃，当前房间映射 `RoomRef`（不可映射→显式错误并记录），其余语义字段原样；迁移测试覆盖 5 区/电梯/存档点。
+- 基线：`data/status/baselines/` 增存档迁移用例清单；不因旧 NES 存档字段而保留运行时 NES 语义。
+- Task 5 验收包含 v1–v3→v4 往返/迁移测试；若用户后改策略（只保留 v4 新档）按开放决策记录。
 
 **转换器流程**：`ROM → 旧解码 D_nes（reference） → normalize（坐标系/顺序/已知规则） → 新模型 ContentPack → 序列化（schema 版本 + 确定性 hash） → 运行时加载`；两次构建 hash 一致；转换器与旧解码器不进入 `game-core` 运行时。
 
@@ -86,60 +158,83 @@
 
 ### 5.1 字段级等价（exhaustive，必需 gate）
 
-实现 `content-equivalence` 差分检查：对 NES 旧解码输出 D_nes 与「ContentPack → 新模型 → 投影回旧视图」的 D_new 逐项比较；任何不一致即失败（无静默 skip/无白名单；单位/顺序归一化函数写入 spec 并有测试）。
+实现 `content-equivalence` 差分检查：对 NES 旧解码输出 `D_nes` 与「ContentPack → 新模型 → 投影回旧视图」的 `D_new` 逐项比较；任何不一致即失败（无静默 skip/无白名单；单位/顺序归一化函数写入 spec 并有测试）。
 
-覆盖域：
+**防循环/防空洞约束（补 P1-4）**：
+- (a) `ContentPack` 不得包含 NES 房间原始流字节（也不得包含可回退到旧解码器/读 ROM 的原始数据）；
+- (b) 投影函数与等价检查只读新模型字段，不调用 `game-data` 旧解码器、不读 ROM；
+- (c) 负向测试：等价检查在 `ContentPack` 中逐字段扰动（tile id/palette/passable/对象坐标/门位/电梯目标/WorldMap instance/资产 tile 等）后，投影必须相应变化；若某 canonical 字段未被投影覆盖则测试失败；
+- (d) `D_nes` 基准由现存旧路径（`load_room_layout`/`RoomState::load`/旧 `WorldMap`/`parse_room`/items 表）独立生成，不能复用转换器内部中间结构。
 
-- 5 区 × 全部 193 个房间定义（`RoomPtrs` 全部项）：每房 32×30 tile 全格 `tile/palette/passable`、结构与调色板；
-- 全部对象记录按出现顺序（enemies/doors/elevators/statues/pipe-bug-holes/special items/tourian/palette_change）；
-- 11 条电梯特殊项（含 legacy 标记）；
-- `WorldMap` 32×32 × 5 个区的解释结果（每区 1024 格）；
+**覆盖域（含派生边/越界格）**：
+- 5 区 × 全部 193 个房间定义（`RoomPtrs` 全部项）：每房 32×30 tile 全格 `tile/palette/passable`（canonical）、结构与调色板；
+- 全部对象记录按出现顺序（enemies/doors/elevators/statues/pipe-bug-holes/special items/tourian/palette_change），**像素坐标逐值**；
+- 11 条电梯特殊项（含 2 条 `legacy_quirk` 标记）与派生的 `ElevatorEdge` 目标解析结果（4 对+ending，目标 `RoomRef` 可加载性，legacy 不入正常边）；
+- 全部门对象派生的 `DoorEdge` 目标解析结果（resolved/unresolved 逐条计数与清单；目标房可加载性）；
+- `OpenEdge` 派生结果 vs 旧 `scroll.rs` 邻格检查（逐格计数，差异明确）；
+- `WorldMap` 32×32 × 5 个区 = 每区 1024 格逐格比对：`raw_room_number`、`instance`、`$FF`/越界分类；**越界统计基线：Br 0、Norfair 1、Kraid 50、Tourian 210、Ridley 16（共 277 格）**；
 - 5 个 `AreaHeader`、全部物品/特殊项表；
-- 资产（调色板/metatile/CHR）逐字节或按 tile map 逐像素。
+- 资产（调色板/metatile/CHR）逐字节或按 tile map 逐像素（`tile_map` 迁移期恒等）。
 
-证明方法：
+**canonical vs 派生字段（补 P0-1）**：
+- 可逆（canonical）字段：tile id/palette/逐 8px `passable`、调色板、对象像素坐标与记录顺序、门位/锁型、电梯记录/坐标、WorldMap raw 值、房表、资产、`AreaHeader`。要求 old→new 后再投影回旧视图**全等**；round-trip 只对这些字段断言。
+- 派生字段：16px block 视图（submask 由 2×2 tile 导出）、`RoomType`/music/effect、`OpenEdge`、`DoorEdge/ElevatorEdge` 目标（由 §4.3/§4.4 算法确定性导出）、`ContentPack` 校验和。不承诺逐值可逆；用「派生函数有测试 + 与旧 reference 对照」证明，不写 round-trip 断言。
+- 新增/authored 字段（clipdata behavior、现代滚动区等）：NES 迁移默认 `None`/默认单屏，来源标 `authored`/`derived`；字段覆盖矩阵逐项标注，不得与旧字段混淆。
+- 不变量（Task 4 测试）：对 canonical 字段，`project(convert(old)) == old`；`convert(project(new)) == new`（canonical 子集）；越界 WorldMap 格 raw 值保留且 instance None；unresolved 边清单与计数稳定。
 
-1. **双向/投影**：old→new（转换器）与 new→legacy projection（可逆字段）双向比较；可逆字段做 round-trip；不可逆/新增字段在字段覆盖矩阵中注明来源（old/authored/modern）。
-2. **确定性**：同一 ROM+工具两次转换输出 hash 一致；转换不依赖文件顺序/哈希表迭代序。
-3. **字段覆盖矩阵**：每个旧字段有明确目标；每个新字段注明来源；覆盖率 100%，矩阵写入 spec 并由测试核对（防止漏字段）。
-4. **性质/边界测试**：合成 fixture 覆盖空对象段/`$FD` 缺失或存在、`$FE` 占位、全实心房、无门/多门、WorldMap 空/重复房号、电梯上下行/`$8F` 结局、特项空表、边界 tile/palette、异常门（无目标）等，要求不 panic、不丢数据。
-5. **失败输出**：`(area, room, field, index, old, new)` 定位；报告 `target/content-equivalence-report.{json,md}` 存计数、0 diff、hash、覆盖矩阵。新增门禁 `content-equivalence`（放在 `gates/cli.py`，必须真正运行转换/比较；单独 commit 并写基线影响）。
+**确定性**：同一 ROM+工具两次转换输出 hash 一致；不依赖文件顺序/哈希表迭代序。
 
-### 5.2 行为级等价（过渡期差分，删除旧路径前）
+**字段覆盖矩阵**：每个旧字段有明确目标；每个新字段注明来源（old/derived/authored）；覆盖率 100%，矩阵写入 spec 并由测试核对（防漏字段）。
 
-在删除旧加载器前，双加载器并存（仅临时/仅测试）：旧 NES 房间流加载器 vs 新 ContentPack 加载器，在同一现代语义下跑同一套确定性功能脚本（开局、移动/跳跃/射击、下蹲/斜射、门、滚屏切换、电梯、敌人/道具拾取、Boss/结局、存读档），比较语义状态快照（玩家/房间/实体/进度/地图/事件流）全等；有意的去 NES 化差异（若有）逐条登记说明；zero diff 后删除旧加载器、`ModernRules` 等双路径与过渡开关。
+**性质/边界测试**：合成 fixture 覆盖空对象段/`$FD` 缺失或存在、`$FE` 占位、全实心房、无门/多门、WorldMap 空/重复房号/越界房号、电梯上下行/`$8F` 结局、特项空表、边界 tile/palette、异常门（无目标）等，要求不 panic、不丢数据。
+
+**失败输出与运行环境（补 P1-4）**：
+- 报告 `(area, room, field, index, old, new)` 定位；完整报告与基线写入 `data/status/baselines/content_equivalence.json`（入库；计数、0 diff、派生 hash、覆盖矩阵版本），`target/content-equivalence-report.{json,md}` 仅为可再生临时输出。
+- 缺 ROM/pack 环境：采用与 `asset-pack` 一致的显式 SKIP 策略（打印生成命令，**绝不静默通过**）；synthetic fixture 子测试始终运行；带 ROM/pack 环境必须真正运行完整比对（CI/本地门禁若无 ROM 则显式 SKIP 并在门禁状态/汇总中打印）。
+- 门禁进 `gates/cli.py`（单独 commit 并写基线影响）。
+
+### 5.2 行为级差分（过渡期安全网，非最终验收 gate；补 P1-5）
+
+- **定义**：只比较「内容加载路径切换」：同一现代运行时（`game-core` 现代语义、同一输入脚本、同一 60Hz tick、固定 RNG 种子），旧 content loader（NES 房间流解码 + 旧 `WorldMap` 预载）与新 ContentPack loader 的语义状态快照；不比较 NES 旧 `ModernRules` 双路径（Task 5 已删除）。
+- **脚本清单（预先列出）**：`data/scenarios/` 下逐条列出并版本化：开局→移动/跳跃/射击→下蹲/蹲射→斜向瞄准/斜射（含空中下斜）→门（各锁型）→滚屏切换（四方向/角）→电梯（4 对+结局）→敌人/道具拾取→Boss/结局→存读档（v3 迁移/v4 读写）。每条脚本给出输入序列/长度/断言点。
+- **快照 schema（固定字段）**：`area, room_ref, map_cell, player{pos_x,pos_y,vel_x,vel_y,pose,health,ammo,crouching,aim}`, `entities（按稳定 ID 排序：类型/位置/状态）`, `progress{flags,items,abilities}`, `minimap(per-area 32x32)`, `events（按 tick 记录）`；字段集合写入 spec，比较时按 schema 归一化。
+- **允许差异登记**：任何有意差异必须在运行前登记到 `docs/spec/de-nes-diff-allowlist.md`（字段/场景/原因/生效版本），并从 zero-diff 断言中扣除；**不允许运行后临时加白名单**。若不允许差异：`in-scope zero diff`；覆盖缺口（未覆盖玩法）单独列出，不得藏在「零 diff 通过」中。
+- **退出**：zero diff（扣除登记允许项）后删除旧 content loader 与过渡开关；随后验收只依赖 §5.3。行为差分工具保留为测试/历史或删除（Task 6 决定）。
+- 明确：不再要求「旧 NES 运行时（含 8 sprites/掉帧/NMI）等价」；§1.1 的丢弃清单不进入比较。
 
 ### 5.3 最终验收（去保真后）
 
-不再做 NES oracle trace/pixel 对拍；改为：内容等价 gate + 现代语义规格/不变量测试 + 确定性功能脚本 + 人看录像（`docs/spec/acceptance-paradigm.md` 更新）。
+不再做 NES oracle trace/pixel 对拍；改为：内容等价 gate + 现代语义规格/不变量测试 + 确定性功能脚本 + 人看录像（`docs/spec/acceptance-paradigm.md` 更新）。场景覆盖清单与缺口单独声明。
 
-## 6. 实施切片（小步、可独立复核）
+## 6. 实施切片（小步、可独立复核；每个 Task 末尾独立 verifier pass）
 
-- **Task 1 治理与文档**（docs commit）：`AGENTS.md` 决策表 D2/D3/D4/D6/D7/D8 与 §1 哲学/§5 门禁表就地日期更正（保留历史结论）；`docs/spec/acceptance-paradigm.md`（新判据=内容等价+规格/功能测试+人看录像；降级/退役 L4/contract/trace/默认路径不变/`unported!`）；`docs/design/modern-rewrite-charter.md`（不变量/等价口径）；`docs/design/modern-engine-capability-backlog.md`（状态+现代地图待实现项）；现代地图方案状态=待实现项；`docs/spec/mzm-concept-alignment.md` 链接新 spec；列出退役门禁/脚本/基线清单与影响；门禁相关改动单独 commit 并写基线影响。
-- **Task 2 新格式规格**：`docs/spec/room-content-format.md`（MZM 对齐字段/坐标/单位/资产模型/图映射/迁移表/等价定义/所有权/引用完整性）；`game-domain`/`game-engine` 加入类型与单测（纯值对象、查询/投影；不接运行时）。
-- **Task 3 转换器与内容包**：`game-data`/`pack-tool` 实现 NES→ContentPack（旧解码保留为 reference/测试）；schema 版本、确定性 hash、资产打包；覆盖全部 193 房间/WorldMap/特项；生成报告；不接运行时。
-- **Task 4 等价 gate 与过渡差分**：新增 `content-equivalence` gate（单独 commit 含基线说明）；exhaustive 比较、往返、性质/边界测试；临时双加载器行为差分脚本零差异；独立 verifier 复核。
-- **Task 5 运行时切换到新模型并去双路径**：`game-core` 房间/门/电梯/滚动/物品加载改 ContentPack；删除 `ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 开关，现代动作无条件；移除运行时旧 NES 解码/投影；`game-app`/`game-pc`/测试适配；存档 schema 更新/迁移；测试重建；每切片 verifier。
-- **Task 6 门禁与文档收尾**：退役/改写门禁（l4、contract NES 基线、visual、completeness-ratchet、`unported!`、bug-ledger 验收引用等）并更新基线（单独 commit 说明）；清理 `unported!`；文档统一更正；删除过渡旧加载器/脚本；最终全量验收（cargo test、content-equivalence、gates、功能脚本+人看录像）+独立 verifier pass。
-- **Task 7（暂缓）现代化地图**：待去保真迁移完成后按 [2026-12-30-modern-map-16px.md](2026-12-30-modern-map-16px.md) 排期；实现使用新 `RoomGraph` 显式门/电梯边，不再沿用旧 BFS 93 缺口规则。
+- **Task 1 治理与文档**（docs commit）：`AGENTS.md` 决策表 D2/D3/D4/D6/D7/D8 与 §1 哲学/§5 门禁表就地日期更正（保留历史结论）；`docs/spec/acceptance-paradigm.md`（新判据=内容等价+规格/功能测试+人看录像；降级/退役 L4/contract/trace/默认路径不变/`unported!`）；`docs/design/modern-rewrite-charter.md`（不变量/等价口径）；`docs/design/modern-engine-capability-backlog.md`（状态+现代地图待实现项；同步修正 §1/§6/§9 保真表述）；`docs/superpowers/plans/2026-12-30-modern-map-16px.md`（状态=待实现项；同步修正 §需求 1/§任务 2/§任务 5 的旧保真前提：32×30 改为「旧内容默认，新模型参数化」、去掉「默认 256×224 路径不变」、去掉 `tools/contract/run.py check` 验收句）；`docs/spec/mzm-concept-alignment.md` 链接新 spec；**退役/改名清单具体化**：`data/contract/{observation_map.json,scenarios.json,tolerances.json}`（实测 43 字段/15 事件/84 场景）、`data/scenarios/phase1-modern-actions.script`（转为现代功能脚本）、`data/status/{completeness_matrix,coverage_ledger*,l4_*}`、`docs/spec/acceptance-paradigm.md`、NES 测试（`crates/game-core/src/{room,content,map,scroll,world,elevator}.rs`、`save.rs` v1/v2 迁移、`player/sim` 现代开关测试等）、`gates/cli.py` `l4`/`completeness-ratchet`/`bankvars` 等；门禁改动单独 commit 并写基线影响；每 commit 独立 verifier 复核 pass。
+- **Task 2 新格式规格与类型**：`docs/spec/room-content-format.md`（MZM 对齐字段/坐标/单位/资产模型/图映射/迁移表/等价定义/所有权/引用完整性；含 §4.2/§4.3/§4.4 算法与字段覆盖矩阵）；`game-domain`/`game-engine` 加入类型与单测（纯值对象、查询/投影；不接运行时）；独立 verifier 复核 pass。
+- **Task 3 转换器与内容包**：`game-data`/`pack-tool` 实现 NES→ContentPack（旧解码保留为 reference/测试）；schema 版本、确定性 hash、资产打包；覆盖全部 193 房间/WorldMap/特项/越界统计；生成报告；不接运行时；独立 verifier 复核 pass。
+- **Task 4 等价 gate 与过渡差分**：新增 `content-equivalence` gate（单独 commit 含基线说明；缺 ROM 显式 SKIP+synthetic 常跑；基线入库 `data/status/baselines/content_equivalence.json`）；exhaustive 比较、往返、性质/边界测试、负向扰动测试；可选行为差分脚本按 §5.2 定义；独立 verifier 复核 pass。
+- **Task 5 运行时切换到新模型并去双路径**：`game-core` 房间/门/电梯/滚动/物品加载改 ContentPack；删除 `ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 开关，现代动作无条件；移除运行时旧 NES 解码/投影；`game-app`/`game-pc`/测试适配；`SaveSnapshotV4` 与 v1–v3 迁移（§4.9）；渲染适配 §3.4 的过渡期不变量测试；测试重建；每切片独立 verifier 复核 pass。
+- **Task 6 门禁与文档收尾**：按 §2.1 表退役/改写门禁（l4、contract NES 基线、completeness-ratchet、`unported!`、bug-ledger 验收引用、bankvars 等）并更新基线（单独 commit 说明）；清理 `unported!`；文档统一更正；删除过渡旧加载器/脚本；最终全量验收（cargo test、content-equivalence、gates、功能脚本+人看录像）+独立 verifier pass。
+- **Task 7（暂缓）现代化地图**：待去保真迁移完成后按 [2026-12-30-modern-map-16px.md](2026-12-30-modern-map-16px.md) 排期；实现使用新 `RoomGraph` 显式门/电梯边，不再沿用旧 BFS 93 缺口规则；实施前独立 verifier 复核 pass。
 
 ## 7. 开放决策 / 风险
 
-1. **存档兼容**：是否兼容旧 `SaveSnapshotV3`/旧档（建议保留读取迁移或明确废弃）；迁移后以新内容模型为准。
-2. **旧保真行为清单**：8 sprite 闪烁、掉帧、NMI 相位、NES 滚动触发等丢弃；60Hz 确定性逻辑保留；需写入现代语义 spec。
+1. **存档兼容**：已定默认 §4.9（v4 语义 schema + v1–v3 读取迁移；删除 NES viewport 页字段）。如用户改策略按记录调整。
+2. **旧保真行为清单**：8 sprite 闪烁、掉帧、NMI 相位、NES 滚动触发等丢弃；60Hz 确定性逻辑保留；写入现代语义 spec（§1.1）。
 3. **内容包是否可编辑**：转换输出放 `assets/`（可再生，不入库）；是否需要文本可编辑内容源（建议后续作为现代内容源，不与 ROM 输入混用）；schema 版本策略。
 4. **非 NES 字段**（房间类型/名称/区域名/特殊标记）：NES 无字段，标注 `derived`/`authored`；现代地图待实现项使用。
-5. **渲染/音频范围**：本次先切换内容模型+核心逻辑，NES 渲染/音频后端保留或替换另切片。
-6. **门禁清理边界**：保留历史证据 vs 删除不可用门禁脚本；按 `AGENTS.md` 证伪更正文化原地标注；每项门禁改动单独 commit 并写基线影响。
-7. **风险**：转换漏字段（字段矩阵+193 房全量兜底）；运行时切换回归（功能脚本+人看录像）；门禁退役过度/不足（逐条登记）；93 格/区域可达性属于旧 BFS 规则错误，不进入新格式逻辑（按表映射）。
+5. **渲染/音频范围**：本次先切换内容模型+核心逻辑，NES 渲染/音频后端保留或替换另切片；渲染适配 §3.4 是 Task 5 必需不变量。
+6. **门禁清理边界**：保留历史证据 vs 删除不可用门禁脚本；按 `AGENTS.md` 证伪更正文化原地标注；每项门禁改动单独 commit 并写基线影响（§2.1 表为起点）。
+7. **风险**：转换漏字段（字段矩阵+193 房全量+负向扰动测试兜底）；运行时切换回归（行为差分+功能脚本+人看录像）；门禁退役过度/不足（逐条登记、§2.1 表逐项确认）；93 格/区域可达性属于旧 BFS 规则错误，不进入新格式逻辑（按表映射，派生 `OpenEdge` 与旧 reference 对照）。
 
 ## 8. 方案完成后的验收判据
 
 - `cargo fmt --all -- --check`、`cargo test --workspace --locked` 通过；
-- `content-equivalence` gate 通过（193 房间/WorldMap/特项/资产 0 diff；报告 hash 入基线）；
-- 运行时无双路径/NES 房间流直接解码：`ModernRules`/`modern_rules`/`--modern-actions` 清零（历史文档除外）；`game-core` 不调用旧 NES 房间解码；
-- 新语义功能脚本 + 人看录像通过；`gates/cli.py check` 无意外失败（SKIP/TOLERATED 显式打印）；
-- 独立 verifier 对抗复核 verdict=pass；现代化地图已记录为待实现项（本方案不实现其 UI）。
+- `content-equivalence` gate 通过（193 房间/WorldMap 1024×5/特项/边/越界计数/资产 0 diff；基线 `data/status/baselines/content_equivalence.json` 入库；缺 ROM 显式 SKIP 并打印生成命令；synthetic 负向测试通过）；
+- 运行时无双路径/NES 房间流直接解码：`ModernRules`/`modern_rules`/`--modern-actions` 清零（历史文档除外）；`game-core` 不调用旧 NES 房间解码；`ContentPack` 不含 NES 房间原始流；
+- 派生字段与 canonical 字段的测试（投影往返仅 canonical；派生规则函数测试；负向扰动测试）通过；
+- 新语义功能脚本 + 人看录像通过；存档 v1–v3→v4 迁移测试通过；渲染适配过渡期像素一致测试通过；
+- `gates/cli.py check` 无意外失败（SKIP/TOLERATED 显式打印）；§2.1 表逐项落实；
+- 独立 verifier 对抗复核 verdict=pass（每个 Task 各一次）；现代化地图已记录为待实现项（本方案不实现其 UI）。
 
 ## 9. 待实现项记录
 
