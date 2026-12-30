@@ -1,6 +1,6 @@
 # 内容数据源、素材管线与房间内容所有权方案
 
-> 2026-12-30 用户 m47913/m47925/m47972 决策：NES 转换内容与新增数据共存；**房间数据由项目完全接管**（后续会大幅修改房间布局，房间布局是内容改动重点）；素材管线同时覆盖旧 NES 素材与新增素材；开发格式是**可读 JSON 配置**，发布时打包成**运行结构**。本文为吸收两轮 `verifier-content-overlay` 复核（rd1 fail：2 P0 + P1/P2；rd2 fail：2 P0 + P1×9 + P2）后的最终版；实施落在 Task 4.5/Task 5（Task 4 仍只验 NES 种子转换器）。
+> 2026-12-30 用户 m47913/m47925/m47972 决策：NES 转换内容与新增数据共存；**房间数据由项目完全接管**（后续会大幅修改房间布局，房间布局是内容改动重点）；素材管线同时覆盖旧 NES 素材与新增素材；开发格式是**可读 JSON 配置**，发布时打包成**运行结构**。本文为吸收四轮 `verifier-content-overlay` 复核（rd1 fail：2 P0 + P1/P2；rd2 fail：2 P0 + P1×9 + P2；rd3/rd4 pass-with-changes，P1/P2 已收口）后的最终版；实施落在 Task 4.5/Task 5（Task 4 仍只验 NES 种子转换器）。
 
 ## 1. 决策摘要
 
@@ -14,16 +14,16 @@
 | 房间布局格式（dev JSON） | `width_tiles/height_tiles` 参数化（本轮 validate 限 32×30）；源 `layout.rows`（每行 width 个 `tileId[:palette]`）+ `objects`（door/enemy/statue/pipe_bug_hole 像素坐标）+ `modern_objects` + 可选 `cell_overrides`；编译由 `tilesets/<id>.json` 填 `TileCell.passable/collision_type/behavior_type` | 人类可读；编译产物为规范 `ContentPack`；多屏/大房间排 schema v3 |
 | 地图格源 | `maps/<area>.json`：`cells[]`（有房间格：`room` + `specials`）**+ 可选 `raw_only_cells[]`**（仅 seed 导入/越界 raw 保留用：`{map_x,map_y,raw_room_number}`）；两列表外一律空（raw=255、instance=None） | `raw_only_cells` 解决 rd2 P0-A：seed 的 277 个越界 raw 格可 round-trip；实例格编译为 `raw_room_number = instance.room.index` |
 | 统一 resolver | `resolve_cell_target(grid, x, y)`：越界→`OutOfBounds`；`instance Some`→`Ok`；`raw==255`→`EmptyCell`；`raw!=255 && 无 instance`：若该区存在 index==raw 的房间→`NoInstance`，否则→`OutOfRangeRoom` | seed 越界格沿用 `OutOfRangeRoom`（rd2 P1-1，Task 4 等价保持）；`NoInstance` 仅用于「房间存在但实例缺失」的现代内容；Task 4.5 更新 spec §4.2–§4.4 与 convert/resolver 同步 |
-| validate（v2） | schema/checksum；房间 key 唯一、index 0..=46 或 128..=254、tiles 长度、门位置固定、房间宽高 32×30；网格 `raw == instance.room.index`（有 instance）、`instance.room.area == grid.area`、instance 引用房间存在、`raw_only_cells` 与 cells 不重叠且无 instance、`raw_only_cells.raw_room_number != 255`；门/电梯/开放边目标同 resolver；areas `start_cell/start_room` 不悬空且 `start_room == resolve(start_cell)`（若该格有 instance）；`raw_only_cells` 允许（仅历史/seed 数据；若同区存在 index==raw 房间则 resolver 归 NoInstance——文档约定，seed 等价测试基于空作者内容）；重复格报错 | 覆盖 rd1/rd2/rd3 validate 意见 |
-| 资产 ID 与表 | `ContentPack.assets` 改为单一全局 `assets: Vec<AssetRef>`（按 `id` 排序）：`AssetRef{id: u16, name: String, kind: AssetKind, sha256: String, byte_len: u32, source: AssetSource, license: Option<String>, attribution: Option<String>}`；**NES 固定 ID 表（保留 0..=999）**：`0=nes.tileset.0`、`1..=5=nes.palette.0..4`、`6=nes.sprites`（sprites 页以页序号入 blob 元数据）；项目现代素材 `1000..=65535` 在 `data/content/manifest.json` 显式登记（id/name/kind/path/source/license/attribution），不得复用或冲突；`AssetKind{Tileset,Palette,SpritePage,Image,FrameTable,Audio,Other}`（v2 使用 Tileset/Palette/SpritePage，Image/Audio 后置）；`AssetSource{GeneratedFromRom{rom_sha256}, ProjectFile{path}}`；NES 生成资产 license=None，项目资产 license/source 必填（`content-boundary` 校验）；blob 按 sha256 去重，逻辑 id 各自保留 source/license/attribution；`RoomDefinition.tileset: Option<u16>`、`FrameElement.asset: u16` | 解决 rd2 P1-3 与 rd3 P1-3；现有 convert 的 tileset 0/palettes 0..4/sprites 0 分类 id 在 v2 合并为上述全局表（palettes 1..=5、sprites 6），转换器与 spec 同步 |
-| 现代动作帧 | 源 `data/content/frames/<name>.json`；数值表类型（`FrameTable/Frame/FrameElement{asset: u16（=6 nes.sprites）, index, palette, x, y, flip_h, flip_v, layer}`）归 `game-core`（无 render 类型）；**选择条件（pose/aim/shot direction/animation_frame 例外 53/0xF7、开火臂、ARM_TILES 排除）留在 `game-render-nes` 代码**，帧表只存已解析的几何元素；导出当前 `modern_frames.rs` 的元素到帧表（排除已展开），加 `flip_v` | 解决 rd2 P1-4 与 rd3 P1-3（示例 asset 改为 6=nes.sprites）；依赖方向 game-render-nes → game-core |
+| validate（v2） | schema/checksum；房间 key 唯一、index 0..=46 或 128..=254、tiles 长度、门位置固定、房间宽高 32×30；网格 `raw == instance.room.index`（有 instance）、`instance.room.area == grid.area`、instance 引用房间存在、`raw_only_cells` 与 cells 不重叠且无 instance、`raw_only_cells.raw_room_number != 255`；门/电梯/开放边目标同 resolver；areas `start_cell/start_room` 不悬空且 `start_cell` 必须有 instance、`start_room == instance.room`；`raw_only_cells` 允许（仅历史/seed 数据；若同区存在 index==raw 房间则 resolver 归 NoInstance——文档约定，seed 等价测试基于空作者内容）；重复格报错 | 覆盖 rd1/rd2/rd3 validate 意见 |
+| 资产 ID 与表 | `ContentPack.assets` 改为单一全局 `assets: Vec<AssetRef>`（按 `id` 排序）：`AssetRef{id: u16, name: String, kind: AssetKind, sha256: String, byte_len: u32, source: AssetSource, license: Option<String>, attribution: Option<String>}`；**NES 固定 ID 表（保留 0..=999）**：`0=nes.tileset.0`、`1..=5=nes.palette.0..4`、`6=nes.sprites`（sprites 页以页序号入 blob 元数据）；项目现代素材 `1000..=65535` 在 `data/content/manifest.json` 显式登记（id/name/kind/path/source/license/attribution），不得复用或冲突；`AssetKind{Tileset,Palette,SpritePage,Image,FrameTable,Audio,Other}`（v2 使用 Tileset/Palette/SpritePage/FrameTable；项目 tileset 的 PNG/字节文件归 `Tileset` 资产（`source` 为 ProjectFile），`Image` 预留给 UI 等非瓦片图片，`Audio` 后置）；`AssetSource{GeneratedFromRom{rom_sha256}, ProjectFile{path}}`；NES 生成资产 license=None，项目资产 license/source 必填（`content-boundary` 校验）；blob 按 sha256 去重，逻辑 id 各自保留 source/license/attribution；`RoomDefinition.tileset: Option<u16>`、`FrameElement.asset: u16` | 解决 rd2 P1-3 与 rd3 P1-3；现有 convert 的 tileset 0/palettes 0..4/sprites 0 分类 id 在 v2 合并为上述全局表（palettes 1..=5、sprites 6），转换器与 spec 同步 |
+| 现代动作帧 | 源 `data/content/frames/<name>.json`；数值表类型（`FrameTable/Frame/FrameElement{asset: u16（=6 nes.sprites）, index, palette, x, y, flip_h, flip_v, layer}`）归 `game-core`（无 render 类型）；**选择条件（pose/aim/shot direction/animation_frame 例外 53/0xF7、开火臂）留在 `game-render-nes` 代码**，帧表只存已解析的几何元素；`ARM_TILES` 静态几何剔除由导出器展开进帧表（render-nes 不再剔除）；导出当前 `modern_frames.rs` 的元素到帧表（排除已展开），加 `flip_v` | 解决 rd2 P1-4 与 rd3 P1-3（示例 asset 改为 6=nes.sprites）；依赖方向 game-render-nes → game-core |
 | 现代对象 | schema v2 给 `RoomDefinition` 加 `modern_objects: Vec<ModernObject>`，首批 `SaveStation{pixel_x,pixel_y}`、`MapStation{pixel_x,pixel_y}`；`RoomType::{Normal,Start,Elevator,Boss,Save,Map}` 在源中显式填写（不自动推导）；传统 `objects` 不含 save_station | 解决 rd2 P1-5 |
 | NES tileset 元数据 | 构建期由 `game-data` 从 ROM 生成到 `target/content/cache/` 并嵌入 dev/release 产物；**不提交**到 `data/content/tilesets/`（该目录只放项目自有 tileset 元数据，`source.kind` 仅允许 `"project"`；`nes` kind 只存在于 `target/seed` 与构建缓存，由门禁/validate 拒绝出现在 `data/content`） | 解决 rd2 P1-6 与 rd3 P2 |
 | 素材管线 | ① NES 旧素材：ROM 在构建期经 `game-data` 提取（tileset/palette/sprite；音频见 §7），记 sha256，缓存 `target/content/cache/`，不入库；② 新增素材：`data/content/assets/`（PNG/JSON，音频按 §7），逐项在 manifest 登记 `id/name/kind/path/source/license/attribution`，构建校验存在且许可非空 | 旧/新素材共用一套资产表与 content-addressed 存储 |
-| 构建产物 | `pack-tool build --profile dev|release --content data/content [--seed target/seed/content.json] [--rom ...] --out target/content`：**dev** = `target/content/dev/content.json` + `assets/<sha256>.<ext>` + `report.json`；**release** = 单文件 `target/content/content.pak`：4B `MDPK` + u16 pack_format_version=1（独立于 CONTENT_SCHEMA_VERSION=2）+ u16 flags=0 + u32 index_len + 规范 JSON 索引（ContentPack 无报告字段 + 资产 id→{sha256,kind,byte_len,offset}）+ blobs（按 sha256 排序去重、8 字节对齐）+ 32B 完整性 sha256（覆盖前面全部字节，写在末尾）；解码为同一 `ContentPack`，其 canonical checksum 相等，pack 完整性另验 | 统一 CLI `--profile`；格式细节 Task 4.5 落 `docs/spec/content-pack-format.md`；产物只在 `target/` |
+| 构建产物 | `pack-tool build --profile dev|release --content data/content [--seed target/seed/content.json] [--rom ...] --out target/content`：**dev** = `target/content/dev/content.json` + `assets/<sha256>.<ext>` + `report.json`；**release** = 单文件 `target/content/content.pak`：4B `MDPK` + u16 pack_format_version=1（独立于 CONTENT_SCHEMA_VERSION=2）+ u16 flags=0 + u32 index_len + 规范 JSON 索引（ContentPack 无报告字段 + 资产 id→{sha256,kind,byte_len,offset}）+ blobs（按 sha256 排序去重、8 字节对齐）+ 32B 完整性 sha256（覆盖前面全部字节，写在末尾）；解码为同一 `ContentPack`，其 canonical checksum 相等，pack 完整性另验；两种 profile 均在包外写 `target/content/report.json`（验收/调试报告，不内嵌、不入库） | 统一 CLI `--profile`；格式细节 Task 4.5 落 `docs/spec/content-pack-format.md`；产物只在 `target/` |
 | 构建输入语义 | `--rom` 仅当内容（作者内容或 seed/NES tileset 引用）依赖 NES 素材时必需；纯项目素材内容可无 ROM 构建；`--synthetic` 仅测试 fixture provider，不是生产模式；`--seed` 可选（无 seed 时 `data/content/` 必须覆盖所有被引用对象，否则报错） | 解决 rd2 P1-9 |
 | 存档 | v4 记录 `RoomKey`+当前格+内容 schema 版本（**是否绑定内容 checksum 在 Task 5 决定**，见 §7）；v1–v3 读取迁移以 `(room, map_x, map_y)` 为准，未知/被删房间明确报错 | 解决 rd2 P2 v4 矛盾；运行时 `--content <path>` 显式参数，不用 env |
-| 与门禁关系 | `content-equivalence` 只验 NES seed 转换器（Task 4 建 v1 基线；Task 4.5 升 v2 并重算基线留 commit 说明）；作者内容正确性由 `pack-tool build` 校验、单测/集成测试、功能脚本保障；**Task 4.5 同步落盘 `data/content` 门禁**（单独 gate commit）：`content-boundary` 扫 `data/content/**`——禁止 `.nes/.fds/.gba/.pak`、拒绝非白名单二进制（白名单 `.json/.png`，`>`2MiB 或未登记 PNG FAIL）、拒绝 `manifest.seed`/`seed_provenance` 字段与 `tilesets` 中 `source.kind=nes`、要求现代素材 license/source 非空、生成物只允许 `target/`、测试 fixture；不再有 attestation | 解决 rd2 P1-7、rd3 P1-2；任务顺序 Task 4 → 4.5 → 5 → 6 |
+| 与门禁关系 | `content-equivalence` 只验 NES seed 转换器（Task 4 建 v1 基线；Task 4.5 升 v2 并重算基线留 commit 说明）；作者内容正确性由 `pack-tool build` 校验、单测/集成测试、功能脚本保障；**Task 4.5 同步落盘 `data/content` 门禁**（单独 gate commit）：`content-boundary` 扫 `data/content/**`——禁止 `.nes/.fds/.gba/.pak`、拒绝非白名单二进制（白名单 `.json/.png`，`>`2MiB 或未登记 PNG FAIL）、拒绝 `manifest.seed`/`seed_provenance` 字段与 `tilesets` 中 `source.kind=nes`、要求现代素材 license/source 非空、生成物只允许 `target/`、测试 fixture（复制 seed 的 rooms/maps JSON 无法仅凭扩展名机械识别，列为作者规范与人工 review 责任）；不再有 attestation | 解决 rd2 P1-7、rd3 P1-2；任务顺序 Task 4 → 4.5 → 5 → 6 |
 
 ## 2. 内容源目录与文件格式
 
@@ -89,7 +89,7 @@ data/content/
 
 ### 2.3 tilesets 与 frames
 
-- `tilesets/<id>.json`：`{ "id": 0, "name": "...", "source": {"kind": "project", "path": "assets/tilesets/foo.png", "palette_path": "..."}, "tiles": { "<tile_id>": {"passable": true, "collision_type": null, "behavior_type": null} } }`；项目自有 tileset 元数据入库；NES tileset 元数据由构建期从 ROM 生成到 `target/content/cache/`（不入库、不嵌入源）。
+- `tilesets/<id>.json`：`{ "id": 1000, "name": "...", "source": {"kind": "project", "path": "assets/tilesets/foo.png", "palette_path": "..."}, "tiles": { "<tile_id>": {"passable": true, "collision_type": null, "behavior_type": null} } }`；项目自有 tileset 元数据入库；NES tileset 元数据由构建期从 ROM 生成到 `target/content/cache/`（不入库、不嵌入源）；`tilesets/<id>.json` 的 `<id>` 即 `ContentPack.assets` 全局 asset id，必须 ≥1000。
 - `frames/<name>.json`：`{ "name": "samus_modern", "frames": [ { "name": "aim_up", "elements": [ {"asset": 6, "index": 13, "palette": 0, "x": 4, "y": 8, "flip_h": false, "flip_v": false, "layer": 0}, ... ], "bbox": {...} } ] }`；元素为已解析几何（ARM_TILES 排除/例外帧由导出器展开；选择条件留在 render-nes 代码）；`game-core` 只存数值类型（`FrameTable/Frame/FrameElement`，`asset: u16`），`game-render-nes` 解释绘制（依赖方向 core ← render-nes）。
 
 ## 3. 素材管线与构建产物
@@ -125,9 +125,9 @@ data/content/
 
 - Task 4 gate 比较 **Task 3 转换器输出（ROM→seed ContentPack）与旧 NES 解码 D_nes**（字段级 exhaustive、负向扰动、确定性、277 越界格/2278 实例等计数），与 `data/content/` 当前内容无关。
 - Task 4.5 升 schema v2（`modern_objects=[]`、资产 hash/kind/source/license、空 frame table 可选、resolver 规则、`raw_only_cells` 表达、canonical checksum）并重算 `content-equivalence` 基线（基线由 Task 4 首次生成，4.5 更新并注明）。
-- seed 可复现性：`import-nes` 两次输出字节一致（确定性 JSON 键序）；测试 `build(空作者内容, seed=import-nes(rom), rom)` 与 `convert(rom)` 产出 **同 `ContentPack`（v2 输出、房间/实例/边/raw_only/unresolved/checksum 全等；`ConversionReport` 各自输出到 report 文件分别比较）**；`import-nes` 后 seed 只做参考/fallback，编辑从 `data/content/` 覆盖。
+- seed 可复现性：`import-nes` 两次输出字节一致（确定性 JSON 键序）；测试 `build(空作者内容, seed=import-nes(rom), rom)` 与 `convert(rom)` 产出 **同 `ContentPack`（v2 输出、房间/实例/边/raw_only/unresolved/checksum 全等）**；报告数值统计分别比较：`convert` 返回 `(ContentPack, ConversionReport)`、`build` 返回 `(ContentPack, BuildReport)`，两者 rooms_converted/instances/out_of_range_cells/unresolved_edges/legacy_quirks 与 `package_stats(&ContentPack)` 一致；`notes` 为人类可读日志不参与等价比较；seed JSON 不带报告；`import-nes` 后 seed 只做参考/fallback，编辑从 `data/content/` 覆盖。
 
-## 6. 对第二轮 `verifier-content-overlay` 复核的逐项回应
+## 6. 对 `verifier-content-overlay` 各轮复核的逐项回应（rd1–rd4）
 
 | 复核发现 | 解决 |
 |---|---|
@@ -136,7 +136,7 @@ data/content/
 | P1-1 丢 `OutOfRangeRoom` | resolver 规则：instance→Ok；raw==255→EmptyCell；raw≠255 无 instance 且该区存在该 index 房间→NoInstance；否则→OutOfRangeRoom（seed 277 格仍 OutOfRangeRoom；Task 4 等价保持） |
 | P1-2 seed import 可复现性无验收 | 加确定性测试（两次字节一致）+ `build(empty,seed=import-nes(rom))==convert(rom)` 等价测试（Task 4.5 验收） |
 | P1-3 资产 id 类型矛盾 | 统一 u16 逻辑 id（NES 0..=999 固定分配表入 spec；项目 1000..=65535 在 manifest 显式分配）；`name` 为稳定 key；`RoomDefinition.tileset`/`FrameElement.asset` 用 u16；license/attribution 入 AssetRef |
-| P1-4 帧表能力不足 | 帧表只存已解析几何（含 `flip_v`、layer、bbox）；选择条件/ARM_TILES/53/0xF7 例外留 render-nes 代码；导出器展开排除；core 无 render 依赖 |
+| P1-4 帧表能力不足 | 帧表只存已解析几何（含 `flip_v`、layer、bbox）；选择条件/53/0xF7 例外留 render-nes 代码；ARM_TILES 静态几何剔除由导出器展开；core 无 render 依赖 |
 | P1-5 示例矛盾 | 示例 `room_type:"Save"`、save_station 仅 `modern_objects`、`objects` 仅传统对象；RoomType 显式、不推导 |
 | P1-6 NES tileset 元数据位置 | NES tileset 元数据构建期生成到 `target/content/cache/`（不入库）；`data/content/tilesets/` 仅项目 tileset |
 | P1-7 data/content 门禁时机 | 提前到 Task 4.5（与 schema v2 同阶段，gate 改动单独 commit）：`data-boundary`/新 `content-boundary` 扫 `data/content/**`（拒 ROM/`.pak`/大二进制；要求现代素材 license/source；生成物只允许 target/）、测试 fixture；`.gitignore` 加 `*.pak`/target 已有规则 |
@@ -151,11 +151,14 @@ data/content/
 | P2 音频管线时机 | 明确 Task 4.5 不含音频管线（§7 开放）；本轮素材=图块/调色板顏/精灵/帧表 |
 | P2 manifest schema | §2 manifest 字段：schema_version、作者内容元信息、assets 登记（id/name/kind/path/source/license/attribution）、可选 seed provenance（仅 target seed 文件） |
 | P2 dev/release 等价 | canonical checksum 只覆盖解码后的 ContentPack；pack 完整性另以 sha256 校验；往返/损坏测试 |
-| rd3 P1-1 conversion_report 与 checksum 等价 | `conversion_report` 移出运行时 ContentPack（v2）：`convert`/`build` 返回 `(ContentPack, ConversionReport)`，报告写 `report.json`；seed JSON 不带报告；`build(empty,seed=import-nes(rom))` 与 `convert(rom)` 比较同 ContentPack，报告各自比较 |
-| rd3 P1-2 content-boundary 未识别 seed JSON 被复制 | 门禁拒绝 `data/content/manifest.json` 的 `seed`/`seed_provenance` 字段与 `tilesets` 的 `source.kind=nes`；测试「复制 seed manifest 到 data/content → FAIL」；生成物/ROM/pak 规则见上 |
+| rd3 P1-1 conversion_report 与 checksum 等价 | `conversion_report` 移出运行时 ContentPack（v2）：`convert` 返回 `(ContentPack, ConversionReport)`、`build` 返回 `(ContentPack, BuildReport)`，报告写 `report.json`；seed JSON 不带报告；`build(empty,seed=import-nes(rom))` 与 `convert(rom)` 比较同 ContentPack；等价比较只比数值统计（rooms_converted/instances/out_of_range_cells/unresolved_edges/legacy_quirks 与 `package_stats(&ContentPack)` 一致），`notes` 不比较 |
+| rd4 P1-1 报告比较语义 | 明确 `ConversionReport`（convert）与 `BuildReport`（build，含 rooms_from_seed/rooms_from_content/overridden 等计数与 notes）分离；等价测试比较 ContentPack 字节 + 数值统计，不做 notes 全等 |
+| rd3 P1-2 content-boundary 未识别 seed JSON 被复制 | 门禁拒绝 `data/content/manifest.json` 的 `seed`/`seed_provenance` 字段与 `tilesets` 的 `source.kind=nes`；测试「复制 seed manifest 到 data/content → FAIL」；复制 seed 的 rooms/maps JSON 无扩展名可机械识别，明确为作者规范 + 人工 review 责任（后续可加 seed 指纹表）；生成物/ROM/pak 规则见上 |
 | rd3 P1-3 帧表示例 asset id | 统一 NES 固定 ID 表：tileset 0、palettes 1..=5、sprites 6；示例 `asset: 6`；`ContentPack.assets` 改为 `assets: Vec<AssetRef>` 全局表，转换器同步 |
+| rd4 P1-2 ARM_TILES 归属 | `ARM_TILES` 静态几何剔除由导出器展开进帧表（render-nes 不再剔除）；`game-render-nes` 只保留 pose/aim/shot/animation_frame(53/0xF7)/开火臂 等选择条件 |
+| rd4 P1-3 项目 tileset 示例 id | `data/content/tilesets/<id>.json` 示例改为 `id: 1000`（≥1000 项目段），`<id>` 为 `ContentPack.assets` 全局 id；validate 校验 id 段与唯一性 |
 | rd3 P2 计划落地记录/帧表选择契约/交付基线 | 计划头部同步 `--profile`/v2 字段；Task 5 改「几何迁入帧表、选择逻辑留 render-nes 并加渲染等价测试」；Task 5 接受 `data/content + target/seed`（种子由 ROM 构建期生成、不入库）的过渡产物，作者内容自足列为 §7 目标 |
-| rd3 P2 manifest/tileset/areas/raw_only/阈值/音频 | manifest 合并规则见 §3.1；`tilesets` 仅 project；areas 校验 `start_room==resolve(start_cell)`；`raw_only` raw!=255 且与房间存在时的 NoInstance 语义已注明；`content-boundary` 白名单扩展名/2MiB 阈值/项目 license 必填；音频管线 §7 后置且 Task 4.5 不含音频 |
+| rd3 P2 manifest/tileset/areas/raw_only/阈值/音频 | manifest 合并规则见 §3.1；`tilesets` 仅 project；areas 校验 `start_cell` 必须有 instance 且 `start_room==instance.room`；`raw_only` raw!=255 且与房间存在时的 NoInstance 语义已注明；`content-boundary` 白名单扩展名/2MiB 阈值/项目 license 必填；音频管线 §7 后置且 Task 4.5 不含音频 |
 
 ## 7. 开放问题（明确后置）
 
@@ -164,10 +167,11 @@ data/content/
 3. **存档 v4 细节**：是否绑定内容 checksum、不匹配策略；Task 5 决定。
 4. **现代对象变体全集**：首批 `SaveStation`/`MapStation`；后续按需扩展（ChozoHint/门/机关等）。
 5. **地图 UI（Task 7）**：待实现，使用新房间语义/RoomGraph；不属本轮。
+6. **作者内容自足交付状态**：Task 5 过渡期允许 `data/content + target/seed` 构建产物（seed 由 ROM 构建期生成、不入库）；仓库作者内容最终是否自足（不依赖 ROM/seed）待后续决定。
 
 ## 8. 实施切片（Task 4.5 与 Task 5）
 
-- **Task 4.5**：`game-core` schema v2（`serde` feature、`modern_objects`、`AssetRef{license,attribution}`、帧表数值类型、resolver 规则、validate 新规则、canonical checksum）；`pack-tool` 内容源（rooms/maps/areas/tilesets/frames）解析/校验/合并 seed fallback/编译（dev bundle、release pack、`import-nes` 输出 target/seed、`--profile`、`--rom` 可选）；素材 provider（ROM 构建期提取 + 项目 assets + sha256 去重 + license 校验）；`data/content` 门禁（单独 commit：data-boundary 扩展或新 gate + 测试 + `.gitignore` 调整）；synthetic fixture 测试（无 ROM）；spec `room-content-format.md` §3/§4.2–§4.4/§5 更新与转换器 v2 + `content-equivalence` 基线重算；独立 verifier 复核。
+- **Task 4.5**：`game-core` schema v2（`serde` feature、`modern_objects`、全局 `assets: Vec<AssetRef>{id,name,kind,sha256,byte_len,source,license,attribution}`（NES 固定 id 表：0 tileset、1..=5 palettes、6 sprites；项目 1000..=65535）、`ConversionReport` 移出 ContentPack（`convert` 返回 `(ContentPack, ConversionReport)`，`build` 返回 `(ContentPack, BuildReport)`）、帧表数值类型、resolver 规则、validate 新规则、canonical checksum）；`pack-tool` 内容源（rooms/maps/areas/tilesets/frames）解析/校验/合并 seed fallback/编译（dev bundle、release pack、`import-nes` 输出 target/seed、`--profile`、`--rom` 可选）；素材 provider（ROM 构建期提取 + 项目 assets + sha256 去重 + license 校验）；`data/content` 门禁（单独 commit：data-boundary 扩展或新 gate + 测试 + `.gitignore` 调整）；synthetic fixture 测试（无 ROM）；spec `room-content-format.md` §3/§4.2–§4.4/§5 更新与转换器 v2 + `content-equivalence` 基线重算；独立 verifier 复核。
 - **Task 5**：运行时只加载构建产物（`--content` dev bundle 或 release pack）；删除 `ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 开关；`modern_frames.rs` 迁移至 `data/content/frames` 表；`SaveSnapshotV4` 与 v1–v3 迁移；渲染适配过渡期不变量；测试重建；每切片独立 verifier pass。
 - **Task 6**：门禁/文档收尾（content-equivalence 文档、退役 NES contract/L4/unported!、README/plan）；Task 7 现代地图暂缓。
 
