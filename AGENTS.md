@@ -116,7 +116,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 > - **规则正确性**：现代语义规格（`docs/spec/`）+ 60Hz 确定性功能脚本（语义状态/事件断言）+ 人看录像。
 > - **工程门禁**：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、依赖/分层边界（`dependency-direction`）、`no-env-hooks`、`core-shape`（report-only）、`docs-links`、`rom-integrity`/`seed-integrity`（仅数据源/投影完整性）、每步独立 verifier。
 > - **随保真期退役/降级**：NES contract/trace/L4 像素矩阵、`visual`/`l4` 作为验收门（保留作调试/迁移期安全网）、`unported!` 完备性计数、`bug-ledger` TOLERATED 机制、默认 NES 路径零变化。
-> - `tools/contract/run.py check`（D8 功能用例）、`python3 gates/cli.py l4` 属于历史/过渡项，在 Task 5/6 完成前暂留，之后按方案移除；`visual` 门禁已从 `gates/cli.py` 移除（无此子命令）。
+> - `tools/contract/run.py check`（D8 功能用例）为历史/过渡项，按方案归档；`python3 gates/cli.py l4` 已于 2026-12-31 Task 6 从 `GATES` 与 CLI 子命令移除（脚本与基线保留为历史证据）。【2026-12-31 更正：Task 6 切片】`l4`/`completeness-ratchet`/`bankvars` 已从 `GATES` 退役（`gates check` 现默认 22 项，PASS=22/SKIP=0）；`l4-reference-provenance` 报告门随 l4 归档；report-only 保留 `dependency-direction`/`core-shape`/`layer-ledger`；`visual` 门禁早已移除。
 
 先跑只读预检 `python3 gates/cli.py status`。**SKIP 与 TOLERATED 必须显式打印，绝不静默通过。**
 
