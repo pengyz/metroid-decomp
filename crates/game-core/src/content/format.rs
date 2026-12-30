@@ -613,6 +613,7 @@ pub struct RoomGraph {
 
 /// 资产类别。
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AssetKind {
     /// tileset 元数据/图块集。

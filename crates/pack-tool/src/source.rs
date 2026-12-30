@@ -93,7 +93,7 @@ pub struct AssetDeclaration {
     pub attribution: Option<String>,
 }
 
-/// 房间源布局（`rows` 每行 32 个 `tileId[:palette]` token；palette 省略时取 `base_palette`）。
+/// 房间源布局（`rows` 每行 32 个 `tileId[:palette]` token；palette 省略时固定为 0）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayoutSource {
     /// 行文本列表（`height_tiles` 行）。

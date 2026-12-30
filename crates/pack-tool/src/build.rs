@@ -246,7 +246,8 @@ fn compile_rooms(
                     Some(p) => p
                         .parse()
                         .map_err(|_| format!("房间 {:?} ({x},{y}) 非法 palette {token:?}", source_room.key))?,
-                    None => source_room.base_palette,
+                    // Token 省略 palette 时按设计固定为 0（不取 base_palette）。
+                    None => 0,
                 };
                 if parts.next().is_some() {
                     return Err(format!(
@@ -653,12 +654,20 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
 pub struct AssetIndexEntry {
     /// 全局资产 id。
     pub id: u16,
+    /// 资产名称。
+    pub name: String,
     /// 内容 sha256。
     pub sha256: String,
     /// 资产类别。
     pub kind: AssetKind,
     /// 字节长度。
     pub byte_len: u32,
+    /// 资产来源。
+    pub source: AssetSource,
+    /// 许可。
+    pub license: Option<String>,
+    /// 署名。
+    pub attribution: Option<String>,
     /// dev assets 目录内文件名。
     pub file: String,
 }
@@ -701,9 +710,13 @@ pub fn write_outputs(
                     .ok_or_else(|| format!("资产 {} 的 blob 缺失", asset.id))?;
                 entries.push(AssetIndexEntry {
                     id: asset.id,
+                    name: asset.name.clone(),
                     sha256: asset.sha256.clone(),
                     kind: asset.kind,
                     byte_len: asset.byte_len,
+                    source: asset.source.clone(),
+                    license: asset.license.clone(),
+                    attribution: asset.attribution.clone(),
                     file: format!("{}.{}", blob.sha256, blob.ext),
                 });
             }
@@ -1060,6 +1073,25 @@ mod tests {
         assert_eq!(pack_rel, pack_dev);
         assert_eq!(blobs.len(), 1);
         assert_eq!(blobs[0].bytes, b"synthetic-tileset-bytes");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn omitted_palette_defaults_to_zero() {
+        let root = tmp_dir("palette-default");
+        let content = root.join("content");
+        make_author_fixture(&content).unwrap();
+        let room_path = content.join("rooms/0/128.json");
+        let mut room: RoomSource = serde_json::from_str(&fs::read_to_string(&room_path).unwrap()).unwrap();
+        room.base_palette = 2;
+        room.layout.rows = vec![vec!["160"; 32].join(" "); 30];
+        write_json_file(&room_path, &room).unwrap();
+        let out = root.join("out");
+        build_and_write(&content, None, "dev", &out, None).expect("build");
+        let pack = ContentPack::from_json(&fs::read_to_string(out.join("dev/content.json")).unwrap()).unwrap();
+        let room = pack.room(RoomKey::new(game_core::AreaId::from_raw(0), 128)).unwrap();
+        assert_eq!(room.base_palette, 2);
+        assert!(room.tiles.iter().all(|tile| tile.palette == 0));
         let _ = fs::remove_dir_all(&root);
     }
 

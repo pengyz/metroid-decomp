@@ -2,9 +2,10 @@
 //!
 //! 格式（`docs/spec/content-pack-format.md`）：
 //! - 12 字节头：`MDPK` + u16 pack_format_version=1 + u16 flags=0 + u32 index_len（LE）；
-//! - `index_len` 字节规范 JSON 索引：`{"content_pack": ContentPack, "assets": [...]}`，
-//!   `assets[]` 按资产 id 升序，含 `id/sha256/kind/byte_len/offset/ext`；
-//! - 8 字节对齐的 blob 区（按 sha256 排序去重，索引 offset 为绝对偏移）；
+//! - `index_len` 字节规范 JSON 索引：`{"content_schema_version": 2, "pack_format_version": 1,
+//!   "content_pack": ContentPack, "assets": [...]}`，`assets[]` 按资产 id 升序，含
+//!   `id/sha256/kind/byte_len/offset/ext`（`offset` 相对 blob 区起点，8 字节对齐）；
+//! - 8 字节对齐的 blob 区（按 sha256 排序去重）；
 //! - 尾部 32 字节 sha256（覆盖其前全部字节）。
 //!
 //! dev bundle 的 assets 目录是同一组 blob（`<sha256>.<ext>`）与 `assets/index.json`，
@@ -39,6 +40,7 @@ pub struct Blob {
 
 /// 索引中的资产条目。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PackIndexAsset {
     /// 全局资产 id。
     pub id: u16,
@@ -48,7 +50,7 @@ pub struct PackIndexAsset {
     pub kind: AssetKind,
     /// 字节长度。
     pub byte_len: u32,
-    /// blob 绝对偏移（8 字节对齐）。
+    /// 相对 blob 区起点的偏移（8 字节对齐）。
     pub offset: u64,
     /// blob 扩展名。
     pub ext: String,
@@ -56,7 +58,12 @@ pub struct PackIndexAsset {
 
 /// 包内规范 JSON 索引。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PackIndex {
+    /// 内容 schema 版本（须等于 `CONTENT_SCHEMA_VERSION` 且与 `content_pack.schema_version` 一致）。
+    pub content_schema_version: u32,
+    /// 包格式版本（须等于 `PACK_FORMAT_VERSION`）。
+    pub pack_format_version: u16,
     /// 规范内容包（含 canonical checksum）。
     pub content_pack: ContentPack,
     /// 资产条目（按 id 升序）。
@@ -93,8 +100,8 @@ fn check_ext(ext: &str) -> Result<(), String> {
 
 /// 编码内容包（release `content.pak`）。
 ///
-/// 确定性：索引为 `serde_json::to_vec` 稳定字段顺序；blob 按 sha256 排序；
-/// offset 经不动点迭代得到（索引长度随 offset 数字位数可能变化）。
+/// 确定性：索引字段顺序固定、blob 按 sha256 排序；`offset` 为相对 blob 区起点的
+/// 8 字节对齐偏移，因此不依赖索引 JSON 长度，无不动点迭代。
 pub fn encode_pack(pack: &ContentPack, blobs: &[Blob]) -> Result<Vec<u8>, String> {
     if pack.schema_version != CONTENT_SCHEMA_VERSION {
         return Err(format!(
@@ -141,49 +148,36 @@ pub fn encode_pack(pack: &ContentPack, blobs: &[Blob]) -> Result<Vec<u8>, String
     sorted_assets.sort_by_key(|a| a.id);
 
     let ordered_blobs: Vec<Blob> = blob_map.values().cloned().collect();
-    let mut index_bytes: Vec<u8> = Vec::new();
-    let mut blob_base: usize = 0;
-    let mut converged = false;
-    for _ in 0..64 {
-        let base = align8(PACK_HEADER_LEN + index_bytes.len());
-        let mut offsets: BTreeMap<String, u64> = BTreeMap::new();
-        let mut cursor = base;
-        for blob in &ordered_blobs {
-            cursor = align8(cursor);
-            offsets.insert(blob.sha256.clone(), cursor as u64);
-            cursor += blob.bytes.len();
-        }
-        let entries: Vec<PackIndexAsset> = sorted_assets
-            .iter()
-            .map(|asset| {
-                let blob = &blob_map[&asset.sha256];
-                PackIndexAsset {
-                    id: asset.id,
-                    sha256: asset.sha256.clone(),
-                    kind: asset.kind,
-                    byte_len: asset.byte_len,
-                    offset: offsets[&asset.sha256],
-                    ext: blob.ext.clone(),
-                }
-            })
-            .collect();
-        let index = PackIndex {
-            content_pack: pack.clone(),
-            assets: entries,
-        };
-        let json = serde_json::to_vec(&index).map_err(|e| format!("索引序列化失败：{e}"))?;
-        let new_base = align8(PACK_HEADER_LEN + json.len());
-        if new_base == base {
-            index_bytes = json;
-            blob_base = base;
-            converged = true;
-            break;
-        }
-        index_bytes = json;
+    // 相对偏移只依赖 blob 顺序/长度，与索引 JSON 长度无关。
+    let mut rel_offsets: BTreeMap<String, u64> = BTreeMap::new();
+    let mut cursor = 0usize;
+    for blob in &ordered_blobs {
+        cursor = align8(cursor);
+        rel_offsets.insert(blob.sha256.clone(), cursor as u64);
+        cursor += blob.bytes.len();
     }
-    if !converged {
-        return Err("内容包索引 offset 不动点未收敛".to_string());
-    }
+    let entries: Vec<PackIndexAsset> = sorted_assets
+        .iter()
+        .map(|asset| {
+            let blob = &blob_map[&asset.sha256];
+            PackIndexAsset {
+                id: asset.id,
+                sha256: asset.sha256.clone(),
+                kind: asset.kind,
+                byte_len: asset.byte_len,
+                offset: rel_offsets[&asset.sha256],
+                ext: blob.ext.clone(),
+            }
+        })
+        .collect();
+    let index = PackIndex {
+        content_schema_version: pack.schema_version,
+        pack_format_version: PACK_FORMAT_VERSION,
+        content_pack: pack.clone(),
+        assets: entries,
+    };
+    let index_bytes = serde_json::to_vec(&index).map_err(|e| format!("索引序列化失败：{e}"))?;
+    let blob_base = align8(PACK_HEADER_LEN + index_bytes.len());
 
     let mut out = Vec::new();
     out.extend_from_slice(&PACK_MAGIC);
@@ -194,8 +188,8 @@ pub fn encode_pack(pack: &ContentPack, blobs: &[Blob]) -> Result<Vec<u8>, String
     out.extend_from_slice(&index_bytes);
     out.resize(blob_base, 0);
     for blob in &ordered_blobs {
-        let aligned = align8(out.len());
-        out.resize(aligned, 0);
+        let start = blob_base + rel_offsets[&blob.sha256] as usize;
+        out.resize(start, 0);
         out.extend_from_slice(&blob.bytes);
     }
     let digest = hex_to_bytes32(&sha256_hex(&out))?;
@@ -237,11 +231,23 @@ pub fn decode_pack(bytes: &[u8]) -> Result<(ContentPack, Vec<Blob>), String> {
     }
     let index: PackIndex = serde_json::from_slice(&bytes[PACK_HEADER_LEN..index_end])
         .map_err(|e| format!("内容包索引 JSON 解析失败：{e}"))?;
-    let pack = index.content_pack;
-    if pack.schema_version != CONTENT_SCHEMA_VERSION {
+    if index.pack_format_version != PACK_FORMAT_VERSION {
         return Err(format!(
-            "内容包 schema_version={} != {}",
-            pack.schema_version, CONTENT_SCHEMA_VERSION
+            "索引 pack_format_version={} != {}",
+            index.pack_format_version, PACK_FORMAT_VERSION
+        ));
+    }
+    if index.content_schema_version != CONTENT_SCHEMA_VERSION {
+        return Err(format!(
+            "索引 content_schema_version={} != {}",
+            index.content_schema_version, CONTENT_SCHEMA_VERSION
+        ));
+    }
+    let pack = index.content_pack;
+    if pack.schema_version != index.content_schema_version {
+        return Err(format!(
+            "内容包 schema_version={} 与索引 content_schema_version={} 不一致",
+            pack.schema_version, index.content_schema_version
         ));
     }
     if let Err(errors) = pack.validate() {
@@ -265,20 +271,58 @@ pub fn decode_pack(bytes: &[u8]) -> Result<(ContentPack, Vec<Blob>), String> {
         }
     }
     let blob_base = align8(PACK_HEADER_LEN + index_len);
-    let mut blobs: BTreeMap<String, Blob> = BTreeMap::new();
+    // 结构严格性：blob 区必须由按 8 字节对齐、连续排列的被引用 blob 恰好填满，
+    // 不得存在重叠或未引用填充。
+    let mut unique: BTreeMap<u64, (String, usize)> = BTreeMap::new();
     for entry in &index.assets {
         check_ext(&entry.ext)?;
-        let offset = usize::try_from(entry.offset).map_err(|_| "blob offset 过大".to_string())?;
-        if offset < blob_base || offset % 8 != 0 {
-            return Err(format!("资产 {} blob offset {} 未对齐或越界", entry.id, offset));
+        if entry.offset % 8 != 0 {
+            return Err(format!(
+                "资产 {} blob offset {} 未按 8 字节对齐",
+                entry.id, entry.offset
+            ));
         }
-        let end = offset
+        let len = usize::try_from(entry.byte_len).map_err(|_| "blob 长度过大".to_string())?;
+        match unique.get(&entry.offset) {
+            Some((sha, existing_len)) => {
+                if sha != &entry.sha256 || *existing_len != len {
+                    return Err(format!("资产 {} 的共享 blob 定义不一致", entry.id));
+                }
+            }
+            None => {
+                unique.insert(entry.offset, (entry.sha256.clone(), len));
+            }
+        }
+    }
+    let mut cursor = 0usize;
+    for (rel, (_, len)) in &unique {
+        let rel = usize::try_from(*rel).map_err(|_| "blob offset 过大".to_string())?;
+        if rel != align8(cursor) {
+            return Err("blob 区存在未引用填充或重叠".to_string());
+        }
+        cursor = rel.checked_add(*len).ok_or_else(|| "blob 区间溢出".to_string())?;
+    }
+    let blob_end = blob_base.checked_add(cursor).ok_or_else(|| "blob 区溢出".to_string())?;
+    if blob_end != trailer_start {
+        return Err(format!(
+            "blob 区长度 {} 与包体结束位置 {} 不一致",
+            cursor,
+            trailer_start.saturating_sub(blob_base)
+        ));
+    }
+    let mut blobs: BTreeMap<String, Blob> = BTreeMap::new();
+    for entry in &index.assets {
+        let offset = usize::try_from(entry.offset).map_err(|_| "blob offset 过大".to_string())?;
+        let start = blob_base
+            .checked_add(offset)
+            .ok_or_else(|| "blob offset 溢出".to_string())?;
+        let end = start
             .checked_add(entry.byte_len as usize)
             .ok_or_else(|| "blob 区间溢出".to_string())?;
         if end > trailer_start {
             return Err(format!("资产 {} blob 越过包体末尾", entry.id));
         }
-        let data = &bytes[offset..end];
+        let data = &bytes[start..end];
         if sha256_hex(data) != entry.sha256 {
             return Err(format!("资产 {} blob sha256 不一致", entry.id));
         }
@@ -351,6 +395,14 @@ mod tests {
         let (decoded, decoded_blobs) = decode_pack(&encoded).expect("decode");
         assert_eq!(decoded, pack);
         assert_eq!(decoded_blobs, blobs);
+        // 索引含版本字段；kind 为 snake_case；offset 相对首个 blob（单 blob 时为 0）。
+        let index_len = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]) as usize;
+        let index: serde_json::Value =
+            serde_json::from_slice(&encoded[PACK_HEADER_LEN..PACK_HEADER_LEN + index_len]).unwrap();
+        assert_eq!(index["content_schema_version"], CONTENT_SCHEMA_VERSION);
+        assert_eq!(index["pack_format_version"], PACK_FORMAT_VERSION);
+        assert_eq!(index["assets"][0]["kind"], "tileset");
+        assert_eq!(index["assets"][0]["offset"], 0);
     }
 
     #[test]

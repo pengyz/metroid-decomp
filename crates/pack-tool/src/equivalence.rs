@@ -1,7 +1,7 @@
 //! Task 4 `content-equivalence`：NES 旧解码路径与 Task 3 `ContentPack` 转换器的字段级等价证明。
 //!
-//! 参考侧（D_nes）独立地从 `game-data::assets` 与旧解码入口重算：
-//! `content::load_room_layout` / `room::RoomState::load`；对象顺序与 `raw_record_index`
+//! 参考侧（D_nes）独立地从 `game-data::assets` 与原始房间/结构流过扫描重算：
+//! tile/palette 网格由本模块独立解码，旧 `room::RoomState::load` 仅用于对象/特项交叉校验；对象顺序与 `raw_record_index`
 //! 由本模块独立的 `parse_room` 对象段扫描得出，并逐项与 `RoomState` 字段交叉校验。
 //! 比较覆盖 5 区域 × 32×32 地图格、193 房间定义、实例与逐格特项、门/电梯/开放边、
 //! 区域头、资产表与转换报告数值统计；`notes` 为人类可读日志，不参与等价比较。
@@ -432,20 +432,15 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
 
         for room_index in 0..room_count {
             let room_raw = u8::try_from(room_index).map_err(|_| format!("区域 {raw_area}: 房间序号溢出"))?;
-            let layout = game_core::content::load_room_layout(raw_area, room_raw)
-                .ok_or_else(|| format!("区域 {raw_area} 房间 {room_raw}: load_room_layout 失败"))?;
-            let tiles = layout
-                .cells
-                .iter()
-                .map(|cell| TileCell::new(cell.tile.tile, cell.tile.palette, cell.passable))
-                .collect();
+            let layout = reference_tile_layout(raw_area, room_raw)
+                .ok_or_else(|| format!("区域 {raw_area} 房间 {room_raw}: 参考 tile 解码失败"))?;
             let objects = room_objects[room_index].clone();
             rooms.push(RoomDefinition {
                 key: RoomKey::new(area, room_raw),
-                width_tiles: layout.columns,
-                height_tiles: layout.rows,
-                tiles,
-                base_palette: layout.palette,
+                width_tiles: REFERENCE_TILE_COLUMNS,
+                height_tiles: REFERENCE_TILE_ROWS,
+                tiles: layout.tiles,
+                base_palette: layout.base_palette,
                 tileset: Some(0),
                 room_type: if room_raw == start_raw {
                     RoomType::Start
@@ -513,6 +508,101 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
         room_counts,
         assets: content_assets,
     })
+}
+
+const REFERENCE_TILE_COLUMNS: u16 = 32;
+const REFERENCE_TILE_ROWS: u16 = 30;
+const REFERENCE_FILL_TILE: u16 = 255;
+const REFERENCE_BLOCK_TILE_LIMIT: u16 = 160;
+
+struct ReferenceTileLayout {
+    tiles: Vec<TileCell>,
+    base_palette: u8,
+}
+
+/// 独立于转换器/`content::load_room_layout` 的 tile/palette 参考解码：
+/// 直接解析原始房间结构流与 metatile 表，复现旧房间绘制语义（fill + 结构叠加）。
+fn reference_tile_layout(area: u8, room: u8) -> Option<ReferenceTileLayout> {
+    if !assets::ensure_ready() {
+        return None;
+    }
+    let stream = *assets::room_streams(area)?.get(usize::from(room))?;
+    let (room_def, _) = game_data::parse_room(stream)?;
+    let structures = assets::structures(area)?;
+    let metatiles = assets::metatile_defs(area)?;
+    let base_palette = room_def.base_attr;
+    let fill_palette = base_palette & 3;
+    let columns = usize::from(REFERENCE_TILE_COLUMNS);
+    let rows = usize::from(REFERENCE_TILE_ROWS);
+    let mut tiles = vec![
+        TileCell::new(
+            REFERENCE_FILL_TILE,
+            fill_palette,
+            REFERENCE_FILL_TILE >= REFERENCE_BLOCK_TILE_LIMIT
+        );
+        columns * rows
+    ];
+    for object in &room_def.objects {
+        let Some(data) = structures.get(usize::from(object.struct_idx)) else {
+            continue;
+        };
+        let overrides_palette = object.attr != base_palette;
+        let palette = object.attr & 3;
+        let mut index = 0usize;
+        let mut row = usize::from(object.pos >> 4) * 2;
+        let base_column = usize::from(object.pos & 15) * 2;
+        while row < rows {
+            let Some(&head) = data.get(index) else { break };
+            if head == 0xff {
+                break;
+            }
+            index += 1;
+            let count = match head & 15 {
+                0 => 16usize,
+                n => usize::from(n),
+            };
+            let mut column = base_column + usize::from(head >> 4) * 2;
+            let mut remaining = count;
+            while remaining > 0 {
+                let Some(&metatile_index) = data.get(index) else {
+                    // 结构流截断：旧解码器直接停画。
+                    index = data.len();
+                    remaining = 0;
+                    break;
+                };
+                index += 1;
+                let base = usize::from(metatile_index) * 4;
+                let tiles4 = metatiles
+                    .get(base..base + 4)
+                    .map(|slice| {
+                        let (def, _) = game_data::parse_metatile(slice).expect("slice len checked above");
+                        [def.lr, def.ll, def.ur, def.ul]
+                    })
+                    .unwrap_or([0; 4]);
+                for (k, &tile_id) in tiles4.iter().enumerate() {
+                    let c = column + (k & 1);
+                    let r = row + (k >> 1);
+                    if c < columns && r < rows {
+                        let cell = &mut tiles[r * columns + c];
+                        let tile_u16 = u16::from(tile_id);
+                        *cell = TileCell::new(
+                            tile_u16,
+                            if overrides_palette { palette } else { cell.palette },
+                            tile_u16 >= REFERENCE_BLOCK_TILE_LIMIT,
+                        );
+                    }
+                }
+                column += 2;
+                remaining -= 1;
+                if column >= columns {
+                    index += remaining;
+                    break;
+                }
+            }
+            row += 2;
+        }
+    }
+    Some(ReferenceTileLayout { tiles, base_palette })
 }
 
 fn reference_specials(

@@ -34,13 +34,13 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
   "pack_format_version": 1,
   "content_pack": { "...ContentPack（checksum 已计算）..." },
   "assets": [
-    { "id": 0, "sha256": "…", "kind": "Tileset", "byte_len": 4, "offset": 8, "ext": "bin" }
+    { "id": 0, "sha256": "…", "kind": "tileset", "byte_len": 4, "offset": 8, "ext": "bin" }
   ]
 }
 ```
 
 - `offset` 是 blob 在**解码后偏移表**中的位置（从第一个 blob 起算，文件绝对偏移 = `12+index_len` 向上对齐 8 字节 + `offset`）；blobs 解码后拼接顺序同 `assets` 按 sha256 排序。
-- 解码等价：dev bundle 与 release pack 解码出**相同 `ContentPack`**（canonical checksum 相等；`pack-tool verify-content` 断言）。
+- 解码等价：dev bundle 与 release pack 解码出**相同 `ContentPack`**（canonical checksum 相等；由 `decode_pack` API 与 build 往返测试断言）。
 - 完整性：`integrity_sha256` 校验失败报错；截断/多余字节报错；`content_schema_version != CONTENT_SCHEMA_VERSION` 报错。
 - 确定性：同输入两次构建字节全等（index 键序/资产排序/对齐/尾部 hash 全部确定性）。
 - release 构建也写包外 `target/content/report.json`（BuildReport）；不嵌入 `ContentPack`。
@@ -53,5 +53,5 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 ## 4. 实现落点（Task 4.5，2026-12-31）
 
 - 实现：`crates/pack-tool/src/pack_format.rs`（`encode_pack`/`decode_pack`，单元测试 3 项）、`build.rs`（dev bundle/release pak 写出与 `report.json`，往返测试 2 项）。
-- index 中 `kind` 为 `AssetKind` serde 标签（`"Tileset"`/`"Palette"`/`"SpritePage"`/`"Image"`/`"FrameTable"`/`"Audio"`/`"Other"`）；`offset` 自第一个 blob 起算，解码按对齐后的偏移校验。
+- index 中 `kind` 为 `AssetKind` serde 标签（snake_case：`"tileset"`/`"palette"`/`"sprite_page"`/`"image"`/`"frame_table"`/`"audio"`/`"other"`）；`offset` 自第一个 blob 起算（8 字节对齐），解码校验版本字段、`deny_unknown_fields`、偏移连续无重叠且 blob 区恰好填满到尾部。
 - 确定性/完整性/篡改/截断测试在 `build::tests`；`pack-tool equivalence --synthetic` 独立于 ROM 运行。
