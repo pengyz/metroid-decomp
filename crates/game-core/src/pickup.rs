@@ -3,7 +3,7 @@
 //! 语义来源：`docs/spec/stage4-slice4-items-progress.md` §4.2–§4.4 与
 //! `docs/spec/pickup-powerup-slot.md`（旧 `SpawnPowerUp`/`UpdateAllPowerUps`）。
 
-use game_domain::{AbilitySet, ItemHistory, ItemId, ItemKind, PowerUpSlot, Viewport};
+use crate::{AbilitySet, ItemHistory, ItemId, ItemKind, PowerUpSlot, Viewport};
 
 use crate::player::Player;
 use crate::room::{RoomPowerUpRecord, RoomState};
@@ -291,7 +291,7 @@ mod tests {
     use super::*;
     use crate::content::{TILE_COLUMNS, TILE_ROWS};
     use crate::room::RoomStatueRecord;
-    use game_domain::{AreaId, Position, RoomCell, RoomLayout, ScrollDirection, StatueKind, TileRef};
+    use crate::{AreaId, Position, RoomCell, RoomLayout, ScrollDirection, StatueKind, TileRef};
 
     fn test_room() -> RoomState {
         let layout = RoomLayout {
@@ -336,7 +336,7 @@ mod tests {
             other_palette_change: None,
             other_destroyed_tiles: Vec::new(),
             active_page: 0,
-            layout_cell: game_domain::MapCell::new(0, 0),
+            layout_cell: crate::MapCell::new(0, 0),
             other_layout_cell: None,
         }
     }

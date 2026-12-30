@@ -7,8 +7,8 @@
 //! 相位⑬按 claim 顺序占空槽并推进状态机，动画帧（`VRAMString`）直接写
 //! 对应名表页的房间格（旧 `DrawTileBlast` 写 RoomRAM + 排 PPU 写）。
 
+use crate::{DamageSource, ScrollDirection};
 use game_data::assets;
-use game_domain::{DamageSource, ScrollDirection};
 
 use crate::enemies::geometry::check_collision_of_slots;
 use crate::player::{Player, PlayerEvent, HALF_WIDTH};
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!(system.slots[SLOT_COUNT - 1].routine, 5);
         // 2×2 大瓦中心 = ((row+1)*8, (column+1)*8) = (40, 40)；把 Samus 放到该点，
         // 并把 x 高位对齐瓦片页（页 0 时 x=40，页 1 时 x=40+256）。
-        player.position = game_domain::Position {
+        player.position = crate::Position {
             x: 40 + 256 * i32::from(page),
             y: 40,
         };

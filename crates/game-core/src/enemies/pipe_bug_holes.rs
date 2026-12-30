@@ -134,7 +134,7 @@ pub const fn empty_pipe_bug_hole() -> PipeBugHoleSlot {
 mod tests {
     use super::*;
     use crate::enemies::state::RngState;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn grid() -> RoomLayout {
         RoomLayout {

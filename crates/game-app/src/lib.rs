@@ -11,11 +11,11 @@ pub mod ui;
 pub mod view;
 
 pub use driver::ModernDriver;
-pub use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID};
-pub use game_domain::save::{
+pub use game_core::save::{
     check_slot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
 };
-pub use game_domain::{AreaId, MapCell, Minimap, ModernInput, ModernRules, RoomKey};
+pub use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID};
+pub use game_core::{AreaId, MapCell, Minimap, ModernInput, ModernRules, RoomKey};
 pub use game_render::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 pub use session::{buttons_from_pad_bits, input_from_pads, SimSession};
 pub use ui::{MapOverlay, SaveFeedback, SaveFeedbackKind};
@@ -26,8 +26,8 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    use game_domain::mode::Mode;
-    use game_domain::sound::ToneWrite;
+    use game_core::mode::Mode;
+    use game_core::sound::ToneWrite;
     use game_platform::{GameDriver, PadState};
     use game_render::{AudioRenderer, Frame, Renderer, Rgb, Scene, SceneProjection, ScreenView, TileGrid};
 

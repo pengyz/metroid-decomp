@@ -28,12 +28,14 @@ pub mod sidehopper;
 pub mod skree;
 pub mod spawn;
 pub mod squeept;
+pub mod status;
+pub use status::EnemyStatus;
 pub mod state;
 pub mod swooper;
 pub mod visibility;
 pub mod waver;
 
-use game_domain::{sound::SfxId, ScrollDirection, StatueKind};
+use crate::{sound::SfxId, ScrollDirection, StatueKind};
 
 use crate::player::Player;
 
@@ -62,11 +64,11 @@ pub struct EnemyFrameContext<'a> {
     /// 当前名表控制影子（`PPUCTRL` 语义值，仅用于对象名表比较）。
     pub name_table_control: u8,
     /// 当前房间静态网格（移动碰撞使用）。
-    pub layout: &'a game_domain::RoomLayout,
+    pub layout: &'a crate::RoomLayout,
     /// 当前活动网格对应的显示页（0/1，与 `RoomState::active_page` 一致）。
     pub active_layout_page: u8,
     /// 另一显示页的静态网格（滚屏换房后保留前一页，供跨页敌人碰撞使用）。
-    pub other_layout: Option<&'a game_domain::RoomLayout>,
+    pub other_layout: Option<&'a crate::RoomLayout>,
     /// 确定性随机数（与 Sim/Task 7 共享同一状态）。
     pub rng: &'a mut RngState,
     /// 雕像状态（0=未击败，供 miniboss 门禁用）。
@@ -263,7 +265,7 @@ impl EnemyPool {
 mod tests {
     use super::*;
     use crate::enemies::state::EnemySlot;
-    use game_domain::{RoomCell, RoomLayout, TileRef};
+    use crate::{RoomCell, RoomLayout, TileRef};
 
     fn layout() -> RoomLayout {
         RoomLayout {

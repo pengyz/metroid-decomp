@@ -165,6 +165,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 阶段 1 更新（WP1.1，宪章 §3.2）：
 
 - 【2026-12-30 D0.1】`game-engine` 已删除并入 `game-core`：`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN` 移除 `game-engine`，`game-render` 允许依赖 `game-core`；旧记录 `game-engine` 只允许 `game-domain`、`game-render` 依赖 `game-domain`+`game-engine` 等仅作历史。
+- 【2026-12-30 D0.2】`game-domain` 已解散，领域类型与纯编解码并入 `game-core`：`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN`/selftest fixture 移除 `game-domain`，`game-audio-apu` 允许并改为依赖 `game-core`；`game-domain` 相关旧记录仅作历史。
 - 按宪章 §3.2 删除 `game-render-nes → game-data` 禁止项（保真呈现后端允许读 `game-data`）；
 - 清单解析修正：`_cargo_manifest_edges` 同时识别 `[dependencies.<name>]` /
   `[dev-dependencies.<name>]` / `[build-dependencies.<name>]` 子表（此前漏读
@@ -179,7 +180,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
   过渡白名单边（`DEP_LEGACY_BACKEND_EXIT`）已删除、`DEP_KNOWN_PACKAGES`/`DEP_COMPOSITION_ROOTS` 中旧三包条目已删除；`DEP_FORBIDDEN` 值集保留旧 `game-leaf`/`game-oracle` 名作防回归黑名单（旧核心 token 已统一为 `legacy-core` 并移出禁止集；`game-core` 现为新内核，按各 crate 规则禁止或允许），
   `game-shell-pc` 禁止全部非 platform 依赖，新增后端边一律红线；
 - `game-app` 禁止全部后端（含 dev/build/target/package 别名），
-  `game-audio-apu` 仅依赖 `game-render`/`game-domain`/`game-data`；
+  `game-audio-apu` 仅依赖 `game-render`/`game-core`（D0.2 后声音类型归 game-core）；
 - `_cargo_manifest_edges` 增解析 `[target.*.dependencies]` /
   `[target.*.dev-dependencies]` / `[target.*.build-dependencies]` 及子表与 `package=` 别名；
 - selftest 覆盖 target/dev/build/别名、legacy 新增后端边与组合根正反 fixture。
@@ -189,7 +190,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 实现单源：`gates/architecture_boundary.py`（`gates/cli.py` 调用并注册进 `GATES`/`check`）。
 判据来自 `docs/design/modern-rewrite-charter.md` §3.4：
 
-- **扫描面**：新 crate 源码 `crates/game-domain/src`、`crates/game-core/src`、`crates/game-render/src`（`crates/game-engine/src` 已于 2026-12-30 D0.1 合并删除）
+- **扫描面**：新 crate 源码 `crates/game-core/src`、`crates/game-render/src`、`crates/game-app/src`（`crates/game-domain/src` 已于 2026-12-30 D0.2 解散、`crates/game-engine/src` 已于 D0.1 合并删除）
   零命中硬检（strict）；存量迁移目录 `crates/game-platform/src`、`crates/game-shell`、
   `crates/game-data/src` 按 `data/status/architecture_boundary_legacy_baseline.json` 的
   2026-12-16 快照只减不增（legacy）。`*.rs` 测试模块同样在扫描面内。

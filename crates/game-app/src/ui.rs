@@ -170,7 +170,7 @@ fn draw_map_cell(
     let mut drawn = 0usize;
     for gy in 0..grid {
         for gx in 0..grid {
-            let cell = game_domain::MapCell::new(gx as u16, gy as u16);
+            let cell = game_core::MapCell::new(gx as u16, gy as u16);
             if !projection.is_visible(cell) {
                 continue;
             }
@@ -205,7 +205,7 @@ fn cell_overlays(projection: &MapProjection, origin_x: i32, origin_y: i32, cell_
     let mut overlays = Vec::new();
     for gy in 0..grid {
         for gx in 0..grid {
-            let cell = game_domain::MapCell::new(gx, gy);
+            let cell = game_core::MapCell::new(gx, gy);
             if !projection.is_visible(cell) {
                 continue;
             }
@@ -248,7 +248,7 @@ pub fn minimap_overlays(width: u16, projection: &MapProjection) -> Vec<Overlay> 
             if x < 0 || y < 0 {
                 continue;
             }
-            let cell = game_domain::MapCell::new(
+            let cell = game_core::MapCell::new(
                 u16::try_from(x).unwrap_or(u16::MAX),
                 u16::try_from(y).unwrap_or(u16::MAX),
             );
@@ -401,7 +401,7 @@ pub fn draw_save_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{AreaId, MapCell};
+    use game_core::{AreaId, MapCell};
 
     fn projection() -> MapProjection {
         MapProjection {

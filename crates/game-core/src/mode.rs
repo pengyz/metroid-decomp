@@ -3,8 +3,6 @@
 //! 本模块只承载模式枚举与由只读运行时标志推导的纯函数映射，
 //! 不推进模拟 tick、不冻结规则内核状态、不依赖平台/呈现层。
 
-use game_domain::Mode;
-
 /// 活动状态（探索/暂停/房间过渡）。
 ///
 /// 暂停由规则内核的暂停状态驱动；房间过渡由规则内核的载房冻结窗/门滚动状态
@@ -250,4 +248,16 @@ mod tests {
         assert!(GameMode::InGame(InGamePhase::NoClip).in_game());
         assert!(!GameMode::Title.is_paused());
     }
+}
+
+// ---- 自 game-domain::mode 合并（D0.2 概念所有权重构） ----
+// 顶层游戏模式（阶段 1 需要 Title / Game；Ending 为完整枚举占位）。
+
+/// 语义游戏模式（不映射任何运行时字节）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Title,
+    Game,
+    Ending,
 }

@@ -1,8 +1,8 @@
 //! Request-slot mapping and per-effect parameter helpers.
 
 use crate::sound::state::SfxState;
+use crate::sound::{SfxChannel, SfxId};
 use game_data::assets;
-use game_domain::sound::{SfxChannel, SfxId};
 
 pub fn request_slot(id: SfxId) -> (SfxChannel, u8) {
     use SfxId::*;

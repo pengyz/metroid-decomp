@@ -59,7 +59,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | `docs/knowledge/` | 跨会话共享知识库 | 写入规则见其 README；引用前必须验证仍存在 |
 | `data/naming/` | 命名台账（rename 证据账本，两层：机械 remap + 语义 ledger） | 每条 rename 必须有 evidence 字段（可复现指针） |
 | `data/golden/`、`data/status/baselines/` | golden 与门禁基线（ratchet） | 基线只升不降，更新必须写 commit 说明 |
-| `crates/` | game-data（资产解析）/ game-domain（纯领域值对象）/ game-engine（规则无关引擎语义：视口/相机/地图投影/模式状态）/ game-core（NES 保真规则内核，纯逻辑）/ game-render+game-render-nes+game-audio-apu（呈现契约/渲染/音频后端）/ game-app+game-contract+game-pc（装配/测试台/产品入口）/ game-platform（trait+泛型壳运行环）/ game-shell/（平台壳目录：game-shell-pc/…） | game-core/domain/engine 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定）；旧核心（历史路径别名 legacy-core，见退役账本）/game-leaf/game-oracle 已于 2026-12-29 Task 8 退役删除；新内核 game-core 于同日由 game-rules-nes 改名启用（用户 m39058 裁定；更早名 game-sim） |
+| `crates/` | game-data（资产解析）/ game-core（唯一规则、状态、内容模型与引擎语义所有者：玩家/敌人/房间/门/电梯/滚屏/相机/地图投影/模式/视口/领域值对象/纯编解码；纯逻辑）/ game-render+game-render-nes+game-audio-apu（呈现契约/渲染/音频后端）/ game-app+game-contract+game-pc（装配/测试台/产品入口）/ game-platform（trait+泛型壳运行环）/ game-shell/（平台壳目录：game-shell-pc/…） | game-core 无 I/O、确定性（虚拟时钟 + GameRng）；禁止平台依赖；平台实现=独立 crate（依赖/产物形态隔离——r24 裁定）；旧核心（历史路径别名 legacy-core，见退役账本）/game-leaf/game-oracle 已于 2026-12-29 Task 8 退役删除；新内核 game-core 于同日由 game-rules-nes 改名启用（用户 m39058 裁定；更早名 game-sim）；2026-12-30 D0.1 起 game-engine、D0.2 起 game-domain 已解散并入 game-core（见 `docs/design/repo-map.md`、`docs/design/concept-ownership.md`） |
 | `gates/` | 门禁工具与 git hooks | 不得绕过/弱化/删除门禁；改门禁必须单独 commit 并写明基线影响 |
 | `prompts/` | 角色提示词 | 新任务必须先选角色 prompt（见 §7） |
 | `tools/` | 可再生工具链（WLA-DX、seed 归一化、diff 裁定器、FCEUX harness；Mesen harness 为历史/显式交叉校验——2026-12-16 更正） | 工具自身不持有判定权；判定逻辑只在 `gates/` |

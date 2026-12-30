@@ -11,7 +11,7 @@
 //! col 10..=25）。
 
 use crate::room::{RoomState, RoomStatueRecord};
-use game_domain::{ProgressState, ScrollDirection, StatueKind};
+use crate::{ProgressState, ScrollDirection, StatueKind};
 
 const KRAID_X: u8 = 136;
 const RIDLEY_X: u8 = 104;
@@ -49,7 +49,7 @@ pub struct StatueSystem {
     room_status: u8,
     hi: u8,
     slots: Vec<StatueSlot>,
-    pending_sfx: Vec<game_domain::sound::SfxId>,
+    pending_sfx: Vec<crate::sound::SfxId>,
 }
 
 impl StatueSystem {
@@ -122,7 +122,7 @@ impl StatueSystem {
     }
 
     /// 取走本帧累积的玩法音效请求。
-    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+    pub fn take_pending_sfx(&mut self) -> Vec<crate::sound::SfxId> {
         std::mem::take(&mut self.pending_sfx)
     }
 
@@ -265,7 +265,7 @@ impl StatueSystem {
         };
         let status = progress.status(slot.kind);
         if status != 0 && status & RAISED_BIT == 0 && slot.raise_state == 1 && slot.is_hit != 0 {
-            self.pending_sfx.push(game_domain::sound::SfxId::StatueRaise);
+            self.pending_sfx.push(crate::sound::SfxId::StatueRaise);
             slot.y = slot.y.wrapping_sub(1);
         }
         slot.is_hit = 0;
@@ -296,7 +296,7 @@ fn initial_position(kind: StatueKind, raised: bool) -> (u8, u8) {
 mod tests {
     use super::StatueSystem;
     use crate::room::{RoomState, RoomStatueRecord};
-    use game_domain::{ProgressState, ScrollDirection, StatueKind};
+    use crate::{ProgressState, ScrollDirection, StatueKind};
 
     fn room43() -> RoomState {
         RoomState::load(0, 43, 4, 2, ScrollDirection::Left).expect("Room 43 有雕像记录")
@@ -371,9 +371,7 @@ mod tests {
         assert_eq!(progress.kraid_status(), 130);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().y, 80);
         assert_eq!(system.slot(StatueKind::Kraid).unwrap().is_hit, 0);
-        assert!(system
-            .take_pending_sfx()
-            .contains(&game_domain::sound::SfxId::StatueRaise));
+        assert!(system.take_pending_sfx().contains(&crate::sound::SfxId::StatueRaise));
     }
 
     #[test]

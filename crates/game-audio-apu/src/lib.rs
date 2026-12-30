@@ -17,7 +17,7 @@
 //! 证据锚：`refs/m1disasm/SRC/sound_engine.asm` 只负责**写寄存器**，波形语义以
 //! 2A03 硬件规格为准（本项目唯一非 ROM 证据源，属硬件文档级 A 证据）。
 
-use game_domain::sound::ToneWrite;
+use game_core::sound::ToneWrite;
 use game_render::AudioRenderer;
 
 /// 把语义音频写入映射到与硬件一致的寄存器地址/值（供音频日志与证据核对）。

@@ -805,7 +805,7 @@ pub fn enemy_move(area: u8, slot: &mut EnemySlot, ctx: &EnemyFrameContext<'_>) -
 mod tests {
     use super::super::state::RngState;
     use super::*;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn layout() -> RoomLayout {
         RoomLayout {

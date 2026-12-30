@@ -212,7 +212,7 @@ pub fn update_mellows(pool: &mut EnemyPool, ctx: &EnemyFrameContext<'_>) -> Resu
             ctx,
         )?;
         if exploded {
-            pool.pending_sfx.push(game_domain::sound::SfxId::EnemyHit);
+            pool.pending_sfx.push(crate::sound::SfxId::EnemyHit);
         }
         mellows[slot_id].is_hit &= 248;
     }
@@ -223,8 +223,8 @@ pub fn update_mellows(pool: &mut EnemyPool, ctx: &EnemyFrameContext<'_>) -> Resu
 mod tests {
     use super::*;
     use crate::enemies::state::RngState;
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
     use game_data::assets;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn grid() -> RoomLayout {
         RoomLayout {
@@ -347,7 +347,7 @@ mod tests {
         pool.mellows[0].status = 3;
         update_mellows(&mut pool, &ctx).unwrap();
         assert_eq!(pool.mellows[0].status, 0);
-        assert!(pool.take_pending_sfx().contains(&game_domain::sound::SfxId::EnemyHit));
+        assert!(pool.take_pending_sfx().contains(&crate::sound::SfxId::EnemyHit));
     }
 
     #[test]

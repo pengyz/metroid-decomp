@@ -10,27 +10,27 @@ fn modern_state_resets_when_room_load_finishes() {
     }
     {
         let player = sim.player_mut().expect("进入游戏后玩家应存在");
-        player.modern_pose = game_domain::ModernPose::Crouching;
-        player.modern_aim = game_domain::ModernAim::DiagonalUp;
-        player.diagonal_aim_state = game_domain::DiagonalAim::Up;
+        player.modern_pose = crate::ModernPose::Crouching;
+        player.modern_aim = crate::ModernAim::DiagonalUp;
+        player.diagonal_aim_state = crate::DiagonalAim::Up;
         player.modern_crouch_timer = 3;
     }
     sim.finish_room_load(9);
     let player = sim.player().expect("换房后玩家应存在");
-    assert_eq!(player.modern_pose, game_domain::ModernPose::Standing);
-    assert_eq!(player.modern_aim, game_domain::ModernAim::Forward);
-    assert_eq!(player.diagonal_aim_state, game_domain::DiagonalAim::None);
+    assert_eq!(player.modern_pose, crate::ModernPose::Standing);
+    assert_eq!(player.modern_aim, crate::ModernAim::Forward);
+    assert_eq!(player.diagonal_aim_state, crate::DiagonalAim::None);
     assert_eq!(player.modern_crouch_timer, 0);
 }
 
 #[test]
 fn modern_rules_and_input_default_off_and_round_trip() {
     let mut sim = require_sim();
-    assert_eq!(sim.modern_rules(), game_domain::ModernRules::off());
-    assert_eq!(sim.modern_input(), game_domain::ModernInput::default());
-    sim.set_modern_rules(game_domain::ModernRules::phase1());
-    sim.set_modern_input(game_domain::ModernInput { diagonal_aim: true });
-    assert_eq!(sim.modern_rules(), game_domain::ModernRules::phase1());
+    assert_eq!(sim.modern_rules(), crate::ModernRules::off());
+    assert_eq!(sim.modern_input(), crate::ModernInput::default());
+    sim.set_modern_rules(crate::ModernRules::phase1());
+    sim.set_modern_input(crate::ModernInput { diagonal_aim: true });
+    assert_eq!(sim.modern_rules(), crate::ModernRules::phase1());
     assert!(sim.modern_input().diagonal_aim);
 }
 
@@ -146,7 +146,7 @@ fn task2_new_game_start_resets_password_state_and_world_area() {
     sim.world.viewport = crate::world::start_viewport_for(1);
     let direction = sim.world.viewport.direction;
     sim.world.scroll = crate::scroll::ScrollRuntime::new(direction);
-    sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+    sim.item_history.push(crate::ItemId::new(ItemKind::Bombs, 1, 2));
     sim.progress.record_boss_defeated(StatueKind::Kraid);
 
     sim.pending_mode_switch = true;
@@ -212,10 +212,9 @@ fn task2_password_export_applies_motherbrain_penalty() {
         ItemKind::Zebetite5,
         ItemKind::MotherBrain,
     ] {
-        sim.item_history.push(game_domain::ItemId::new(kind, 0, 0));
+        sim.item_history.push(crate::ItemId::new(kind, 0, 0));
     }
-    sim.item_history
-        .push(game_domain::ItemId::new(ItemKind::MissileDoor, 3, 7));
+    sim.item_history.push(crate::ItemId::new(ItemKind::MissileDoor, 3, 7));
 
     let data = sim.progress_password_data();
     assert_eq!(data.unique_item_bits[7], 0, "PB7 应被惩罚清零");
@@ -259,7 +258,7 @@ fn elevator_transition_switches_area_without_reloading_room() {
     assert_eq!(sim.world().area, AreaId::from_raw(0));
     let before_viewport = sim.world().viewport;
     let before_room = sim.room_state().room;
-    sim.world.viewport.direction = game_domain::ScrollDirection::Down;
+    sim.world.viewport.direction = crate::ScrollDirection::Down;
     let preserved_viewport = sim.world().viewport;
     let mut runtime = crate::elevator::ElevatorRuntime::new(2, 0);
     runtime.phase = ElevatorPhase::Transition;
@@ -297,18 +296,18 @@ fn elevator_transition_switches_area_without_reloading_room() {
     stop.position_y = 131;
     sim.elevators.elevator = Some(stop);
     let mut runtime_scroll = sim.world.scroll.clone();
-    runtime_scroll.temp_direction = game_domain::ScrollDirection::Down;
+    runtime_scroll.temp_direction = crate::ScrollDirection::Down;
     sim.world.scroll = runtime_scroll;
     let _ = tick_with(&mut sim, Buttons::none());
     assert_eq!(sim.elevator_phase(), ElevatorPhase::Stop);
-    assert_eq!(sim.world().viewport.direction, game_domain::ScrollDirection::Down);
+    assert_eq!(sim.world().viewport.direction, crate::ScrollDirection::Down);
     assert_eq!(sim.world().viewport.scroll_y, 54, "换区后到站竖滚继续生效");
 
     sim.world.viewport.scroll_y = 0;
     let _ = tick_with(&mut sim, Buttons::none());
     assert_eq!(sim.elevator_phase(), ElevatorPhase::Idle);
     assert_eq!(sim.elevators.elevator.as_ref().unwrap().elevator_type, 130);
-    assert_eq!(sim.world().viewport.direction, game_domain::ScrollDirection::Down);
+    assert_eq!(sim.world().viewport.direction, crate::ScrollDirection::Down);
 }
 
 #[test]
@@ -347,7 +346,7 @@ fn place_room_starts_door_scroll_into_target_room() {
     assert_eq!(sim.world().viewport.map_x, 15);
     assert_eq!(sim.world().viewport.map_y, 11);
     assert_eq!(sim.scroll_x(), 2);
-    assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
+    assert_eq!(sim.scroll_direction(), crate::ScrollDirection::Right);
     assert_eq!(sim.world().scroll.display_page, 0);
     assert_eq!(sim.world().scroll.pending_room, Some(20));
     assert_eq!(sim.door_entry_status(), 1);
@@ -366,7 +365,7 @@ fn place_room_starts_door_scroll_into_target_room() {
     // 并成为活动页（玩家已在目标页 1，`target_page == page` → `activate_page(1)`）。
     tick_with(&mut sim, Buttons::none());
     assert_eq!(sim.scroll_x(), 4);
-    let target_layout = RoomState::load(0, 20, 15, 11, game_domain::ScrollDirection::Right)
+    let target_layout = RoomState::load(0, 20, 15, 11, crate::ScrollDirection::Right)
         .expect("room 20 存在")
         .layout;
     assert_eq!(sim.room_state().active_page(), 1);
@@ -378,7 +377,7 @@ fn place_room_starts_door_scroll_into_target_room() {
     );
     assert_eq!(
         sim.world().room,
-        Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(0), 20))
+        Some(crate::RoomKey::new(crate::AreaId::from_raw(0), 20))
     );
     // 末冻拍清窗，之后每个 tick 两次 ScrollRight（2px/帧）。
     tick_with(&mut sim, Buttons::none());
@@ -390,12 +389,12 @@ fn place_room_starts_door_scroll_into_target_room() {
     }
     assert_eq!(sim.scroll_x(), 0);
     assert_eq!(sim.world().scroll.display_page, 1);
-    assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Up);
+    assert_eq!(sim.scroll_direction(), crate::ScrollDirection::Up);
     assert_eq!(sim.door_entry_status(), 5);
     assert_eq!(sim.room_state().layout, target_layout);
     // 夹具 +140 帧写回横向方向（observer 侧约定）。
-    sim.set_scroll_direction(game_domain::ScrollDirection::Left);
-    assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Left);
+    sim.set_scroll_direction(crate::ScrollDirection::Left);
+    assert_eq!(sim.scroll_direction(), crate::ScrollDirection::Left);
     // 缺失房间数据：false 且不改状态。
     assert!(!sim.place_room(0, 250, 0, 0, 0, 0));
     assert_eq!(sim.world().viewport.map_x, 15);
@@ -438,7 +437,7 @@ fn place_room_waits_for_intro_lock_before_scrolling() {
     assert_eq!(sim.scroll_x(), 4);
     assert_eq!(
         sim.world().room,
-        Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(0), 21))
+        Some(crate::RoomKey::new(crate::AreaId::from_raw(0), 21))
     );
 }
 
@@ -446,10 +445,10 @@ fn place_room_waits_for_intro_lock_before_scrolling() {
 fn place_room_switches_area_without_reloading_same_number_room() {
     let mut sim = require_sim();
     boot_to_active_game(&mut sim);
-    assert_eq!(sim.world().area, game_domain::AreaId::from_raw(0));
+    assert_eq!(sim.world().area, crate::AreaId::from_raw(0));
     assert_eq!(
         sim.world().room,
-        Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(0), 9))
+        Some(crate::RoomKey::new(crate::AreaId::from_raw(0), 9))
     );
     let old_layout = sim.room_state().layout.clone();
     let old_room = sim.world().room;
@@ -463,14 +462,14 @@ fn place_room_switches_area_without_reloading_same_number_room() {
 
     // 目标区缺该房：拒绝且不改状态（不得 panic）。
     assert!(!sim.place_room(1, 250, 20, 11, 64, 176));
-    assert_eq!(sim.world().area, game_domain::AreaId::from_raw(0));
+    assert_eq!(sim.world().area, crate::AreaId::from_raw(0));
     assert_eq!(sim.world().room, old_room);
 
     // area 0 起始房 9 → area 1 room 21：不复用 switch_area；placement 路径
     // 旧房布局/门/房间号都保持到 pan 完成（switch_area 现在也只换区不载房）。
     assert!(sim.place_room(1, 21, 20, 11, 64, 176));
-    assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
-    assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(0));
+    assert_eq!(sim.world().area, crate::AreaId::from_raw(1));
+    assert_eq!(sim.room_state().area, crate::AreaId::from_raw(0));
     assert_eq!(sim.room_state().layout, old_layout);
     assert_eq!(sim.room_state().doors, old_doors);
     assert_eq!(sim.world().room, old_room);
@@ -493,12 +492,12 @@ fn place_room_switches_area_without_reloading_same_number_room() {
         tick_with(&mut sim, Buttons::none());
     }
     assert!(sim.room_state().other_layout.is_some(), "载房窗应完成目标房装载");
-    assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(1));
+    assert_eq!(sim.room_state().area, crate::AreaId::from_raw(1));
     assert_eq!(
         sim.world().room,
-        Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(1), 21))
+        Some(crate::RoomKey::new(crate::AreaId::from_raw(1), 21))
     );
-    let target = RoomState::load(1, 21, 20, 11, game_domain::ScrollDirection::Right).expect("area 1 room 21 存在");
+    let target = RoomState::load(1, 21, 20, 11, crate::ScrollDirection::Right).expect("area 1 room 21 存在");
     // 玩家页对齐目标页（1）→ 目标房成为活动布局，旧房留 other_layout。
     assert_eq!(sim.room_state().active_page(), 1);
     assert_eq!(sim.room_state().layout, target.layout);
@@ -619,7 +618,7 @@ fn task6_restart_after_ending_clears_progress_but_keeps_gear_and_just_in_bailey(
     boot_to_active_game(&mut sim);
     sim.just_in_bailey = true;
     sim.samus_age = [9, 8, 7, 6];
-    sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+    sim.item_history.push(crate::ItemId::new(ItemKind::Bombs, 1, 2));
     sim.progress.record_boss_defeated(StatueKind::Kraid);
     sim.player_mut().expect("玩家应存在").set_abilities(
         AbilitySet::empty()
@@ -738,17 +737,17 @@ fn new_starts_in_title_power_on_with_start_room_layout() {
 #[test]
 fn world_state_starts_at_start_room_and_does_not_change_s1_start_state() {
     let sim = require_sim();
-    let area = game_domain::AreaId::from_raw(0);
+    let area = crate::AreaId::from_raw(0);
     assert_eq!(sim.world().area, area);
-    assert_eq!(sim.world().room, Some(game_domain::RoomKey::new(area, 9)));
+    assert_eq!(sim.world().room, Some(crate::RoomKey::new(area, 9)));
     let header = game_data::assets::area_header(0);
     assert_eq!(sim.world().viewport.map_x, header.map_x);
     assert_eq!(sim.world().viewport.map_y, header.map_y);
-    assert_eq!(sim.world().viewport.direction, game_domain::ScrollDirection::Left);
+    assert_eq!(sim.world().viewport.direction, crate::ScrollDirection::Left);
     assert_eq!(sim.world().door, None);
     assert_eq!(sim.world_state(), sim.world());
-    assert_eq!(sim.room_state().key(), game_domain::RoomKey::new(area, 9));
-    assert_eq!(sim.world().hud, game_domain::Hud::default());
+    assert_eq!(sim.room_state().key(), crate::RoomKey::new(area, 9));
+    assert_eq!(sim.world().hud, crate::Hud::default());
     assert_eq!(sim.mode(), Mode::Title);
     assert!(sim.player().is_none());
 }
@@ -1286,7 +1285,7 @@ fn horizontal_walk_scrolls_at_right_threshold_loads_neighbor_and_swaps_page() {
         right_room,
         header.map_x + 1,
         header.map_y,
-        game_domain::ScrollDirection::Right,
+        crate::ScrollDirection::Right,
     )
     .expect("右邻房应能加载");
 
@@ -1301,7 +1300,7 @@ fn horizontal_walk_scrolls_at_right_threshold_loads_neighbor_and_swaps_page() {
         let player = sim.player().expect("玩家应存在");
         if sim.scroll_x() > 0 && !reached_scroll {
             reached_scroll = true;
-            assert_eq!(sim.scroll_direction(), game_domain::ScrollDirection::Right);
+            assert_eq!(sim.scroll_direction(), crate::ScrollDirection::Right);
             assert_eq!(sim.map_x(), header.map_x + 1);
             assert_eq!(sim.contract_room_number(), right_room);
             assert_eq!(sim.room_layout(), &start_layout, "载房窗内旧房页仍承担碰撞");
@@ -1314,7 +1313,7 @@ fn horizontal_walk_scrolls_at_right_threshold_loads_neighbor_and_swaps_page() {
             assert_eq!(sim.room_layout(), &expected_next.layout);
             assert_eq!(
                 sim.world().room,
-                Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
+                Some(crate::RoomKey::new(AreaId::from_raw(0), right_room))
             );
             assert!(sim.scroll_x() > 0);
         }
@@ -1382,7 +1381,7 @@ fn area_switch_keeps_room_and_tile_blasts() {
     for tick in 1..=801u32 {
         tick_with(&mut sim, case_001_held(tick));
     }
-    sim.world.viewport.direction = game_domain::ScrollDirection::Down;
+    sim.world.viewport.direction = crate::ScrollDirection::Down;
     let mut runtime = crate::elevator::ElevatorRuntime::new(2, 0);
     runtime.phase = ElevatorPhase::Transition;
     sim.elevators.elevator = Some(runtime);
@@ -1395,7 +1394,7 @@ fn area_switch_keeps_room_and_tile_blasts() {
         };
     }
     let _ = tick_with(&mut sim, Buttons::none());
-    assert_eq!(sim.world().area, game_domain::AreaId::from_raw(2));
+    assert_eq!(sim.world().area, crate::AreaId::from_raw(2));
     assert_eq!(sim.room_state().active_page(), 0, "换区不重载房间");
     assert_eq!(
         sim.tile_blasts.slots[0].routine, 3,
@@ -1414,7 +1413,7 @@ fn door_scroll_advances_two_pixels_per_tick_in_sim() {
     sim.world.viewport.scroll_x = 240;
     sim.world.viewport.map_x = header.map_x;
     sim.world.viewport.map_y = header.map_y;
-    sim.world.viewport.direction = game_domain::ScrollDirection::Right;
+    sim.world.viewport.direction = crate::ScrollDirection::Right;
     let mut player = Player::new_ready();
     player.position.x = 200;
     player.door_data = 1;
@@ -1447,8 +1446,8 @@ fn applying_scroll_after_tick_loads_neighbor_page_and_advances_door_page() {
     sim.world.viewport.scroll_x = 44;
     sim.world.viewport.map_x = header.map_x + 1;
     sim.world.viewport.map_y = header.map_y;
-    sim.world.viewport.direction = game_domain::ScrollDirection::Right;
-    let mut runtime = crate::scroll::ScrollRuntime::new(game_domain::ScrollDirection::Right);
+    sim.world.viewport.direction = crate::ScrollDirection::Right;
+    let mut runtime = crate::scroll::ScrollRuntime::new(crate::ScrollDirection::Right);
     runtime.pending_room = Some(right_room);
     let scroll = ScrollState::from_parts(sim.world.viewport, runtime);
     sim.apply_scroll_after_tick(scroll, false);
@@ -1459,7 +1458,7 @@ fn applying_scroll_after_tick_loads_neighbor_page_and_advances_door_page() {
     assert!(sim.room_state().other_layout.is_some(), "邻房内容应载入另一显示页");
     assert_eq!(
         sim.world().room,
-        Some(game_domain::RoomKey::new(AreaId::from_raw(0), right_room))
+        Some(crate::RoomKey::new(AreaId::from_raw(0), right_room))
     );
     assert_eq!(sim.room_state().active_page(), 1);
     assert_eq!(sim.door_system().active_page(), 1);
@@ -1706,8 +1705,8 @@ fn task7_switch_area_clears_enemy_slots_and_keeps_body_residue() {
     sim.enemies.enemies[1].speed_x = 37;
     sim.enemies.pickup_missile_qty_max = 18;
     sim.enemies.pickup_missile_qty_cur = 3;
-    sim.switch_area(game_domain::AreaId::from_raw(1));
-    assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
+    sim.switch_area(crate::AreaId::from_raw(1));
+    assert_eq!(sim.world().area, crate::AreaId::from_raw(1));
     assert_eq!(sim.room_state().room, 20, "换区不重载房间");
     // `DestroyEnemies 07:C8BB` 清 Extra 槽（status/type 等）；En 本体残留保留。
     let slots = sim.enemy_slots();

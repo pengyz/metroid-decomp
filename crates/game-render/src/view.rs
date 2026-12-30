@@ -1,6 +1,6 @@
 //! 应用装配层产出的中立视图类型（不含后端细节）。
 
-use game_domain::{Facing, ModernAim, ModernPose, ShotDirection, TileRef};
+use game_core::{Facing, ModernAim, ModernPose, ShotDirection, TileRef};
 
 use crate::scene::{Scene, Sprite, WideView};
 
@@ -109,8 +109,8 @@ pub struct ItemView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DoorView {
     pub page: u8,
-    pub side: game_domain::DoorSide,
-    pub kind: game_domain::DoorKind,
+    pub side: game_core::DoorSide,
+    pub kind: game_core::DoorKind,
     pub slot: u8,
     pub phase: u8,
     pub anim_frame: u8,

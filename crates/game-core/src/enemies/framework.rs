@@ -3,8 +3,8 @@
 //! 各敌人垂直切片模块（`skree.rs`、`polyp.rs`、……）通过本模块访问共享机制，
 //! 只在本模块内保留跨敌人语义，不再按敌人种类堆叠分派。
 
+use crate::sound::SfxId;
 use game_data::enemy::EnemyAi;
-use game_domain::sound::SfxId;
 
 use super::ai::AiOutcome;
 use super::state::{

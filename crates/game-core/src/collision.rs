@@ -3,8 +3,8 @@
 //! 只负责判定并写命中标志（`weapon_action`/`is_hit`），不在此调用 React；
 //! React 由下一帧 `common::update_slot` 在 Resting/Active/Frozen 开头执行。
 
+use crate::{DamageSource, DoorSide, GameEvent, ProjectileState};
 use game_data::assets;
-use game_domain::{DamageSource, DoorSide, GameEvent, ProjectileState};
 
 use crate::door::DoorSystem;
 use crate::enemies::geometry::{check_collision_of_slots, normalized_name_table_page};
@@ -370,8 +370,8 @@ mod tests {
     use crate::enemies::common::explode_enemy;
     use crate::enemies::state::{EnemyBehavior, EnemySlot, RngState};
     use crate::room::RoomDoor;
-    use game_domain::AbilitySet;
-    use game_domain::{DoorKind, PlayerAction, Position, RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::AbilitySet;
+    use crate::{DoorKind, PlayerAction, Position, RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn layout() -> RoomLayout {
         RoomLayout {
@@ -479,7 +479,7 @@ mod tests {
         assert_eq!(
             events,
             vec![GameEvent::PlayerDamaged {
-                health: game_domain::Health { energy: 220 }
+                health: crate::Health { energy: 220 }
             }]
         );
     }
@@ -575,7 +575,7 @@ mod tests {
         assert_eq!(
             events,
             vec![GameEvent::PlayerDamaged {
-                health: game_domain::Health { energy: 220 }
+                health: crate::Health { energy: 220 }
             }]
         );
     }
@@ -663,7 +663,7 @@ mod tests {
         assert_eq!(
             events,
             vec![GameEvent::PlayerDamaged {
-                health: game_domain::Health { energy: 220 }
+                health: crate::Health { energy: 220 }
             }]
         );
         assert_eq!(pool.enemy_projectiles[0].is_hit, 5);

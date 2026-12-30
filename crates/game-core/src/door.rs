@@ -8,7 +8,7 @@
 //! S2 范围只实现蓝门、蓝门（换音乐）与竖向蓝门的完整状态机；红门与十发导弹门
 //! 仅解析类型并保持关闭（解锁/道具历史/持久开关下放 S4）。
 
-use game_domain::{DoorKind, DoorSide, ItemHistory, ItemId, ItemKind, PlayerAction, Position, RoomLayout};
+use crate::{ItemHistory, ItemId, ItemKind, PlayerAction, Position, RoomLayout};
 
 use crate::player::Player;
 use crate::room::{RoomDoor, RoomState};
@@ -162,7 +162,7 @@ pub struct DoorSystem {
     return_action: PlayerAction,
     out_direction: i8,
     opened_history: Vec<ItemId>,
-    pending_sfx: Vec<game_domain::sound::SfxId>,
+    pending_sfx: Vec<crate::sound::SfxId>,
 }
 
 impl DoorSystem {
@@ -343,7 +343,7 @@ impl DoorSystem {
             let row = (hit.position.y >> 3) as u16;
             let first_row = DOOR_TILE_ROW_START >> 3;
             let mut matched_door = false;
-            let mut door_sfx: Option<game_domain::sound::SfxId> = None;
+            let mut door_sfx: Option<crate::sound::SfxId> = None;
             if row >= first_row && row < first_row + DOOR_TILE_ROW_COUNT {
                 for door in &mut self.pages[usize::from(page)] {
                     if door.phase == 0 {
@@ -359,9 +359,9 @@ impl DoorSystem {
                             let missile_like = matches!(hit.kind, DoorHitKind::Missile)
                                 || (matches!(hit.kind, DoorHitKind::BulletExplode) && hit.anim_reset == 145);
                             door_sfx = Some(if missile_like {
-                                game_domain::sound::SfxId::SamusBall
+                                crate::sound::SfxId::SamusBall
                             } else {
-                                game_domain::sound::SfxId::Metal
+                                crate::sound::SfxId::Metal
                             });
                         }
                     }
@@ -378,7 +378,7 @@ impl DoorSystem {
     }
 
     /// 取走本帧累积的玩法音效请求。
-    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+    pub fn take_pending_sfx(&mut self) -> Vec<crate::sound::SfxId> {
         std::mem::take(&mut self.pending_sfx)
     }
 
@@ -391,7 +391,7 @@ impl DoorSystem {
                 door.drawn = false;
                 let pair = self.update_one(&mut door, room, player_screen_x, player_page, frame_count);
                 if let Some(pair_slot) = pair {
-                    self.pending_sfx.push(game_domain::sound::SfxId::Door);
+                    self.pending_sfx.push(crate::sound::SfxId::Door);
                     for other in page_doors.iter_mut() {
                         if other.slot == pair_slot {
                             other.phase = 6;
@@ -465,7 +465,7 @@ impl DoorSystem {
                 // NES 07:8BD5 HP 归零分支只设 status/hp/reset/index/delay，不改 animFrame
                 // （保持闭门帧 49）；当拍不调 DrawDoor 由 update_all 清 drawn 体现。
                 door.hit = false;
-                self.pending_sfx.push(game_domain::sound::SfxId::Door);
+                self.pending_sfx.push(crate::sound::SfxId::Door);
                 None
             }
             3 => {
@@ -503,7 +503,7 @@ impl DoorSystem {
                     door.hp = remaining;
                     if remaining == 0 {
                         close_door(door, room);
-                        self.pending_sfx.push(game_domain::sound::SfxId::Door);
+                        self.pending_sfx.push(crate::sound::SfxId::Door);
                         draw_door(door);
                         return None;
                     }
@@ -520,7 +520,7 @@ impl DoorSystem {
                     door.anim_index = ANIM_CLOSED_BASE;
                     door.anim_delay = 0;
                     door.phase = 5;
-                    self.pending_sfx.push(game_domain::sound::SfxId::Door);
+                    self.pending_sfx.push(crate::sound::SfxId::Door);
                 }
                 draw_door(door);
                 None
@@ -541,7 +541,7 @@ impl DoorSystem {
                 // entry==0 → DoorSubRoutine8C61 重关后落到 DrawDoor。
                 if self.entry_status == 0 {
                     close_door(door, room);
-                    self.pending_sfx.push(game_domain::sound::SfxId::Door);
+                    self.pending_sfx.push(crate::sound::SfxId::Door);
                 }
                 draw_door(door);
                 None
@@ -605,7 +605,7 @@ impl DoorSystem {
 
     fn toggle_scroll_and_finish(&mut self, x: u8, scroll: &mut ScrollState) {
         let code = scroll.viewport.direction.code() ^ 3;
-        if let Some(direction) = game_domain::ScrollDirection::from_code(code) {
+        if let Some(direction) = crate::ScrollDirection::from_code(code) {
             scroll.viewport.direction = direction;
         }
         self.mirror_control ^= 8;
@@ -850,7 +850,7 @@ mod tests {
     use crate::content::{TILE_COLUMNS, TILE_ROWS};
     use crate::scroll::ScrollRuntime;
     use crate::sound::SfxId;
-    use game_domain::{AreaId, Facing, RoomCell, ScrollDirection, TileRef, Viewport};
+    use crate::{AreaId, Facing, RoomCell, ScrollDirection, TileRef, Viewport};
 
     fn empty_room() -> RoomState {
         let layout = RoomLayout {
@@ -893,7 +893,7 @@ mod tests {
             other_palette_change: None,
             other_destroyed_tiles: Vec::new(),
             active_page: 0,
-            layout_cell: game_domain::MapCell::new(0, 0),
+            layout_cell: crate::MapCell::new(0, 0),
             other_layout_cell: None,
         }
     }
@@ -1621,7 +1621,7 @@ mod tests {
         door.hit = true;
         system.update_one(&mut door, &mut room, 0, 0, 0);
         assert_eq!(door.phase, 3);
-        assert_eq!(system.take_pending_sfx(), vec![game_domain::sound::SfxId::Door]);
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::Door]);
 
         let mut door = system.pages[0][0].clone();
         door.phase = 4;
@@ -1629,7 +1629,7 @@ mod tests {
         system.entry_status = 0;
         system.update_one(&mut door, &mut room, 0, 0, 0);
         assert_eq!(door.phase, 5);
-        assert_eq!(system.take_pending_sfx(), vec![game_domain::sound::SfxId::Door]);
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::Door]);
     }
 
     #[test]
@@ -1639,6 +1639,91 @@ mod tests {
         let mut door = system.pages[0][0].clone();
         door.phase = 6;
         system.update_one(&mut door, &mut room, 0, 0, 0);
-        assert_eq!(system.take_pending_sfx(), vec![game_domain::sound::SfxId::Door]);
+        assert_eq!(system.take_pending_sfx(), vec![crate::sound::SfxId::Door]);
+    }
+}
+
+// ---- 自 game-domain::door 合并（D0.2 概念所有权重构） ----
+// 门语义类型。
+//
+// 门的侧、锁型与开合状态属于领域语义；具体门对象装载与运行时状态机
+// 由世界/门规则层维护。
+
+/// 门在房间中的侧。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DoorSide {
+    Left,
+    Right,
+}
+
+/// 门的锁型（类型只作语义分类；解锁行为按切片范围处理）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DoorKind {
+    /// 红门。
+    Red,
+    /// 蓝门。
+    Blue,
+    /// 十发导弹门。
+    Missile,
+    /// 蓝门（换音乐）。
+    BlueWithMusicSwap,
+}
+
+/// 一扇门的基础语义状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DoorState {
+    /// 门侧。
+    pub side: DoorSide,
+    /// 门锁型。
+    pub kind: DoorKind,
+    /// 是否已开启。
+    pub open: bool,
+}
+
+impl DoorState {
+    /// 新建一扇未开启的门。
+    #[must_use]
+    pub const fn new(side: DoorSide, kind: DoorKind) -> Self {
+        Self {
+            side,
+            kind,
+            open: false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod domain_tests {
+    use super::{DoorKind, DoorSide, DoorState};
+
+    #[test]
+    fn new_door_starts_closed_with_side_and_kind() {
+        let door = DoorState::new(DoorSide::Right, DoorKind::Blue);
+        assert_eq!(door.side, DoorSide::Right);
+        assert_eq!(door.kind, DoorKind::Blue);
+        assert!(!door.open);
+    }
+
+    #[test]
+    fn all_four_kinds_are_distinct() {
+        let kinds = [
+            DoorKind::Red,
+            DoorKind::Blue,
+            DoorKind::Missile,
+            DoorKind::BlueWithMusicSwap,
+        ];
+        for (index, kind) in kinds.iter().enumerate() {
+            for other in &kinds[index + 1..] {
+                assert_ne!(kind, other);
+            }
+        }
+    }
+
+    #[test]
+    fn door_sides_are_distinct_and_open_state_is_explicit() {
+        assert_ne!(DoorSide::Left, DoorSide::Right);
+        let mut door = DoorState::new(DoorSide::Left, DoorKind::BlueWithMusicSwap);
+        door.open = true;
+        assert!(door.open);
     }
 }

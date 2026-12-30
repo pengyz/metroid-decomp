@@ -2,9 +2,9 @@
 //! 并与迁移前的 legacy build_scene 构建器逐项等价校验。
 
 use game_app::view::{scene_view, screen_view};
+use game_core::input::{Buttons, InputFrame};
 use game_core::sim::Sim;
-use game_domain::input::{Buttons, InputFrame};
-use game_domain::ScrollDirection;
+use game_core::ScrollDirection;
 use game_render::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
 use game_render_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
 
@@ -48,9 +48,9 @@ mod legacy_scene {
     /// MSB 标记 | 优先级（BG 后）| 槽位镜像位（`(slot&0x10)^0x10`：槽 0/32 镜像）。
     fn door_object_control(door: &game_core::door::DoorRuntime) -> u8 {
         let palette = match door.kind {
-            game_domain::DoorKind::Red => 0,
-            game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
-            game_domain::DoorKind::Missile => 2,
+            game_core::DoorKind::Red => 0,
+            game_core::DoorKind::Blue | game_core::DoorKind::BlueWithMusicSwap => 1,
+            game_core::DoorKind::Missile => 2,
         };
         let mirror = ((door.slot & 16) ^ 16) & 16;
         palette | 128 | 32 | mirror
@@ -165,7 +165,7 @@ mod legacy_scene {
     fn samus_frame_sprites(player: &game_core::player::Player, screen_x: u8, screen_y: u8) -> Vec<Sprite> {
         // 旧 `SetMirrorCntrlBit`（`ObjectCntrl` bit4=朝向）+ `ObjDrawFrame` 对
         // 正面帧（帧 7）清镜像位。
-        let mirror = player.facing == game_domain::Facing::Left && player.animation_frame() != 7;
+        let mirror = player.facing == game_core::Facing::Left && player.animation_frame() != 7;
         frame_sprites_with_override(
             usize::from(player.animation_frame()),
             screen_x,
@@ -215,7 +215,7 @@ mod legacy_scene {
             if !door.drawn {
                 continue;
             }
-            let local_x: u8 = if matches!(door.side, game_domain::DoorSide::Left) {
+            let local_x: u8 = if matches!(door.side, game_core::DoorSide::Left) {
                 16
             } else {
                 240
@@ -560,7 +560,7 @@ fn scene_projects_door_sprites_at_fixed_door_positions() {
         .flatten()
         .filter(|door| door.phase != 0)
         .filter(|door| {
-            let local_x = if matches!(door.side, game_domain::DoorSide::Left) {
+            let local_x = if matches!(door.side, game_core::DoorSide::Left) {
                 16
             } else {
                 240
@@ -578,9 +578,9 @@ fn scene_projects_door_sprites_at_fixed_door_positions() {
         })
         .map(|door| {
             let palette = match door.kind {
-                game_domain::DoorKind::Red => 0,
-                game_domain::DoorKind::Blue | game_domain::DoorKind::BlueWithMusicSwap => 1,
-                game_domain::DoorKind::Missile => 2,
+                game_core::DoorKind::Red => 0,
+                game_core::DoorKind::Blue | game_core::DoorKind::BlueWithMusicSwap => 1,
+                game_core::DoorKind::Missile => 2,
             };
             (palette, ((door.slot & 16) ^ 16) & 16 != 0)
         })

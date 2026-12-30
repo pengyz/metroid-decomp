@@ -4,8 +4,8 @@
 use game_core::content::load_room_layout;
 use game_core::map::world_room_number;
 use game_core::room::room_connection_records;
+use game_core::{DoorSide, RoomLayout};
 use game_data::assets;
-use game_domain::{DoorSide, RoomLayout};
 use std::collections::{BTreeSet, VecDeque};
 
 const W: u8 = 32;

@@ -9,5 +9,5 @@ name = "game_audio_apu"
 path = "src/lib.rs"
 
 [dependencies]
-game-domain = { path = "../game-domain" }
 game-render = { path = "../game-render" }
+game-core = { path = "../game-core" }

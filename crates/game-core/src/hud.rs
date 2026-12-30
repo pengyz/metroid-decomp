@@ -9,8 +9,6 @@
 //! - 能量罐从显示条之后追加，自右向左每罐递减 10 像素；满罐数按旧 HUD
 //!   的 `$0107>>4` 语义（每 1000 点能量满一罐）由 `health/1000` 得出，其余用空罐图案。
 
-use game_domain::Hud;
-
 /// 显示条中的图标/槽位数量。
 pub const DISPLAY_BAR_SPRITES: usize = 10;
 /// 显示条数据字节数（每个图标 4 字节：纵向偏移、图案、属性、横向偏移）。
@@ -276,5 +274,63 @@ mod tests {
         let display = project_hud_with_table(&base_hud(), &DISPLAY_TABLE);
         assert_eq!(display.sprites.len(), DISPLAY_BAR_SPRITES);
         assert_eq!(display.used_sprite_slots, DISPLAY_BAR_SPRITES as u16);
+    }
+}
+
+// ---- 自 game-domain::hud 合并（D0.2 概念所有权重构） ----
+// HUD 语义模型：生命、导弹、能量罐与逃生计时的显示输入。
+//
+// 本类型只保存渲染 HUD 所需的语义值；像素/精灵/布局属呈现层。
+
+/// HUD 状态语义。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Hud {
+    /// 当前生命值。
+    pub health: u16,
+    /// 当前导弹数。
+    pub missiles: u8,
+    /// 导弹上限。
+    pub max_missiles: u8,
+    /// 能量罐数量。
+    pub energy_tanks: u8,
+    /// 逃生计时剩余；`None` 表示不显示逃生计时。
+    pub escape_timer: Option<u16>,
+}
+
+#[cfg(test)]
+mod domain_tests {
+    use super::Hud;
+
+    #[test]
+    fn default_hud_is_empty_zeroed_state() {
+        let hud = Hud::default();
+        assert_eq!(hud.health, 0);
+        assert_eq!(hud.missiles, 0);
+        assert_eq!(hud.max_missiles, 0);
+        assert_eq!(hud.energy_tanks, 0);
+        assert_eq!(hud.escape_timer, None);
+    }
+
+    #[test]
+    fn hud_carries_semantic_fields_independently() {
+        let hud = Hud {
+            health: 999,
+            missiles: 15,
+            max_missiles: 20,
+            energy_tanks: 4,
+            escape_timer: Some(120),
+        };
+        assert_eq!(hud.health, 999);
+        assert_eq!(hud.missiles, 15);
+        assert_eq!(hud.max_missiles, 20);
+        assert_eq!(hud.energy_tanks, 4);
+        assert_eq!(hud.escape_timer, Some(120));
+
+        let without_timer = Hud {
+            escape_timer: None,
+            ..hud
+        };
+        assert_eq!(without_timer.escape_timer, None);
+        assert_eq!(without_timer.health, 999);
     }
 }

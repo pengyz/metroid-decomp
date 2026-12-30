@@ -8,7 +8,7 @@
 //! `docs/spec/stage5-slice5-flow-narrative.md` R5.1/R5.2 与 `oracle password-justin`。
 //! 状态机只产出语义相位与模式切换/恢复意图；模式切换与数据恢复由 `Sim` 执行。
 
-use game_domain::{Buttons, InputIntent, PasswordChars, PasswordCodec, PasswordData, PasswordValidation};
+use crate::{Buttons, InputIntent, PasswordChars, PasswordCodec, PasswordData, PasswordValidation};
 
 use crate::password::PasswordInputState;
 
@@ -430,7 +430,7 @@ impl TitleFlow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::PasswordValidation;
+    use crate::PasswordValidation;
 
     fn start_input(pressed: bool) -> Buttons {
         Buttons {

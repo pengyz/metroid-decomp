@@ -389,7 +389,7 @@ pub(super) fn ai_ridley_fireball(call: &mut AiCall<'_, '_>) -> Result<AiOutcome,
 mod tests {
     use super::*;
     use crate::enemies::state::{EnemyBehavior, RngState};
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn room_layout(tile: u16) -> RoomLayout {
         RoomLayout {

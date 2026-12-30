@@ -6,11 +6,11 @@
 
 use std::collections::HashMap;
 
+use game_core::input::{Buttons, InputFrame};
+use game_core::item::ItemKind;
 use game_core::sim::Sim;
-use game_domain::input::{Buttons, InputFrame};
-use game_domain::item::ItemKind;
-use game_domain::sound::ToneWrite;
-use game_domain::{GameEvent, MapCell, Mode, Progress};
+use game_core::sound::ToneWrite;
+use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
 
@@ -233,22 +233,22 @@ impl SimSession {
     }
 
     /// 转发设置现代玩家动作规则集（Phase 1；默认全部关闭）。
-    pub fn set_modern_rules(&mut self, rules: game_domain::ModernRules) {
+    pub fn set_modern_rules(&mut self, rules: game_core::ModernRules) {
         self.sim.set_modern_rules(rules);
     }
 
     /// 转发读取现代玩家动作规则集。
-    pub fn modern_rules(&self) -> game_domain::ModernRules {
+    pub fn modern_rules(&self) -> game_core::ModernRules {
         self.sim.modern_rules()
     }
 
     /// 转发设置独立现代输入层（Phase 1；默认 false）。
-    pub fn set_modern_input(&mut self, input: game_domain::ModernInput) {
+    pub fn set_modern_input(&mut self, input: game_core::ModernInput) {
         self.sim.set_modern_input(input);
     }
 
     /// 转发读取独立现代输入层。
-    pub fn modern_input(&self) -> game_domain::ModernInput {
+    pub fn modern_input(&self) -> game_core::ModernInput {
         self.sim.modern_input()
     }
 

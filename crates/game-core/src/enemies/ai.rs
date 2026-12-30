@@ -94,7 +94,7 @@ pub fn run_ai(
     metroid_on_samus: &mut bool,
     player: &mut Player,
     boss_counters: &mut BossCounters,
-    pending_sfx: &mut Vec<game_domain::sound::SfxId>,
+    pending_sfx: &mut Vec<crate::sound::SfxId>,
 ) -> Result<AiOutcome, EnemyRunError> {
     let ai = enemy_ai(area, enemies[slot_id].enemy_type)?;
     let mut call = AiCall {
@@ -154,7 +154,7 @@ mod tests {
         *slot = enemies[id];
         result
     }
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn layout() -> RoomLayout {
         RoomLayout {

@@ -318,7 +318,7 @@ pub fn clear_projectile_slot(slot: &mut EnemySlot) {
 mod tests {
     use super::*;
     use crate::enemies::state::RngState;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn grid(passable: bool) -> RoomLayout {
         RoomLayout {

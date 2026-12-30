@@ -7,8 +7,8 @@
 //! `BombInit`/`BombCountdown`/`BombExplode` 07:D65E/D670/D691、`CheckBombLaunch` 07:D150、
 //! `CheckMissileToggle` 07:DB17）。旧 `legacy-core` 仅作参考（用户 m18418）。
 
+use crate::{AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout, ScrollDirection};
 use game_data::assets;
-use game_domain::{AbilitySet, Facing, InputIntent, Position, ProjectileState, RoomLayout, ScrollDirection};
 
 use crate::enemies::visibility::is_object_visible;
 use crate::player::{FireDirection, FireRequest, PlaceBombRequest, Player, PlayerEvent};
@@ -150,7 +150,7 @@ pub struct WeaponSystem {
     /// 长束能力镜像（旧 `CheckBulletStat` 读 `SamusGear & LONG_BEAM`；`fire`/`Sim` 同步）。
     pub long_beam: bool,
     /// 本帧待消费的玩法音效（语义 ID）。
-    pub pending_sfx: Vec<game_domain::sound::SfxId>,
+    pub pending_sfx: Vec<crate::sound::SfxId>,
     /// 武器更新的内部帧计数（旧 `FrameCount`；`update_projectiles` 开头递增，用于炸弹奇偶帧）。
     frame_count: u32,
 }
@@ -190,7 +190,7 @@ impl WeaponSystem {
     }
 
     /// 取走本帧累积的玩法音效请求。
-    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+    pub fn take_pending_sfx(&mut self) -> Vec<crate::sound::SfxId> {
         std::mem::take(&mut self.pending_sfx)
     }
 
@@ -598,7 +598,7 @@ impl WeaponSystem {
                 projectile.state = ProjectileState::BombExplode;
                 // 旧 `BombCountdown`：`InitObjectXSlotAnimIndex(ObjAnim_BombExplode=130)`。
                 projectile.set_animation(130);
-                self.pending_sfx.push(game_domain::sound::SfxId::BombExplode);
+                self.pending_sfx.push(crate::sound::SfxId::BombExplode);
             }
         }
     }
@@ -821,7 +821,7 @@ fn place_at_arm_cannon(
 mod tests {
     use super::*;
     use crate::player::{Fixed, Player, PlayerEvent};
-    use game_domain::{Buttons, InputIntent, ProjectileState};
+    use crate::{Buttons, InputIntent, ProjectileState};
     use std::collections::BTreeMap;
 
     fn no_intent() -> InputIntent {
@@ -863,8 +863,8 @@ mod tests {
         let rows = 30u16;
         let cells = (0..rows)
             .flat_map(|_| {
-                (0..columns).map(|_| game_domain::RoomCell {
-                    tile: game_domain::TileRef { tile: 140, palette: 0 },
+                (0..columns).map(|_| crate::RoomCell {
+                    tile: crate::TileRef { tile: 140, palette: 0 },
                     passable: false,
                 })
             })
@@ -888,8 +888,8 @@ mod tests {
         for row in 0..rows {
             for column in 0..columns {
                 let tile = tiles.get(&(column, row)).copied().unwrap_or(255);
-                cells.push(game_domain::RoomCell {
-                    tile: game_domain::TileRef { tile, palette: 0 },
+                cells.push(crate::RoomCell {
+                    tile: crate::TileRef { tile, palette: 0 },
                     passable: tile >= WALKABLE_TILE_MIN,
                 });
             }
@@ -1001,7 +1001,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.position = Position { x: 128, y: 8 };
         let mut scroll = player.scroll_state().clone();
-        scroll.viewport.direction = game_domain::ScrollDirection::Up;
+        scroll.viewport.direction = crate::ScrollDirection::Up;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
         weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
@@ -1016,7 +1016,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.position = Position { x: 128, y: 8 };
         let mut scroll = player.scroll_state().clone();
-        scroll.viewport.direction = game_domain::ScrollDirection::Right;
+        scroll.viewport.direction = crate::ScrollDirection::Right;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
         weapons.fire(fire_request(&player, FireDirection::Upwards), &mut player, &mut events);
@@ -1033,7 +1033,7 @@ mod tests {
         player.position = Position { x: 0, y: 100 };
         player.facing = Facing::Left;
         let mut scroll = player.scroll_state().clone();
-        scroll.viewport.direction = game_domain::ScrollDirection::Up;
+        scroll.viewport.direction = crate::ScrollDirection::Up;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
         weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
@@ -1048,7 +1048,7 @@ mod tests {
         let (mut weapons, mut player) = empty_weapons();
         player.position = Position { x: 250, y: 100 };
         let mut scroll = player.scroll_state().clone();
-        scroll.viewport.direction = game_domain::ScrollDirection::Right;
+        scroll.viewport.direction = crate::ScrollDirection::Right;
         player.set_scroll_state(scroll);
         let mut events = Vec::new();
         weapons.fire(fire_request(&player, FireDirection::Forwards), &mut player, &mut events);
@@ -1377,8 +1377,8 @@ mod tests {
         let mut cells = Vec::new();
         for _row in 0..rows {
             for _column in 0..columns {
-                cells.push(game_domain::RoomCell {
-                    tile: game_domain::TileRef { tile, palette: 0 },
+                cells.push(crate::RoomCell {
+                    tile: crate::TileRef { tile, palette: 0 },
                     passable: tile >= WALKABLE_TILE_MIN,
                 });
             }
@@ -1428,8 +1428,8 @@ mod tests {
             .flat_map(|row| {
                 (0..columns).map(move |column| {
                     let tile = if column == 18 && row >= 15 { 100 } else { 255 };
-                    game_domain::RoomCell {
-                        tile: game_domain::TileRef { tile, palette: 0 },
+                    crate::RoomCell {
+                        tile: crate::TileRef { tile, palette: 0 },
                         passable: tile >= WALKABLE_TILE_MIN,
                     }
                 })
@@ -1468,8 +1468,8 @@ mod tests {
             .flat_map(|row| {
                 (0..columns).map(move |column| {
                     let tile = if column == 18 && row >= 15 { 100 } else { 255 };
-                    game_domain::RoomCell {
-                        tile: game_domain::TileRef { tile, palette: 0 },
+                    crate::RoomCell {
+                        tile: crate::TileRef { tile, palette: 0 },
                         passable: tile >= WALKABLE_TILE_MIN,
                     }
                 })
@@ -1615,7 +1615,7 @@ mod tests {
         weapons.update_projectiles(&layout);
         assert_eq!(weapons.projectiles[0].state, ProjectileState::BombExplode);
         assert_eq!(weapons.projectiles[0].die_delay, 0);
-        assert_eq!(weapons.take_pending_sfx(), vec![game_domain::sound::SfxId::BombExplode]);
+        assert_eq!(weapons.take_pending_sfx(), vec![crate::sound::SfxId::BombExplode]);
     }
 
     #[test]
@@ -1904,8 +1904,8 @@ mod tests {
             columns: 32,
             rows: 30,
             cells: (0..(32 * 30))
-                .map(|_| game_domain::RoomCell {
-                    tile: game_domain::TileRef { tile: 78, palette: 0 },
+                .map(|_| crate::RoomCell {
+                    tile: crate::TileRef { tile: 78, palette: 0 },
                     passable: false,
                 })
                 .collect(),

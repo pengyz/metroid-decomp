@@ -4,7 +4,7 @@
 //! 元 tile 定义，生成 `RoomLayout`（NES 默认内容为 32×30 个 8×8 瓦片；网格尺寸
 //! 由 `RoomLayout::columns/rows` 决定，叠加结构时按传入尺寸裁剪）。
 
-use game_domain::{RoomCell, RoomLayout, TileRef};
+use crate::{RoomCell, RoomLayout, TileRef};
 
 /// 起始区（Brinstar）。
 pub const START_AREA: u8 = 0;

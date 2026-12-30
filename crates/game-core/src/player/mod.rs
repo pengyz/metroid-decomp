@@ -9,11 +9,7 @@
 //! 能力是 `AbilitySet` 语义位集；开火/放炸弹以请求（`FireRequest` /
 //! `PlaceBombRequest`）返回，由 `Sim` 交给武器系统。
 
-use game_domain::save::PlayerSnapshot;
-use game_domain::{
-    AbilitySet, Buttons, DamageSource, DiagonalAim, Facing, Health, InputIntent, ModernAim, ModernInput, ModernPose,
-    ModernRules, PlayerAction, Position, RoomLayout, ScrollDirection,
-};
+use crate::{AbilitySet, Buttons, InputIntent, RoomLayout, ScrollDirection};
 
 use crate::scroll::ScrollState;
 use crate::solid::{ElevatorSolid, ELEVATOR_HALF_HEIGHT, ELEVATOR_HALF_WIDTH};
@@ -21,11 +17,14 @@ use game_data::assets;
 
 mod fixed;
 mod modern;
+mod types;
 
 pub use fixed::Fixed;
 pub use modern::{
-    fire_direction_for_aim, resolve_modern_aim, AimPose, FireDirection, FireRequest, PlaceBombRequest, PlayerTick,
+    fire_direction_for_aim, resolve_modern_aim, AimPose, DiagonalAim, FireDirection, FireRequest, ModernAim,
+    ModernInput, ModernPose, ModernRules, PlaceBombRequest, PlayerTick, ShotDirection,
 };
+pub use types::*;
 /// 水平加速度（Q8.8/256 单位）。
 pub const RUN_ACCEL: i8 = 48;
 /// 地面最大速度源（限幅 = 16 × 24 / 256 = 1.5 px/tick）。

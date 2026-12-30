@@ -4,13 +4,13 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+use game_core::ability::AbilitySet;
 use game_core::enemies::{EnemyExplosionSlot, EnemySlot, MellowSlot, PipeBugHoleSlot, SkreeProjectileSlot};
+use game_core::event::GameEvent;
+use game_core::item::{ItemHistory, ItemKind, PowerUpSlot};
+use game_core::mode::Mode;
+use game_core::player::Facing;
 use game_core::sim::Sim;
-use game_domain::ability::AbilitySet;
-use game_domain::event::GameEvent;
-use game_domain::item::{ItemHistory, ItemKind, PowerUpSlot};
-use game_domain::mode::Mode;
-use game_domain::player::Facing;
 
 use crate::manifest::{header_line, json_string, local_frame, Provision, ScenarioSpec, EVENT_ORDER};
 
@@ -256,12 +256,12 @@ pub fn supported_field(field: &str) -> bool {
 }
 
 /// 语义滚动方向→契约字符串。
-pub fn scroll_direction_name(direction: game_domain::ScrollDirection) -> &'static str {
+pub fn scroll_direction_name(direction: game_core::ScrollDirection) -> &'static str {
     match direction {
-        game_domain::ScrollDirection::Up => "up",
-        game_domain::ScrollDirection::Down => "down",
-        game_domain::ScrollDirection::Left => "left",
-        game_domain::ScrollDirection::Right => "right",
+        game_core::ScrollDirection::Up => "up",
+        game_core::ScrollDirection::Down => "down",
+        game_core::ScrollDirection::Left => "left",
+        game_core::ScrollDirection::Right => "right",
     }
 }
 
@@ -606,8 +606,8 @@ pub fn apply_provisions(sim: &mut Sim, provisions: &[Provision], local_frame: u3
                 .iter()
                 .find(|p| p.frame == place_frame && p.name == "direction")
             {
-                None => game_domain::ScrollDirection::Left,
-                Some(p) => game_domain::ScrollDirection::from_code(p.value as u8).ok_or_else(|| {
+                None => game_core::ScrollDirection::Left,
+                Some(p) => game_core::ScrollDirection::from_code(p.value as u8).ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!("provision direction 越界: {}", p.value),
@@ -648,8 +648,8 @@ pub fn apply_provisions(sim: &mut Sim, provisions: &[Provision], local_frame: u3
             )
         })?;
         let direction = match find("direction") {
-            None => game_domain::ScrollDirection::Left,
-            Some(value) => game_domain::ScrollDirection::from_code(value as u8).ok_or_else(|| {
+            None => game_core::ScrollDirection::Left,
+            Some(value) => game_core::ScrollDirection::from_code(value as u8).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("provision direction 越界: {value}"),
@@ -736,9 +736,9 @@ pub fn apply_provisions(sim: &mut Sim, provisions: &[Provision], local_frame: u3
                 ));
             }
             let kind = if provision.name == "kraid_status" {
-                game_domain::StatueKind::Kraid
+                game_core::StatueKind::Kraid
             } else {
-                game_domain::StatueKind::Ridley
+                game_core::StatueKind::Ridley
             };
             sim.set_statue_status(kind, provision.value as u8);
             continue;
@@ -812,8 +812,8 @@ mod tests {
     use super::*;
     use crate::runner::{run_scripted_modern, run_scripted_modern_with_audio};
     use game_app::script::Script;
-    use game_domain::input::{Buttons, InputFrame};
-    use game_domain::mode::Mode;
+    use game_core::input::{Buttons, InputFrame};
+    use game_core::mode::Mode;
     use std::path::PathBuf;
 
     fn spec_for_s1_title() -> ScenarioSpec {
@@ -1117,7 +1117,7 @@ mod tests {
         }
         let raw = vec![
             GameEvent::PlayerDamaged {
-                health: game_domain::player::Health { energy: 300 },
+                health: game_core::player::Health { energy: 300 },
             },
             GameEvent::PlayerBeamFired,
             GameEvent::PlayerShot,
@@ -1571,8 +1571,8 @@ mod tests {
 
         let mut history = ItemHistory::new();
         assert_eq!(encode_item_history(&history), "");
-        history.push(game_domain::ItemId::new(ItemKind::Bombs, 3, 5));
-        history.push(game_domain::ItemId::new(ItemKind::WaveBeam, 10, 17));
+        history.push(game_core::ItemId::new(ItemKind::Bombs, 3, 5));
+        history.push(game_core::ItemId::new(ItemKind::WaveBeam, 10, 17));
         assert_eq!(encode_item_history(&history), "65005119");
     }
 
@@ -1800,7 +1800,7 @@ mod tests {
 
     #[test]
     fn tone_write_mapping_covers_semantic_writes() {
-        use game_domain::sound::ToneWrite as W;
+        use game_core::sound::ToneWrite as W;
         assert_eq!(game_audio_apu::tone_write_register(W::Lead1Control(5)), (16384, 5));
         assert_eq!(game_audio_apu::tone_write_register(W::Lead1Sweep(6)), (16385, 6));
         assert_eq!(game_audio_apu::tone_write_register(W::Lead1TimerLow(7)), (16386, 7));
@@ -2087,9 +2087,9 @@ mod tests {
             },
         ];
         apply_provisions(&mut sim, &provisions, 802).unwrap();
-        assert_eq!(sim.world().area, game_domain::AreaId::from_raw(1));
+        assert_eq!(sim.world().area, game_core::AreaId::from_raw(1));
         // pan 前不立即载入同号房/目标房：旧活动房仍 area 0。
-        assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(0));
+        assert_eq!(sim.room_state().area, game_core::AreaId::from_raw(0));
         assert!(sim.room_state().other_layout.is_none());
         sim.tick(&InputFrame {
             held: Buttons::none(),
@@ -2106,10 +2106,10 @@ mod tests {
             });
         }
         assert!(sim.room_state().other_layout.is_some());
-        assert_eq!(sim.room_state().area, game_domain::AreaId::from_raw(1));
+        assert_eq!(sim.room_state().area, game_core::AreaId::from_raw(1));
         assert_eq!(
             sim.world().room,
-            Some(game_domain::RoomKey::new(game_domain::AreaId::from_raw(1), 21))
+            Some(game_core::RoomKey::new(game_core::AreaId::from_raw(1), 21))
         );
         // 越界 area（放置组内）拒绝且不改状态。
         let before = sim.world().area;

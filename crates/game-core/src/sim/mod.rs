@@ -7,7 +7,7 @@
 //!
 //! 本模块确定性、无 I/O、无平台依赖；房间内容在 [`Sim::new`] 时一次性加载。
 
-use game_domain::{
+use crate::{
     AbilitySet, Buttons, DamageSource, ElevatorDestination, ElevatorPhase, GameEvent, InputFrame, InputIntent,
     ItemHistory, ItemKind, Mode, PasswordChars, PasswordCodec, PasswordData, PlayerAction, Position, PowerUpSlot,
     ProgressState, RoomLayout, StatueKind,
@@ -59,8 +59,8 @@ fn door_scroll_block_bits(doors: &[RoomDoor]) -> u8 {
     let mut bits = 0u8;
     for door in doors {
         bits |= match door.side {
-            game_domain::DoorSide::Left => crate::scroll::SCROLL_BLOCK_LEFT,
-            game_domain::DoorSide::Right => crate::scroll::SCROLL_BLOCK_RIGHT,
+            crate::DoorSide::Left => crate::scroll::SCROLL_BLOCK_LEFT,
+            crate::DoorSide::Right => crate::scroll::SCROLL_BLOCK_RIGHT,
         };
     }
     bits
@@ -242,9 +242,9 @@ pub struct Sim {
     /// 待按旧 `CheckHealthStatus` 节拍（伤害后两帧）触发的 SamusHit（tick 到期值）。
     pending_samus_hits: Vec<u32>,
     /// 现代玩家动作规则集（Phase 1；默认全部关闭）。
-    modern_rules: game_domain::ModernRules,
+    modern_rules: crate::ModernRules,
     /// 独立现代输入层（Phase 1；默认 false）。
-    modern_input: game_domain::ModernInput,
+    modern_input: crate::ModernInput,
 }
 
 /// 将玩家语义事件映射为 SFX（S6 Task5：触发映射集中于此，不写寄存器）。
@@ -304,7 +304,7 @@ fn vertical_scroll_preload_layouts(
     const SCROLL_PRELOAD_MARGIN: u8 = 6;
     let vertical = matches!(
         state.viewport.direction,
-        game_domain::ScrollDirection::Up | game_domain::ScrollDirection::Down
+        crate::ScrollDirection::Up | crate::ScrollDirection::Down
     );
     if !(vertical && state.viewport.scroll_y == 0 && state.runtime.pending_room.is_none()) {
         return (None, None);
@@ -476,8 +476,8 @@ impl Sim {
             sound_frame: None,
             last_sfx_used: [0; 3],
             pending_samus_hits: Vec::new(),
-            modern_rules: game_domain::ModernRules::off(),
-            modern_input: game_domain::ModernInput::default(),
+            modern_rules: crate::ModernRules::off(),
+            modern_input: crate::ModernInput::default(),
         })
     }
 
@@ -487,22 +487,22 @@ impl Sim {
     }
 
     /// 设置现代玩家动作规则集（Phase 1；默认全部关闭）。
-    pub fn set_modern_rules(&mut self, rules: game_domain::ModernRules) {
+    pub fn set_modern_rules(&mut self, rules: crate::ModernRules) {
         self.modern_rules = rules;
     }
 
     /// 当前现代玩家动作规则集。
-    pub fn modern_rules(&self) -> game_domain::ModernRules {
+    pub fn modern_rules(&self) -> crate::ModernRules {
         self.modern_rules
     }
 
     /// 设置独立现代输入层（Phase 1；默认 false）。
-    pub fn set_modern_input(&mut self, input: game_domain::ModernInput) {
+    pub fn set_modern_input(&mut self, input: crate::ModernInput) {
         self.modern_input = input;
     }
 
     /// 当前独立现代输入层。
-    pub fn modern_input(&self) -> game_domain::ModernInput {
+    pub fn modern_input(&self) -> crate::ModernInput {
         self.modern_input
     }
 
@@ -582,7 +582,7 @@ impl Sim {
     /// 当前 HUD 语义状态：以 `world.hud` 为基，玩家存在时同步其能量/导弹语义。
     ///
     /// S2 尚无能量罐/逃生计时事件源，`energy_tanks` 与 `escape_timer` 保持世界侧输入值。
-    pub fn hud(&self) -> game_domain::Hud {
+    pub fn hud(&self) -> crate::Hud {
         let mut hud = self.world.hud;
         if let Some(player) = self.player.as_ref() {
             hud.health = player.health.energy;
@@ -622,7 +622,7 @@ impl Sim {
     }
 
     /// 当前滚动方向（`world.scroll_direction` 投影源）。
-    pub fn scroll_direction(&self) -> game_domain::ScrollDirection {
+    pub fn scroll_direction(&self) -> crate::ScrollDirection {
         self.world.viewport.direction
     }
 
@@ -885,7 +885,7 @@ impl Sim {
     /// 新区域装载。**不复用 `switch_area`**：后者按 `ElevatorD8BF 07:D8BF` 语义只换区
     /// （清敌池 + 切音乐 + Tourian 特项刷新），同样不载房，但会处理音乐/调色板状态；
     /// placement 路径不改音乐。
-    pub fn switch_area_placement(&mut self, area: game_domain::AreaId) {
+    pub fn switch_area_placement(&mut self, area: crate::AreaId) {
         self.world.area = area;
         // `DestroyEnemies 07:C8BB`（`refs/m1disasm/SRC/prg7_engine.asm:1948-1965`）：
         // 清敌人槽与 `EnsExtra` 全槽、`MetroidOnSamus`，并清 MetroidLatch。
@@ -932,7 +932,7 @@ impl Sim {
     /// `progress`/`item_history`/玩家能力能量保持（可先用其它 provisions
     /// 设置）；速度保持（建议放在静止站立点）。
     pub fn place_room(&mut self, area: u8, room: u8, map_x: u8, map_y: u8, x: i32, y: i32) -> bool {
-        let area_id = game_domain::AreaId::from_raw(area);
+        let area_id = crate::AreaId::from_raw(area);
         if self.mode != Mode::Game
             || self.player.is_none()
             || self.world.room.is_none()
@@ -942,13 +942,13 @@ impl Sim {
             return false;
         }
         // 夹具只写房号与滚屏字节，目标房数据须在（先验证再改状态）。
-        if RoomState::load(area, room, map_x, map_y, game_domain::ScrollDirection::Right).is_none() {
+        if RoomState::load(area, room, map_x, map_y, crate::ScrollDirection::Right).is_none() {
             return false;
         }
         if self.world.area != area_id {
             self.switch_area_placement(area_id);
         }
-        let right = game_domain::ScrollDirection::Right;
+        let right = crate::ScrollDirection::Right;
         self.paused = false;
         self.pending_go_password = false;
         self.pending_title_switch = false;
@@ -959,7 +959,7 @@ impl Sim {
         // `ScrollDoor → ScrollRight/Left` 调用里才载房（`07:E54A`），故这里只留下
         // 待载房号，等该拍窗口完成拍 `finish_room_load`。`intro_lock_remaining`
         // 保持原值：原版 `SamusIntro` 尚未结束时不会进 `GameEngine` 的 ScrollDoor。
-        self.world.viewport = game_domain::Viewport {
+        self.world.viewport = crate::Viewport {
             scroll_x: 2,
             scroll_y: 0,
             map_x,
@@ -1002,7 +1002,7 @@ impl Sim {
     /// 夹具注入：写 `ScrollDir`（旧 `$0049`；`EndOfRoom` 只写 `TempScrollDir`，
     /// 所以这里只改视口方向，`runtime.temp_direction` 保持原值——与注入的
     /// `$0049=3`/`+140` 写回同一语义）。
-    pub fn set_scroll_direction(&mut self, direction: game_domain::ScrollDirection) {
+    pub fn set_scroll_direction(&mut self, direction: crate::ScrollDirection) {
         self.world.viewport.direction = direction;
         if let Some(player) = self.player.as_mut() {
             let mut state = player.scroll_state().clone();
@@ -1227,7 +1227,7 @@ impl Sim {
         let mut schedule_samus_hit = false;
         let frame_item_history_before = self.item_history.len();
         let mut scroll_after_tick: Option<ScrollState> = None;
-        let mut pending_elevator_area: Option<game_domain::AreaId> = None;
+        let mut pending_elevator_area: Option<crate::AreaId> = None;
         let mut door_scroll_load_triggered = false;
         let mut door_scroll_split_pending = false;
         let mut door_completed = false;
@@ -1649,7 +1649,7 @@ impl Sim {
                     push_event(
                         &mut events,
                         GameEvent::PlayerDamaged {
-                            health: game_domain::Health { energy: 0 },
+                            health: crate::Health { energy: 0 },
                         },
                     );
                 }
@@ -2411,7 +2411,7 @@ impl Sim {
         }
     }
 
-    fn switch_area(&mut self, area: game_domain::AreaId) {
+    fn switch_area(&mut self, area: crate::AreaId) {
         // `ElevatorD8BF 07:D8BF`（`refs/m1disasm/SRC/prg7_engine.asm:4980`）/
         // `SwitchBank 07:CA23` / `InitBank3 07:C590`（`:1449-1473`）：只换区域指针
         // （`CopyAreaPointers 07:C8B0`）、清敌人槽（`DestroyEnemies 07:C8BB`，清
@@ -2710,7 +2710,7 @@ impl Sim {
     /// 旧 `DeleteOffscreenRoomSprites 07:EC9B` ①⑤：房间装载前按 `ScrollDir` 掩码两页
     /// 门挡字（`UpdateDoorData 07:ED51`：`blocks[y] &= (ScrollDir - 1) ^ 3`）并清目标名表
     /// 页的门挡（`EraseScrollBlockOnNameTableAtScrollDir 07:ED5B`：`blocks[nt ^ 1] = 0`）。
-    fn mask_and_erase_scroll_blocks_for_room_load(&mut self, target_page: u8, direction: game_domain::ScrollDirection) {
+    fn mask_and_erase_scroll_blocks_for_room_load(&mut self, target_page: u8, direction: crate::ScrollDirection) {
         let mask = (direction.code().wrapping_sub(1)) ^ 3;
         self.world.scroll.scroll_blocks[0] &= mask;
         self.world.scroll.scroll_blocks[1] &= mask;
@@ -2744,7 +2744,7 @@ impl Sim {
                 .load_neighbor_in_area(area.raw(), room, viewport.map_x, viewport.map_y, viewport.direction,),
             "阶段3房间切换失败: area={area:?} room={room} 房间数据不可用"
         );
-        self.world.room = Some(game_domain::RoomKey::new(area, room));
+        self.world.room = Some(crate::RoomKey::new(area, room));
         // 换房复位现代瞬态姿态（下蹲不跨房）。
         if let Some(player) = self.player.as_mut() {
             player.reset_modern_state();

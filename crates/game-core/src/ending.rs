@@ -4,7 +4,7 @@
 //! 语义状态与计时，供 Sim 投影与契约测试使用。规则依据：`docs/spec/ending-routine.md`、
 //! `docs/spec/stage5-slice5-flow-narrative.md` R5.6 与旧 `crates/legacy-core` 语义对照。
 
-use game_domain::PasswordChars;
+use crate::PasswordChars;
 
 /// `ChooseEnding` 年龄阈值表（旧 `AgeTable`）。
 pub const AGE_TABLE: [u8; 4] = [122, 22, 10, 4];

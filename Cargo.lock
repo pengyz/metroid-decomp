@@ -173,7 +173,6 @@ version = "0.1.0"
 dependencies = [
  "game-core",
  "game-data",
- "game-domain",
  "game-platform",
  "game-render",
 ]
@@ -182,7 +181,7 @@ dependencies = [
 name = "game-audio-apu"
 version = "0.1.0"
 dependencies = [
- "game-domain",
+ "game-core",
  "game-render",
 ]
 
@@ -194,7 +193,6 @@ dependencies = [
  "game-audio-apu",
  "game-core",
  "game-data",
- "game-domain",
  "game-platform",
  "game-render",
  "game-render-nes",
@@ -205,15 +203,10 @@ name = "game-core"
 version = "0.1.0"
 dependencies = [
  "game-data",
- "game-domain",
 ]
 
 [[package]]
 name = "game-data"
-version = "0.1.0"
-
-[[package]]
-name = "game-domain"
 version = "0.1.0"
 
 [[package]]
@@ -236,7 +229,6 @@ name = "game-render"
 version = "0.1.0"
 dependencies = [
  "game-core",
- "game-domain",
 ]
 
 [[package]]

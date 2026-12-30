@@ -252,7 +252,7 @@ mod tests {
     use crate::enemies::state::EnemyBehavior;
     use crate::enemies::visibility::is_object_visible;
     use crate::room::RoomEnemyRecord;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection};
+    use crate::{RoomCell, RoomLayout, ScrollDirection};
 
     fn test_layout() -> RoomLayout {
         RoomLayout {
@@ -260,7 +260,7 @@ mod tests {
             rows: 15,
             cells: vec![
                 RoomCell {
-                    tile: game_domain::TileRef { tile: 0, palette: 0 },
+                    tile: crate::TileRef { tile: 0, palette: 0 },
                     passable: true
                 };
                 16 * 15
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn visibility_helper_direct() {
-        use game_domain::ScrollDirection;
+        use crate::ScrollDirection;
         assert!(!is_object_visible(5, 20, 8, 0, 0, ScrollDirection::Right, 3, 0));
         assert!(is_object_visible(20, 20, 1, 0, 0, ScrollDirection::Right, 3, 0));
     }

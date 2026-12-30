@@ -1,6 +1,6 @@
 //! 会话渲染：场景投影、叠加层、存档反馈与音频取流。
 
-use game_domain::sound::ToneWrite;
+use game_core::sound::ToneWrite;
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{minimap_overlays, pause_map_overlays, save_feedback_overlays, SaveFeedback};

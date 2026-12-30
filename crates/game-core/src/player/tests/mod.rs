@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::input::InputDecoder;
-use game_domain::{InputIntent, RoomCell, TileRef};
+use crate::{InputIntent, RoomCell, TileRef};
 
 fn floor_room() -> RoomLayout {
     let columns = 32u16;

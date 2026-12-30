@@ -4,8 +4,8 @@
 //! `docs/spec/stage5-slice5-flow-narrative.md` R5.5。旧 `legacy-core` 只作为语义对照，
 //! 本模块不读取 NES 地址、不依赖旧 crate。
 
+use crate::{ItemHistory, ItemId, ItemKind};
 use game_data::assets;
-use game_domain::{ItemHistory, ItemId, ItemKind};
 
 use crate::enemies::state::{EnemyBehavior, EnemySlot};
 use crate::enemies::{EnemyPool, ENEMY_SLOT_COUNT};
@@ -139,7 +139,7 @@ pub struct TourianSystem {
     death_complete: bool,
     exit_door_spawn_requested: bool,
     /// 本帧待消费的玩法音效请求。
-    pending_sfx: Vec<game_domain::sound::SfxId>,
+    pending_sfx: Vec<crate::sound::SfxId>,
     /// 本帧待提交的 Silence 请求（noise 通道静音）。
     pending_silence: bool,
     /// 测试可注入的绘制/门生成失败开关。
@@ -246,7 +246,7 @@ impl TourianSystem {
     }
 
     /// 取走本帧累积的玩法音效请求。
-    pub fn take_pending_sfx(&mut self) -> Vec<game_domain::sound::SfxId> {
+    pub fn take_pending_sfx(&mut self) -> Vec<crate::sound::SfxId> {
         std::mem::take(&mut self.pending_sfx)
     }
 
@@ -492,7 +492,7 @@ impl TourianSystem {
             MOTHER_BRAIN_IDLE => {
                 if self.mother_brain_is_hit != 0 {
                     self.mother_brain_is_hit = 0;
-                    self.pending_sfx.push(game_domain::sound::SfxId::BossHitLead1);
+                    self.pending_sfx.push(crate::sound::SfxId::BossHitLead1);
                     self.mother_brain_qty_hits = self.mother_brain_qty_hits.wrapping_add(1);
                     if self.mother_brain_qty_hits < MOTHER_BRAIN_HIT_LIMIT {
                         self.mother_brain_status = MOTHER_BRAIN_HURT;
@@ -527,7 +527,7 @@ impl TourianSystem {
             }
             MOTHER_BRAIN_DISAPPEAR => {
                 self.mother_brain_is_hit = 0;
-                self.pending_sfx.push(game_domain::sound::SfxId::BombExplode);
+                self.pending_sfx.push(crate::sound::SfxId::BombExplode);
                 if self.mother_brain_flash_delay > 0 {
                     self.mother_brain_flash_delay -= 1;
                     if self.mother_brain_flash_delay == 0 {
@@ -583,7 +583,7 @@ impl TourianSystem {
         }
         if frame_count & 31 == 0 {
             self.alarm_this_tick = true;
-            self.pending_sfx.push(game_domain::sound::SfxId::OutOfPipe);
+            self.pending_sfx.push(crate::sound::SfxId::OutOfPipe);
         }
         let (low_next, low_borrow) = bcd_sub(self.end_timer_low, 1);
         let (high_next, _) = bcd_sub(self.end_timer_high, u8::from(low_borrow));
@@ -1307,7 +1307,7 @@ mod tests {
         t.end_timer_low = 0;
         t.update_end_timer(32);
         assert!(t.alarm_this_tick);
-        assert_eq!(t.take_pending_sfx(), vec![game_domain::sound::SfxId::OutOfPipe]);
+        assert_eq!(t.take_pending_sfx(), vec![crate::sound::SfxId::OutOfPipe]);
         assert!(!t.take_pending_silence());
 
         let mut t = TourianSystem::new();
@@ -1325,12 +1325,12 @@ mod tests {
         t.mother_brain_status = MOTHER_BRAIN_IDLE;
         t.mother_brain_is_hit = 1;
         t.update_mother_brain(&mut history);
-        assert!(t.take_pending_sfx().contains(&game_domain::sound::SfxId::BossHitLead1));
+        assert!(t.take_pending_sfx().contains(&crate::sound::SfxId::BossHitLead1));
 
         let mut t = TourianSystem::new();
         t.mother_brain_status = MOTHER_BRAIN_DISAPPEAR;
         t.mother_brain_flash_delay = 10;
         t.update_mother_brain(&mut history);
-        assert!(t.take_pending_sfx().contains(&game_domain::sound::SfxId::BombExplode));
+        assert!(t.take_pending_sfx().contains(&crate::sound::SfxId::BombExplode));
     }
 }

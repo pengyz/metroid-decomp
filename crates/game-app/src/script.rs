@@ -3,7 +3,7 @@
 //! 帧号 1-based；窗口重叠按位或。不同时解析只供 legacy 宿主的房间/内存注入参数
 //! （它们留在 legacy 宿主，不进入本层）。
 
-use game_domain::ModernInput;
+use game_core::ModernInput;
 use game_platform::PadState;
 
 /// 一段按键窗口（帧号 1-based，闭区间；`end = None` 表示到脚本结束）。

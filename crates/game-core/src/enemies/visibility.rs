@@ -3,7 +3,7 @@
 //! 公式与 `refs/m1disasm/SRC/prg7_engine.asm` 的 `IsObjectVisible 07:DFDF`
 //! 对应；保留原版以半径与名表比较的边界、以及竖滚轴用 `radius_x` 的 quirk。
 
-use game_domain::ScrollDirection;
+use crate::ScrollDirection;
 
 /// `IsObjectVisible 07:DFDF`。
 ///

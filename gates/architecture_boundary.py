@@ -27,7 +27,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 STRICT_DIRS = (
-    "crates/game-domain/src",
     "crates/game-core/src",
     "crates/game-render/src",
     "crates/game-app/src",

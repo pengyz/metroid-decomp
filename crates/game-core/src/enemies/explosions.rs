@@ -104,8 +104,8 @@ pub fn update_enemy_explosions(pool: &mut EnemyPool, ctx: &EnemyFrameContext<'_>
 mod tests {
     use super::*;
     use crate::enemies::state::RngState;
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
     use game_data::assets;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn grid() -> RoomLayout {
         RoomLayout {

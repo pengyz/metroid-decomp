@@ -22,7 +22,7 @@ pub(super) fn dragon(
     slot: &mut EnemySlot,
     ctx: &EnemyFrameContext<'_>,
     enemy_projectiles: &mut [EnemySlot; ENEMY_PROJECTILE_SLOT_COUNT],
-    pending_sfx: &mut Vec<game_domain::sound::SfxId>,
+    pending_sfx: &mut Vec<crate::sound::SfxId>,
 ) -> Result<AiOutcome, EnemyRunError> {
     let status = slot.status;
     if status == STATUS_RESTING {
@@ -47,7 +47,7 @@ pub(super) fn dragon(
             return Ok(AiOutcome::decide(1, 1));
         }
         let _ = spawn_en_projectile_from_shooter(slot, enemy_projectiles, STATUS_ACTIVE, 0, 3, [67, 71], ctx);
-        pending_sfx.push(game_domain::sound::SfxId::SpitFlame);
+        pending_sfx.push(crate::sound::SfxId::SpitFlame);
         let facing = usize::from(u8::from(slot.behavior.facing_left));
         init_anim_index(slot, [67, 71][facing]);
         return Ok(AiOutcome::decide(1, 1));
@@ -72,7 +72,7 @@ mod tests {
     use crate::enemies::state::EnemyBehavior;
     use crate::enemies::state::RngState;
     use crate::enemies::EnemyFrameContext;
-    use game_domain::{RoomLayout, ScrollDirection};
+    use crate::{RoomLayout, ScrollDirection};
 
     fn layout() -> RoomLayout {
         RoomLayout {
@@ -145,7 +145,7 @@ mod tests {
         let mut pending2 = Vec::new();
         let _ = dragon(1, &mut slot2, &ctx2, &mut projectiles2, &mut pending2).unwrap();
         assert_eq!(projectiles2[0].status, STATUS_ACTIVE);
-        assert_eq!(pending2, vec![game_domain::sound::SfxId::SpitFlame]);
+        assert_eq!(pending2, vec![crate::sound::SfxId::SpitFlame]);
         assert_eq!(slot2.reset_anim_index, 67);
     }
 

@@ -1,8 +1,8 @@
 //! 敌人公共状态机：Resting/Active/Explode/Frozen/Pickup/Hurt 的前置块、
 //! ForceSpeed、距离阈值、激活与公共三入口。
 
+use crate::sound::SfxId;
 use game_data::assets;
-use game_domain::sound::SfxId;
 
 use super::ai::{run_ai, AiOutcome, AiTail};
 use super::animation::{
@@ -239,12 +239,12 @@ pub fn complete_enemy_death(
     let is_tourian = area == 3;
     if pool.enemies[slot_id].prev_status & 64 != 0 {
         let kind = match area & 15 {
-            2 => Some(game_domain::StatueKind::Kraid),
-            4 => Some(game_domain::StatueKind::Ridley),
+            2 => Some(crate::StatueKind::Kraid),
+            4 => Some(crate::StatueKind::Ridley),
             _ => None,
         };
         let already = kind.is_some_and(|kind| {
-            let index = if kind == game_domain::StatueKind::Kraid { 0 } else { 1 };
+            let index = if kind == crate::StatueKind::Kraid { 0 } else { 1 };
             pool.boss_defeated[index] || pool.pending_boss_defeats.contains(&kind)
         });
         if !already {
@@ -823,7 +823,7 @@ mod tests {
     use super::*;
     use crate::enemies::state::{EnemyBehavior, EnemySlot, RngState};
     use crate::room::RoomState;
-    use game_domain::{RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::{RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn layout() -> RoomLayout {
         RoomLayout {
@@ -1593,7 +1593,7 @@ mod tests {
         complete_enemy_death(&mut pool, 0, &c, &mut player).unwrap();
         assert_eq!(player.missiles, 75);
         assert_eq!(player.max_missiles, 85);
-        assert_eq!(pool.take_pending_boss_defeats(), vec![game_domain::StatueKind::Kraid]);
+        assert_eq!(pool.take_pending_boss_defeats(), vec![crate::StatueKind::Kraid]);
         // Ridley 区域写延迟 4，Tourian 不记录雕像击败。
         c.area = 4;
         let mut pool2 = EnemyPool::new();
@@ -1601,7 +1601,7 @@ mod tests {
         pool2.enemies[0].prev_status = 64;
         complete_enemy_death(&mut pool2, 0, &c, &mut player).unwrap();
         assert_eq!(pool2.mini_boss_kill_delay, 4);
-        assert_eq!(pool2.take_pending_boss_defeats(), vec![game_domain::StatueKind::Ridley]);
+        assert_eq!(pool2.take_pending_boss_defeats(), vec![crate::StatueKind::Ridley]);
         c.area = 3;
         let mut pool3 = EnemyPool::new();
         task6_slot(&mut pool3, 0, 3, ty, 0);

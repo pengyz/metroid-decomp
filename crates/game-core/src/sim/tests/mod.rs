@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::room::RoomDoor;
-use game_domain::{AreaId, DamageSource, Health, PlayerAction, Position, ProjectileState};
+use crate::{AreaId, DamageSource, Health, PlayerAction, Position, ProjectileState};
 
 fn require_sim() -> Sim {
     Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
@@ -34,14 +34,14 @@ fn active_sfx_ids(sim: &Sim) -> Vec<SfxId> {
         .collect()
 }
 
-fn item_id_from_data(index: usize) -> game_domain::ItemId {
+fn item_id_from_data(index: usize) -> crate::ItemId {
     let word = game_data::assets::item_data_at(index).expect("ItemData 条目存在");
     let low = (word & 255) as u8;
     let high = (word >> 8) as u8;
     let kind = ItemKind::try_from_u8(high >> 2).expect("ItemData kind 合法");
     let map_x = ((low >> 5) & 7) | ((high & 3) << 3);
     let map_y = low & 31;
-    game_domain::ItemId::new(kind, map_x, map_y)
+    crate::ItemId::new(kind, map_x, map_y)
 }
 
 fn parse_case_buttons(source: &str, end_frame: u32) -> Vec<Buttons> {

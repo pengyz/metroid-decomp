@@ -7,7 +7,7 @@ use game_core::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_core::flow::TitlePhase;
 use game_core::sim::Sim;
 use game_core::world::world_room_number;
-use game_domain::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
+use game_core::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_render::{
     CameraOffset, DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
     MenuSelection, MenuView, PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind,
@@ -122,7 +122,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
     let elevator_phase = sim.elevator_system().phase();
     let elevator_hidden_on_even = !matches!(
         elevator_phase,
-        game_domain::ElevatorPhase::FadeOut | game_domain::ElevatorPhase::FadeIn
+        game_core::ElevatorPhase::FadeOut | game_core::ElevatorPhase::FadeIn
     ) && sim.drawn_frame_count() & 1 == 0;
     let player = sim.player().map(|player| PlayerView {
         position_x: player.position.x,
@@ -366,8 +366,8 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
                     facing: Facing::Right,
                     explode_draw_counter: 0,
                     hidden: false,
-                    modern_pose: game_domain::ModernPose::Standing,
-                    modern_aim: game_domain::ModernAim::Forward,
+                    modern_pose: game_core::ModernPose::Standing,
+                    modern_aim: game_core::ModernAim::Forward,
                 })
             } else {
                 None
@@ -480,7 +480,7 @@ pub fn project_scene(sim: &Sim, projection: &mut dyn SceneProjection, smooth: bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::{Buttons, InputFrame};
+    use game_core::{Buttons, InputFrame};
 
     #[test]
     fn page_grid_keeps_layout_dimensions_for_wide_rooms() {
@@ -491,8 +491,8 @@ mod tests {
             columns,
             rows,
             cells: vec![
-                game_domain::RoomCell {
-                    tile: game_domain::TileRef { tile: 200, palette: 0 },
+                game_core::RoomCell {
+                    tile: game_core::TileRef { tile: 200, palette: 0 },
                     passable: true,
                 };
                 48 * 30
@@ -510,8 +510,8 @@ mod tests {
             columns: game_core::content::TILE_COLUMNS,
             rows: game_core::content::TILE_ROWS,
             cells: vec![
-                game_domain::RoomCell {
-                    tile: game_domain::TileRef { tile: 255, palette: 0 },
+                game_core::RoomCell {
+                    tile: game_core::TileRef { tile: 255, palette: 0 },
                     passable: true,
                 };
                 32 * 30
@@ -631,7 +631,7 @@ mod tests {
             let hidden = view.player.as_ref().map(|p| p.hidden).unwrap_or(false);
             let fade = matches!(
                 phase,
-                game_domain::ElevatorPhase::FadeOut | game_domain::ElevatorPhase::FadeIn
+                game_core::ElevatorPhase::FadeOut | game_core::ElevatorPhase::FadeIn
             );
             if fade {
                 assert!(!hidden, "FadeOut/FadeIn 相位应每帧绘制 Samus（phase={phase:?}）");
@@ -715,16 +715,16 @@ mod tests {
             let phase = sim.elevator_system().phase();
             let view = scene_view(&sim, true);
             let hidden = view.player.as_ref().map(|p| p.hidden).unwrap_or(false);
-            if phase == game_domain::ElevatorPhase::FadeIn {
+            if phase == game_core::ElevatorPhase::FadeIn {
                 assert!(!hidden, "FadeIn 相位应每帧绘制 Samus");
                 if sim.drawn_frame_count() & 1 == 0 {
                     saw_fade_in_even = true;
                 }
             }
-            if phase == game_domain::ElevatorPhase::ArrivalMove {
+            if phase == game_core::ElevatorPhase::ArrivalMove {
                 saw_arrival_move = true;
             }
-            if phase == game_domain::ElevatorPhase::Stop {
+            if phase == game_core::ElevatorPhase::Stop {
                 saw_stop = true;
             }
             if saw_fade_in_even && saw_arrival_move && saw_stop {

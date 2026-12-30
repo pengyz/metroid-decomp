@@ -1,6 +1,7 @@
 # 去 NES 保真语义：现代化语义迁移、房间格式对齐与等价证明方案
 
-> 状态：修订版 2026-12-30（按 `verifier-de-nes-plan` P0/P1/P2 修订；按用户 m47143/m47164 加入 Task 0 架构债清理与概念所有权重构），待复审；分支 `feat/modern-map-16px`，legacy 基线 tag `legacy-nes-semantics`（`004316da`），HEAD 见 `git log -1`。
+> 状态：修订版 2026-12-30（按 `verifier-de-nes-plan`/`verifier-de-nes-plan2` P0/P1/P2 修订；按用户 m47143/m47164 加入 Task 0 架构债清理与概念所有权重构）；分支 `feat/modern-map-16px`，legacy 基线 tag `legacy-nes-semantics`（`004316da`），HEAD 见 `git log -1`。
+> 落地记录（2026-12-30）：D0.1 合并 `game-engine`→`game-core` 提交 `c89ca8ba`（`verifier-d01` pass-with-changes：P1 `tools/tests/test_architecture_boundary.py` 已随 D0.2 改为 game-core fixture；P2 `map.rs` 模块文档已恢复 `//!`）；D0.2 解散 `game-domain` 按概念并入 `game-core`（见本节与提交记录，`docs/design/concept-ownership.md` 为所有权表）。
 > 依据（用户裁定）：m46941「给出完整实现方案，尤其要考虑现有NES房间数据格式如何更新成新格式，如何证明新旧数据格式逻辑等价，给出方案后使用子agent对抗复核」；m46965「我认可方案，我认为应该先把现代化地图记录下来作为待实现项；我们的中心转到去NES保真语义，只保留现代化语义」。
 > 关联文档：[现代地图方案（待实现项）](2026-12-30-modern-map-16px.md)、[验收范式](../../spec/acceptance-paradigm.md)、[现代化重写宪章](../../design/modern-rewrite-charter.md)、[现代引擎能力缺口清单](../../design/modern-engine-capability-backlog.md)、[NES 房间数据格式](../../spec/room-data-format.md)、[MZM 概念对齐](../../spec/mzm-concept-alignment.md)、[MZM 小地图考证](../../findings/mzm-minimap-rendering.md)。
 

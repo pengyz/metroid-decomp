@@ -1,8 +1,8 @@
 //! Music-channel virtual machine and volume-envelope state.
 
 use crate::sound::state::{MusicBlock, MusicState};
+use crate::sound::{MusicId, ToneWrite};
 use game_data::assets;
-use game_domain::sound::{MusicId, ToneWrite};
 
 fn duty_for(id: MusicId) -> [u8; 2] {
     match id {
@@ -255,7 +255,7 @@ pub fn update_all(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::sound::ToneWrite;
+    use crate::sound::ToneWrite;
 
     fn stream_step(ch: usize, stream: &[u8], guard: u8, music: &mut MusicState) -> (Vec<ToneWrite>, bool) {
         step_channel(ch, stream, assets::sfx_data(), guard, music)

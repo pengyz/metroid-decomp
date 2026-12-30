@@ -9,7 +9,7 @@ impl Sim {
     /// 显示页与方向）；房间瞬态（敌人/门/弹幕/计时器）按新载入房间重置。
     /// 快照 `room.area` 必须等于 `area`、目标房间数据须可用；失败返回 `false`
     /// 且不修改当前状态。
-    pub fn restore_snapshot(&mut self, snapshot: &game_domain::SaveSnapshotV3) -> bool {
+    pub fn restore_snapshot(&mut self, snapshot: &crate::SaveSnapshotV3) -> bool {
         if snapshot.run.room.area != snapshot.run.area {
             return false;
         }
@@ -53,7 +53,7 @@ impl Sim {
         self.hold_enemy_frame_increment = false;
         self.room_load_window = None;
         self.world.area = area;
-        self.world.viewport = game_domain::Viewport {
+        self.world.viewport = crate::Viewport {
             scroll_x: snapshot.run.scroll_x,
             scroll_y: snapshot.run.scroll_y,
             map_x: snapshot.run.map_x,
@@ -156,7 +156,7 @@ impl Sim {
         self.samus_age = [0; 4];
         self.just_in_bailey = false;
         let area_idx = START_AREA;
-        let area = game_domain::AreaId::from_raw(area_idx);
+        let area = crate::AreaId::from_raw(area_idx);
         self.world.area = area;
         let viewport = crate::world::start_viewport_for(area_idx);
         self.world.viewport = viewport;
@@ -165,7 +165,7 @@ impl Sim {
         let room_no = START_ROOM;
         if let Some(room) = RoomState::load(area_idx, room_no, viewport.map_x, viewport.map_y, viewport.direction) {
             self.room = room;
-            self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+            self.world.room = Some(crate::RoomKey::new(area, room_no));
         } else {
             self.world.room = None;
         }
@@ -246,7 +246,7 @@ impl Sim {
         self.mother_brain_status = 0;
         self.end_timer_high_byte = 255;
         self.tile_blasts = TileBlastSystem::default();
-        let area = game_domain::AreaId::from_raw(area_idx);
+        let area = crate::AreaId::from_raw(area_idx);
         self.world.area = area;
         let viewport = crate::world::start_viewport_for(area_idx);
         self.world.viewport = viewport;
@@ -255,7 +255,7 @@ impl Sim {
         let room_no = if area_idx == START_AREA { START_ROOM } else { 2 };
         if let Some(room) = RoomState::load(area_idx, room_no, viewport.map_x, viewport.map_y, viewport.direction) {
             self.room = room;
-            self.world.room = Some(game_domain::RoomKey::new(area, room_no));
+            self.world.room = Some(crate::RoomKey::new(area, room_no));
             self.progress = restore.progress;
             self.item_history = restore.item_history.clone();
             self.statues.load(
@@ -324,10 +324,7 @@ impl Sim {
             };
             let map_x = ((low >> 5) & 7) | ((high & 3) << 3);
             let map_y = low & 31;
-            if self
-                .item_history
-                .contains(&game_domain::ItemId::new(kind, map_x, map_y))
-            {
+            if self.item_history.contains(&crate::ItemId::new(kind, map_x, map_y)) {
                 bits[index / 8] |= 1 << (index % 8);
             }
         }
@@ -335,7 +332,7 @@ impl Sim {
         // 惩罚重置 Tourian/Zebetite/导弹门位：PasswordByte+7=0、PasswordByte+6 &= 3。
         if self
             .item_history
-            .contains(&game_domain::ItemId::new(ItemKind::MotherBrain, 0, 0))
+            .contains(&crate::ItemId::new(ItemKind::MotherBrain, 0, 0))
         {
             bits[7] = 0;
             bits[6] &= 3;

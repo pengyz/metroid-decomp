@@ -670,7 +670,7 @@ pub fn local_frame(spec: &ScenarioSpec, sched_frame: u32) -> Option<u32> {
 /// 输入文件（相对当前工作目录）的 SHA-256。
 pub fn file_sha256(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("读不到输入文件 {}：{e}", path.display()))?;
-    Ok(game_domain::hash::sha256_hex(&bytes))
+    Ok(game_core::hash::sha256_hex(&bytes))
 }
 
 /// 64 位十六进制（mapping_version 等）校验。

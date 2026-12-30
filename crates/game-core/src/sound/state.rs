@@ -1,6 +1,6 @@
 //! Semantic state for the game sound scheduler.
 
-use game_domain::sound::{MusicId, SfxChannel, SfxId, ToneWrite};
+use crate::sound::{MusicId, SfxChannel, SfxId, ToneWrite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SfxState {

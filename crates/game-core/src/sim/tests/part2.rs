@@ -119,8 +119,8 @@ fn task4_red_door_open_writes_history_and_emits_item_collected_once() {
     sim.enemies.clear_for_room();
     sim.doors = DoorSystem::new_with_history(
         &[RoomDoor {
-            side: game_domain::DoorSide::Right,
-            kind: game_domain::DoorKind::Red,
+            side: crate::DoorSide::Right,
+            kind: crate::DoorKind::Red,
         }],
         0,
         12,
@@ -143,7 +143,7 @@ fn task4_red_door_open_writes_history_and_emits_item_collected_once() {
     let events = tick_with(&mut sim, Buttons::none());
     assert_eq!(
         sim.item_history().entries(),
-        &[game_domain::ItemId::new(ItemKind::MissileDoor, 12, 7)]
+        &[crate::ItemId::new(ItemKind::MissileDoor, 12, 7)]
     );
     assert_eq!(sim.doors.doors()[0].phase, 0);
     assert_eq!(
@@ -161,7 +161,7 @@ fn task4_red_door_open_writes_history_and_emits_item_collected_once() {
     sim.switch_area(AreaId::from_raw(1));
     assert_eq!(
         sim.item_history().entries(),
-        &[game_domain::ItemId::new(ItemKind::MissileDoor, 12, 7)]
+        &[crate::ItemId::new(ItemKind::MissileDoor, 12, 7)]
     );
 }
 
@@ -174,8 +174,8 @@ fn task7_door_hit_is_consumed_by_same_tick_door_update() {
     sim.enemies.clear_for_room();
     sim.doors = DoorSystem::new(
         &[RoomDoor {
-            side: game_domain::DoorSide::Right,
-            kind: game_domain::DoorKind::Blue,
+            side: crate::DoorSide::Right,
+            kind: crate::DoorKind::Blue,
         }],
         0,
         12,
@@ -351,8 +351,8 @@ fn task5_bridge_application_and_boss_respawn_gate() {
     sim.intro_lock_remaining = 0;
     sim.player = Some(Player::new_ready());
     sim.world.area = AreaId::from_raw(0);
-    sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left).expect("Room2B");
-    sim.world.room = Some(game_domain::RoomKey::new(sim.world.area, 43));
+    sim.room = RoomState::load(0, 43, 0, 0, crate::ScrollDirection::Left).expect("Room2B");
+    sim.world.room = Some(crate::RoomKey::new(sim.world.area, 43));
     sim.doors = DoorSystem::new_with_history(
         &sim.room.doors,
         sim.room.active_page(),
@@ -360,10 +360,10 @@ fn task5_bridge_application_and_boss_respawn_gate() {
         sim.world.viewport.map_y,
         &sim.item_history,
     );
-    sim.progress.record_boss_defeated(game_domain::StatueKind::Kraid);
-    sim.progress.record_boss_defeated(game_domain::StatueKind::Ridley);
-    sim.progress.mark_raised(game_domain::StatueKind::Kraid);
-    sim.progress.mark_raised(game_domain::StatueKind::Ridley);
+    sim.progress.record_boss_defeated(crate::StatueKind::Kraid);
+    sim.progress.record_boss_defeated(crate::StatueKind::Ridley);
+    sim.progress.mark_raised(crate::StatueKind::Kraid);
+    sim.progress.mark_raised(crate::StatueKind::Ridley);
     sim.statues.load(
         &sim.room.statues,
         &mut sim.progress,
@@ -398,7 +398,7 @@ fn task5_bridge_application_and_boss_respawn_gate() {
     }];
     let mut defeated = require_sim();
     defeated.world.area = AreaId::from_raw(2);
-    defeated.progress.record_boss_defeated(game_domain::StatueKind::Kraid);
+    defeated.progress.record_boss_defeated(crate::StatueKind::Kraid);
     defeated.load_records_into_pool(&records, &[], true);
     assert_eq!(defeated.enemies.enemies[0].status, 0);
     assert!(!defeated.kraid_ridley_present);
@@ -416,8 +416,8 @@ fn task5_unmatched_beam_registers_statue_hit() {
     sim.intro_lock_remaining = 0;
     sim.player = Some(Player::new_ready());
     sim.world.area = AreaId::from_raw(0);
-    sim.room = RoomState::load(0, 43, 0, 0, game_domain::ScrollDirection::Left).expect("Room2B");
-    sim.world.room = Some(game_domain::RoomKey::new(sim.world.area, 43));
+    sim.room = RoomState::load(0, 43, 0, 0, crate::ScrollDirection::Left).expect("Room2B");
+    sim.world.room = Some(crate::RoomKey::new(sim.world.area, 43));
     sim.doors = DoorSystem::new_with_history(
         &sim.room.doors,
         sim.room.active_page(),
@@ -425,7 +425,7 @@ fn task5_unmatched_beam_registers_statue_hit() {
         sim.world.viewport.map_y,
         &sim.item_history,
     );
-    sim.progress.record_boss_defeated(game_domain::StatueKind::Kraid);
+    sim.progress.record_boss_defeated(crate::StatueKind::Kraid);
     sim.statues.load(
         &sim.room.statues,
         &mut sim.progress,
@@ -447,7 +447,7 @@ fn task5_unmatched_beam_registers_statue_hit() {
     let _ = tick_with(&mut sim, Buttons::none());
     let kraid = sim
         .statues()
-        .slot(game_domain::StatueKind::Kraid)
+        .slot(crate::StatueKind::Kraid)
         .expect("Kraid statue active");
     assert_eq!(kraid.y, 95, "unmatched beam should consume as one statue hit");
     assert_eq!(kraid.is_hit, 0, "StartRaising clears is_hit every exit");
@@ -457,7 +457,7 @@ fn task5_unmatched_beam_registers_statue_hit() {
     sim.apply_scroll_after_tick(scroll, false);
     let kraid = sim
         .statues()
-        .slot(game_domain::StatueKind::Kraid)
+        .slot(crate::StatueKind::Kraid)
         .expect("Kraid statue active");
     assert_eq!(kraid.y, 95, "page activation must not reload statues");
 }
@@ -469,7 +469,7 @@ fn task6_energy_tank_history_and_progress_survive_area_switch() {
     player.set_abilities(AbilitySet::BOMBS.union(AbilitySet::LONG_BEAM));
     player.set_energy_tank_count(2);
     sim.player = Some(player);
-    sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+    sim.item_history.push(crate::ItemId::new(ItemKind::Bombs, 1, 2));
     sim.progress.record_boss_defeated(StatueKind::Kraid);
     sim.progress.mark_raised(StatueKind::Kraid);
 
@@ -492,7 +492,7 @@ fn task6_new_game_reset_clears_progress_history_tanks_and_delay() {
     assert_eq!(player.energy_tank_count(), 1);
     sim.player = Some(player);
     assert_eq!(sim.energy_tank_count(), 1);
-    sim.item_history.push(game_domain::ItemId::new(ItemKind::Bombs, 1, 2));
+    sim.item_history.push(crate::ItemId::new(ItemKind::Bombs, 1, 2));
     sim.progress.record_boss_defeated(StatueKind::Kraid);
     sim.enemies.mini_boss_kill_delay = 2;
 
@@ -559,7 +559,7 @@ fn vertical_scroll_preload_covers_multi_pixel_speed_window() {
         let mut state = player.scroll_state().clone();
         state.viewport.map_x = cell.0;
         state.viewport.map_y = cell.1;
-        state.viewport.direction = game_domain::ScrollDirection::Down;
+        state.viewport.direction = crate::ScrollDirection::Down;
         state.viewport.scroll_y = 0;
         player.set_scroll_state(state);
         player.position.y = 125; // scr_y=125，距 Down 阈值 132 还有 7 像素
@@ -985,15 +985,12 @@ fn task4_sound_engine_ticks_each_frame_and_resets() {
     assert!(sim.sound_frame().is_none());
     let _ = sim.tick(&none);
     let first = sim.sound_frame().expect("每帧应有 SoundFrame").clone();
-    assert_eq!(
-        first.writes.first(),
-        Some(&game_domain::sound::ToneWrite::FrameCounter(192))
-    );
+    assert_eq!(first.writes.first(), Some(&crate::sound::ToneWrite::FrameCounter(192)));
     assert!(sim.take_sound_frame().is_some());
     assert!(sim.sound_frame().is_none());
-    sim.submit_sound(game_domain::sound::SoundRequest::SfxInit {
-        channel: game_domain::sound::SfxChannel::Lead1,
-        id: game_domain::sound::SfxId::SamusJump,
+    sim.submit_sound(crate::sound::SoundRequest::SfxInit {
+        channel: crate::sound::SfxChannel::Lead1,
+        id: crate::sound::SfxId::SamusJump,
     });
     let _ = sim.tick(&none);
     assert_eq!(sim.sfx_used(), [1, 0, 0]);
@@ -1248,7 +1245,7 @@ fn task5_player_event_sfx_mapping_covers_beams_and_survival() {
     assert_eq!(
         player_event_sfx(
             PlayerEvent::Damaged {
-                health: game_domain::player::Health { energy: 1 }
+                health: crate::player::Health { energy: 1 }
             },
             none
         ),

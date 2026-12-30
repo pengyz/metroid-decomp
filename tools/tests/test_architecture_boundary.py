@@ -50,12 +50,12 @@ def test_scan_ignores_comments_and_strings_but_hits_code_identifiers(tmp_path: P
         "const C: char = 'n';\n"
         "fn f() { let vram = 1; }\n"
     )
-    _strict_lib(tmp_path, "crates/game-domain/src/lib.rs", body)
+    _strict_lib(tmp_path, "crates/game-core/src/lib.rs", body)
     report = arch.evaluate_architecture_boundary(tmp_path)
     assert report["state"] == "FAIL"
     hits = report["hits"]["strict"]
     assert [(h["path"], h["kind"], h["value"], h["count"]) for h in hits] == [
-        ("crates/game-domain/src/lib.rs", "identifier", "vram", 1)
+        ("crates/game-core/src/lib.rs", "identifier", "vram", 1)
     ]
     assert len(report["problems"]) == 1 and "vram" in report["problems"][0]
 
@@ -88,11 +88,11 @@ def test_strict_dir_hit_fails(tmp_path: Path) -> None:
     assert empty["state"] == "PASS" and empty["problems"] == []
 
     _strict_lib(tmp_path, "crates/game-render/src/lib.rs", "pub fn f() { let ppu = 1; }\n")
-    _strict_lib(tmp_path, "crates/game-engine/src/lib.rs", "pub fn g() { let vram = 1; }\n")
+    _strict_lib(tmp_path, "crates/game-core/src/lib.rs", "pub fn g() { let vram = 1; }\n")
     report = arch.evaluate_architecture_boundary(tmp_path)
     assert report["state"] == "FAIL"
     assert any("严格目录命中" in p and "ppu" in p for p in report["problems"])
-    assert any("严格目录命中" in p and "vram" in p and "game-engine" in p for p in report["problems"])
+    assert any("严格目录命中" in p and "vram" in p and "game-core" in p for p in report["problems"])
 
 
 def test_legacy_baseline_count_must_not_increase(tmp_path: Path) -> None:

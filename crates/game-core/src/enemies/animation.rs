@@ -120,7 +120,7 @@ pub fn advance_explosion_animation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::EnemyStatus;
+    use crate::EnemyStatus;
 
     #[test]
     fn facing_bit_uses_bit2_when_vertical() {

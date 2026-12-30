@@ -4,7 +4,8 @@ pub mod engine;
 pub mod music;
 pub mod sfx;
 pub mod state;
+mod types;
 
 pub use engine::{highest_bit, EngineOutput};
-pub use game_domain::sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 pub use state::{MusicBlock, MusicState, SfxState, SoundEngine};
+pub use types::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};

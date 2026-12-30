@@ -2,9 +2,9 @@ use super::*;
 use crate::ui::SaveFeedbackKind;
 use crate::view::screen_kind;
 use game_core::player::Player;
+use game_core::sound::ToneWrite;
 use game_core::InGamePhase;
-use game_domain::sound::ToneWrite;
-use game_domain::{
+use game_core::{
     check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernInput, ModernPose,
     ModernRules, PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData,
     ShotDirection,
@@ -121,13 +121,13 @@ fn session_forwards_modern_rules_and_input_default_off() {
     ) else {
         return;
     };
-    assert_eq!(session.modern_rules(), game_domain::ModernRules::off());
-    assert_eq!(session.modern_input(), game_domain::ModernInput::default());
-    session.set_modern_rules(game_domain::ModernRules::phase1());
-    session.set_modern_input(game_domain::ModernInput { diagonal_aim: true });
-    assert_eq!(session.modern_rules(), game_domain::ModernRules::phase1());
+    assert_eq!(session.modern_rules(), game_core::ModernRules::off());
+    assert_eq!(session.modern_input(), game_core::ModernInput::default());
+    session.set_modern_rules(game_core::ModernRules::phase1());
+    session.set_modern_input(game_core::ModernInput { diagonal_aim: true });
+    assert_eq!(session.modern_rules(), game_core::ModernRules::phase1());
     assert!(session.modern_input().diagonal_aim);
-    assert_eq!(session.sim().modern_rules(), game_domain::ModernRules::phase1());
+    assert_eq!(session.sim().modern_rules(), game_core::ModernRules::phase1());
     assert!(session.sim().modern_input().diagonal_aim);
 }
 
@@ -336,8 +336,8 @@ fn test_session() -> Option<SimSession> {
 }
 
 /// 由旧 RoomKey 探索列表 + 当前视口格构造小地图（房号→同房号全部屏幕格）。
-fn minimap_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> game_domain::Minimap {
-    let mut minimap = game_domain::Minimap::new();
+fn minimap_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> game_core::Minimap {
+    let mut minimap = game_core::Minimap::new();
     for room in rooms {
         if room.area != area {
             continue;
@@ -517,7 +517,7 @@ fn session_migrates_v1_snapshot_explored_rooms_to_screen_cells() {
         RoomKey::new(AreaId::from_raw(0), 10),
     ];
     let expected = minimap_for(snapshot.run.area, &rooms, snapshot.run.map_x, snapshot.run.map_y);
-    snapshot.world.minimap = game_domain::Minimap::new();
+    snapshot.world.minimap = game_core::Minimap::new();
     snapshot.world.legacy_explored = rooms;
     assert!(session.restore_snapshot(&snapshot));
 
@@ -553,7 +553,7 @@ fn session_minimap_marks_new_viewport_cell_after_step() {
     let mut snapshot = snapshot_with_full_player(false, 0);
     let area = snapshot.run.area;
     let other = MapCell::new(1, 2);
-    let mut minimap = game_domain::Minimap::new();
+    let mut minimap = game_core::Minimap::new();
     minimap.mark(area, other);
     snapshot.world.minimap = minimap;
     assert!(session.restore_snapshot(&snapshot));
@@ -574,7 +574,7 @@ fn session_uses_minimap_bitmap_as_authoritative() {
     let area = snapshot.run.area;
     let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
     let other = MapCell::new(0, 0);
-    let mut minimap = game_domain::Minimap::new();
+    let mut minimap = game_core::Minimap::new();
     minimap.mark(area, viewport);
     minimap.mark(area, other);
     snapshot.world.minimap = minimap;
@@ -601,7 +601,7 @@ fn session_migrates_legacy_explored_rooms_of_other_areas() {
     };
     let mut snapshot = snapshot_with_full_player(false, 0);
     let rooms = vec![RoomKey::new(AreaId::from_raw(1), 0)];
-    snapshot.world.minimap = game_domain::Minimap::new();
+    snapshot.world.minimap = game_core::Minimap::new();
     snapshot.world.legacy_explored = rooms;
     assert!(session.restore_snapshot(&snapshot));
 
@@ -633,7 +633,7 @@ fn session_restore_marks_current_viewport_cell_when_minimap_empty() {
         return;
     };
     let mut snapshot = snapshot_with_full_player(false, 0);
-    snapshot.world.minimap = game_domain::Minimap::new();
+    snapshot.world.minimap = game_core::Minimap::new();
     snapshot.world.legacy_explored = Vec::new();
     assert!(session.restore_snapshot(&snapshot));
 
@@ -662,7 +662,7 @@ fn session_step_marks_current_viewport_cell_idempotently() {
         return;
     };
     let mut snapshot = snapshot_with_full_player(false, 0);
-    snapshot.world.minimap = game_domain::Minimap::new();
+    snapshot.world.minimap = game_core::Minimap::new();
     snapshot.world.legacy_explored = Vec::new();
     assert!(session.restore_snapshot(&snapshot));
     let neutral = input_from_pads(0, 0);

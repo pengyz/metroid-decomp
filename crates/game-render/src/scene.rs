@@ -1,6 +1,6 @@
 //! 中立场景图元：背景网格、精灵、叠加层、宽视口取景输入与成帧结果。
 
-use game_domain::TileRef;
+use game_core::TileRef;
 
 use crate::view::PageGrid;
 

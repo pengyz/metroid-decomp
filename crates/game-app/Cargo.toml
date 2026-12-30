@@ -7,6 +7,5 @@ description = "应用装配层（SimSession/ModernDriver/SceneView 投影），�
 [dependencies]
 game-platform = { path = "../game-platform" }
 game-core = { path = "../game-core" }
-game-domain = { path = "../game-domain" }
 game-data = { path = "../game-data" }
 game-render = { path = "../game-render" }

@@ -7,8 +7,8 @@
 use crate::sound::music;
 use crate::sound::sfx::{length_for_id, request_slot};
 use crate::sound::state::{bit_value, clear_sounds, tone_for_channel, SfxState, SoundEngine};
+use crate::sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 use game_data::assets;
-use game_domain::sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 
 #[derive(Debug, Clone, Default)]
 pub struct EngineOutput {
@@ -874,7 +874,7 @@ impl SoundEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_domain::sound::SoundRequest;
+    use crate::sound::SoundRequest;
 
     fn tone_summary(frame: &SoundFrame) -> Vec<ToneWrite> {
         frame.writes.clone()

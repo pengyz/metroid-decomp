@@ -1,6 +1,6 @@
 //! Skree 爆体弹池（4 槽 × 4 字节）与更新内碰撞。
 
-use game_domain::DamageSource;
+use crate::DamageSource;
 
 use super::ai::AiOutcome;
 use super::framework::{apply_speed_to_position_parts, AiCall};
@@ -120,8 +120,8 @@ pub(super) fn ai_skree(call: &mut AiCall<'_, '_>) -> Result<AiOutcome, EnemyRunE
 mod tests {
     use super::*;
     use crate::enemies::state::RngState;
-    use game_domain::PlayerAction;
-    use game_domain::{AbilitySet, Facing, Position, RoomCell, RoomLayout, ScrollDirection, TileRef};
+    use crate::PlayerAction;
+    use crate::{AbilitySet, Facing, Position, RoomCell, RoomLayout, ScrollDirection, TileRef};
 
     fn grid() -> RoomLayout {
         RoomLayout {

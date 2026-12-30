@@ -4,8 +4,8 @@
 //! 16 字节面；`+6` 的三名（`chunkyExplosionTimer` / `movementInstrIndex` /
 //! `speedSubPixelY`）是同一字节的别名，由 `shared_work_byte` 单字段保存，经方法按语义读写。
 
+use crate::EnemyStatus;
 use game_data::enemy::EnemyAi;
-use game_domain::EnemyStatus;
 
 /// 敌槽数量（规格 §3.1）。
 pub const ENEMY_SLOT_COUNT: usize = 6;

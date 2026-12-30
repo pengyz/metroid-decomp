@@ -59,7 +59,7 @@ mod tests {
     use super::*;
     use crate::enemies::state::RngState;
     use crate::enemies::EnemyFrameContext;
-    use game_domain::{RoomLayout, ScrollDirection};
+    use crate::{RoomLayout, ScrollDirection};
 
     fn layout() -> RoomLayout {
         RoomLayout {
