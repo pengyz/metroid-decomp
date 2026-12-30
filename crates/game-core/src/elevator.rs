@@ -11,17 +11,14 @@ use crate::player::{Player, HALF_WIDTH};
 use crate::room::RoomState;
 use crate::scroll::ScrollState;
 
+pub use crate::solid::{ElevatorSolid, ELEVATOR_HALF_HEIGHT, ELEVATOR_HALF_WIDTH};
+
 /// 电梯槽初始横坐标（旧 `Elevator.x=$80`）。
 pub const ELEVATOR_START_X: u8 = 128;
 /// 电梯槽初始/到站纵坐标（旧 `Elevator.y=$83`）。
 pub const ELEVATOR_START_Y: u8 = 131;
 /// 乘客居中后的玩家纵坐标（旧 `Samus.y=112`）。
 pub const PLAYER_CENTER_Y: i32 = 112;
-/// 电梯半高（碰撞站顶判定；`ObjFrame_Elevator` 帧数据半径字节 `$04`，见
-/// `refs/m1disasm/SRC/common_sprite_data.asm:1070`，不是渲染精灵高度的一半）。
-pub const ELEVATOR_HALF_HEIGHT: u8 = 4;
-/// 电梯半宽（碰撞站顶判定；`ObjFrame_Elevator` 帧数据半径字节 `$10`）。
-pub const ELEVATOR_HALF_WIDTH: u8 = 16;
 /// 下行滚动触发阈值（旧 `Samus.y-ScrollY >= $84`）。
 pub const SCROLL_DOWN_TRIGGER: u8 = 132;
 /// 上行滚动触发阈值（旧 `Samus.y-ScrollY < $64`）。
@@ -129,16 +126,6 @@ pub fn decode_destination(elevator_type: u8) -> ElevatorDestination {
     } else {
         ElevatorDestination::Area(AreaId::from_raw(elevator_type & 15))
     }
-}
-
-/// 电梯实体碰撞面（玩家物理视角）：旧 `SamusCollisionWithSolidEntities 07:D976`
-/// 电梯段用的最小几何投影（中心坐标；半径固定 `ObjFrame_Elevator` 半径字节 4/16）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ElevatorSolid {
-    /// 电梯中心 x。
-    pub position_x: u8,
-    /// 电梯中心 y。
-    pub position_y: u8,
 }
 
 /// 电梯系统（Sim 持有）：运行时状态、调色板/NMI 语义影子与待处理换区。

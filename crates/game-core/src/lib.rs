@@ -19,6 +19,7 @@ pub mod projectile;
 pub mod room;
 pub mod scroll;
 pub mod sim;
+pub mod solid;
 pub mod sound;
 pub mod statues;
 pub mod tile_blast;

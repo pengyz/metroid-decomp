@@ -15,8 +15,8 @@ use game_domain::{
     ModernRules, PlayerAction, Position, RoomLayout, ScrollDirection,
 };
 
-use crate::elevator::{ElevatorSolid, ELEVATOR_HALF_HEIGHT, ELEVATOR_HALF_WIDTH};
 use crate::scroll::ScrollState;
+use crate::solid::{ElevatorSolid, ELEVATOR_HALF_HEIGHT, ELEVATOR_HALF_WIDTH};
 use game_data::assets;
 /// 水平加速度（Q8.8/256 单位）。
 pub const RUN_ACCEL: i8 = 48;
