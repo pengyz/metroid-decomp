@@ -1,14 +1,15 @@
 //! 会话存档：快照构造、恢复与存储槽读写。
 
+use game_core::content::installed_content_pack;
 use game_core::Camera;
-use game_core::{check_slot, MapCell, Mode, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData};
+use game_core::{check_slot, MapCell, Mode, RunState, SaveError, SaveSnapshotV4, SaveStorage, SaveWorldData};
 
 use super::SimSession;
 
 impl SimSession {
     /// 当前状态的可持久化快照（仅游戏内稳定态：房间/玩家存在且不在载房/门过渡/
     /// 电梯运行/等待计时/入场锁/Tourian 逃逸计时中）。
-    pub fn snapshot(&self) -> Option<SaveSnapshotV3> {
+    pub fn snapshot(&self) -> Option<SaveSnapshotV4> {
         if !self.sim.is_stable_for_snapshot() {
             return None;
         }
@@ -16,7 +17,7 @@ impl SimSession {
         let world = self.sim.world();
         let room = world.room?;
         let progress = self.sim.progress();
-        Some(SaveSnapshotV3::from_parts(
+        Some(SaveSnapshotV4::from_parts(
             SaveWorldData {
                 kraid_status: progress.kraid_status(),
                 ridley_status: progress.ridley_status(),
@@ -31,11 +32,6 @@ impl SimSession {
                 room,
                 map_x: world.viewport.map_x,
                 map_y: world.viewport.map_y,
-                scroll_x: world.viewport.scroll_x,
-                scroll_y: world.viewport.scroll_y,
-                display_page: world.scroll.display_page,
-                direction: world.viewport.direction,
-                scroll_blocks: world.scroll.scroll_blocks,
                 paused: self.sim.paused(),
                 player: player.export_snapshot(),
                 camera_x: self.camera.position_x,
@@ -45,7 +41,7 @@ impl SimSession {
     }
 
     /// 从快照恢复会话（重建仿真房间/玩家/相机/进度；失败不改状态）。
-    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV3) -> bool {
+    pub fn restore_snapshot(&mut self, snapshot: &SaveSnapshotV4) -> bool {
         if !self.sim.restore_snapshot(snapshot) {
             return false;
         }
@@ -99,7 +95,10 @@ impl SimSession {
         let Some(bytes) = storage.load_slot(slot)? else {
             return Ok(false);
         };
-        let snapshot = SaveSnapshotV3::decode(&bytes)?;
+        let snapshot = SaveSnapshotV4::decode(&bytes)?;
+        if let Some(pack) = installed_content_pack() {
+            snapshot.validate_against(&pack)?;
+        }
         if self.restore_snapshot(&snapshot) {
             Ok(true)
         } else {

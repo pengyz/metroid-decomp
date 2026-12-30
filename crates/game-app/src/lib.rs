@@ -14,7 +14,7 @@ pub mod view;
 pub use content::{install_content_pack_from_path, load_content_pack};
 pub use driver::ModernDriver;
 pub use game_core::save::{
-    check_slot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
+    check_slot, RunState, SaveError, SaveSnapshotV4, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
 };
 pub use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID};
 pub use game_core::{AreaId, MapCell, Minimap, ModernInput, RoomKey};

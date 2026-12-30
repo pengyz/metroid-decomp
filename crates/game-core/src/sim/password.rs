@@ -5,23 +5,25 @@ use super::*;
 impl Sim {
     /// 由存档快照重建游戏内会话（P0-4）：按快照恢复区域/房间/玩家/相机与房间系统。
     ///
-    /// 只恢复语义快照字段（房间、玩家位置/动作/朝向/能量/能力/导弹、相机偏移、
-    /// 显示页与方向）；房间瞬态（敌人/门/弹幕/计时器）按新载入房间重置。
-    /// 快照 `room.area` 必须等于 `area`、目标房间数据须可用；失败返回 `false`
-    /// 且不修改当前状态。
-    pub fn restore_snapshot(&mut self, snapshot: &crate::SaveSnapshotV3) -> bool {
+    /// 只恢复语义快照字段（房间、玩家位置/动作/朝向/能量/能力/导弹、现代相机偏移）；
+    /// v4 不保存 NES viewport 的 scroll/display_page/direction/scroll_blocks，恢复时
+    /// 由当前内容包与房间门数据规范化重建（scroll=0、display_page=0、direction=Left）。
+    /// 房间瞬态（敌人/门/弹幕/计时器）按新载入房间重置。
+    /// 快照 `room.area` 必须等于 `area`、目标房间数据须可用（安装内容包时还须通过
+    /// 内容包房间/地图格映射校验）；失败返回 `false` 且不修改当前状态。
+    pub fn restore_snapshot(&mut self, snapshot: &crate::SaveSnapshotV4) -> bool {
         if snapshot.run.room.area != snapshot.run.area {
             return false;
         }
-        if snapshot.run.scroll_x > u16::from(u8::MAX)
-            || snapshot.run.scroll_y >= u16::from(crate::scroll::SCREEN_HEIGHT)
-            || snapshot.run.display_page > 1
-        {
-            return false;
+        if let Some(pack) = crate::content::installed_content_pack() {
+            if snapshot.validate_against(&pack).is_err() {
+                return false;
+            }
         }
         let area = snapshot.run.area;
         let room_no = snapshot.run.room.index;
-        let direction = snapshot.run.direction;
+        // v4 不再保存 NES 视口页/滚动语义：恢复时按现代内容规范化初始化。
+        let direction = crate::scroll::ScrollDirection::Left;
         let Some(room_state) = RoomState::load(area.raw(), room_no, snapshot.run.map_x, snapshot.run.map_y, direction)
         else {
             return false;
@@ -53,15 +55,13 @@ impl Sim {
         self.room_load_window = None;
         self.world.area = area;
         self.world.viewport = crate::Viewport {
-            scroll_x: snapshot.run.scroll_x,
-            scroll_y: snapshot.run.scroll_y,
+            scroll_x: 0,
+            scroll_y: 0,
             map_x: snapshot.run.map_x,
             map_y: snapshot.run.map_y,
             direction,
         };
         self.world.scroll = crate::scroll::ScrollRuntime::new(direction);
-        self.world.scroll.display_page = snapshot.run.display_page;
-        self.world.scroll.scroll_blocks = snapshot.run.scroll_blocks;
         self.world.door = None;
         self.room = room_state;
         self.world.room = Some(snapshot.run.room);
@@ -123,15 +123,13 @@ impl Sim {
         self.mother_brain_status = 0;
         self.end_timer_high_byte = 255;
         self.draw_scroll = DrawScroll {
-            scroll_x: snapshot.run.scroll_x as u8,
-            scroll_y: snapshot.run.scroll_y as u8,
+            scroll_x: self.world.viewport.scroll_x as u8,
+            scroll_y: self.world.viewport.scroll_y as u8,
             display_page: self.world.scroll.display_page,
         };
         self.reload_tourian_for_room();
         // 门滚动块与 Tourian 逃逸无敌派生值在重建流程中被重置/同步；
-        // 读档后再按快照恢复玩家侧值（Tourian 逃逸状态是瞬态不入快照，
-        // 下一次 tick 会再次由 Tourian 派生）。
-        self.world.scroll.scroll_blocks = snapshot.run.scroll_blocks;
+        // 读档门滚动块来自当前房间门数据重新计算的规则（v4 不保存旧页门挡字）。
         if let Some(player) = self.player.as_mut() {
             let viewport = self.world.viewport;
             let runtime = self.world.scroll.clone();

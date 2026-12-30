@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "task": "Task 5D SaveSnapshotV4 migration",
+  "note": "v1/v2/v3 legacy snapshots must decode to SaveSnapshotV4 preserving area/room/cell and semantic fields while dropping NES viewport fields.",
+  "cases": [
+    { "area": 0, "room": 9, "map_x": 3, "map_y": 14, "kind": "area_start_save_point", "label": "Brinstar 起始/存档点", "on_elevator": false },
+    { "area": 0, "room": 11, "map_x": 22, "map_y": 11, "kind": "elevator_room", "label": "Brinstar 电梯房", "on_elevator": true },
+    { "area": 1, "room": 2, "map_x": 22, "map_y": 13, "kind": "area_start_save_point", "label": "Norfair 起始/存档点", "on_elevator": false },
+    { "area": 1, "room": 5, "map_x": 25, "map_y": 22, "kind": "elevator_room", "label": "Norfair 电梯房", "on_elevator": true },
+    { "area": 2, "room": 2, "map_x": 7, "map_y": 20, "kind": "area_start_save_point", "label": "Kraid 起始/存档点", "on_elevator": false },
+    { "area": 2, "room": 28, "map_x": 7, "map_y": 18, "kind": "elevator_room", "label": "Kraid 电梯房", "on_elevator": true },
+    { "area": 3, "room": 14, "map_x": 3, "map_y": 4, "kind": "area_start_save_point", "label": "Tourian 起始/存档点", "on_elevator": false },
+    { "area": 4, "room": 2, "map_x": 25, "map_y": 24, "kind": "area_start_save_point", "label": "Ridley 起始/存档点", "on_elevator": false }
+  ]
+}

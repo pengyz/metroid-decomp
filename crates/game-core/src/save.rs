@@ -11,6 +11,13 @@
 //! v3：地图探索持久化为每区域 32×32 小地图位图（`Minimap`）；v1/v2 旧档仍可读入
 //! （v2 的屏幕格按 `run.area` 迁入小地图，其余区的房间列表保留在 `legacy_explored`；
 //! 由会话按世界图展开）。
+//!
+//! v4（现代语义）：快照带内容包 `content_schema_version`，不再保存 NES viewport 的
+//! `scroll_x/scroll_y/display_page/direction/scroll_blocks` 字段（读档时由当前内容包
+//! 规范化视口）；保留玩家/能力/道具/能量罐/导弹罐/进度事件/小地图/当前区域与房间格
+//! 及现代暂停/相机状态。v1/v2/v3 旧档仍可读入并迁移为 v4（丢弃视口页/滚动字段，
+//! 其余语义字段保留）；加载时按当前内容包校验房间/地图格是否仍可映射，不可映射时
+//! 返回显式错误。
 
 use crate::ability::AbilitySet;
 use crate::ids::{AreaId, RoomKey};
@@ -21,8 +28,10 @@ use crate::world::{MapCell, Minimap, MINIMAP_AREAS, MINIMAP_SIZE};
 
 /// 快照文件 magic（4 字节）。
 pub const SAVE_MAGIC: [u8; 4] = *b"MDSV";
-/// 快照格式 schema 版本（v3：小地图探索位图）。
-pub const SAVE_SCHEMA_VERSION: u16 = 3;
+/// 快照格式 schema 版本（v4：现代语义快照 + 内容 schema 版本；不保存 NES viewport 页/滚动字段）。
+pub const SAVE_SCHEMA_VERSION: u16 = 4;
+/// 旧版 v3 快照 schema 版本（只读迁移：每区域 32×32 小地图位图；v4 迁移丢弃视口页/滚动字段）。
+pub const SAVE_SCHEMA_VERSION_V3: u16 = 3;
 /// 旧版 v2 快照 schema 版本（只读迁移：RoomKey 列表 + 屏幕级已探索世界格列表）。
 pub const SAVE_SCHEMA_VERSION_V2: u16 = 2;
 /// 旧版 v1 快照 schema 版本（只读迁移：RoomKey 已探索房间列表，无屏幕格）。
@@ -81,6 +90,12 @@ pub enum SaveError {
     InvalidDoorDirection(i8),
     /// 槽位越界。
     SlotOutOfRange(u8),
+    /// 存档引用的内容包 schema 版本不受支持。
+    UnsupportedContentSchema(u32),
+    /// 存档房间在当前内容包中不存在（旧档无法映射）。
+    UnknownRoom { area: u8, room: u8 },
+    /// 存档的当前地图格与内容包房间不对应（无法映射）。
+    RoomCellMismatch { area: u8, room: u8, map_x: u8, map_y: u8 },
     /// 平台存储错误。
     Storage(String),
 }
@@ -105,6 +120,19 @@ impl std::fmt::Display for SaveError {
             Self::InvalidDoorData(v) => write!(f, "存档门通道非法：{v}"),
             Self::InvalidDoorDirection(v) => write!(f, "存档门方向非法：{v}"),
             Self::SlotOutOfRange(slot) => write!(f, "存档槽位越界：{slot}"),
+            Self::UnsupportedContentSchema(v) => write!(f, "存档内容 schema 版本不支持：{v}"),
+            Self::UnknownRoom { area, room } => write!(f, "存档房间在当前内容中不存在：area {area}, room {room}"),
+            Self::RoomCellMismatch {
+                area,
+                room,
+                map_x,
+                map_y,
+            } => {
+                write!(
+                    f,
+                    "存档房间无法映射到当前内容：area {area}, room {room}, cell ({map_x}, {map_y})"
+                )
+            }
             Self::Storage(msg) => write!(f, "存档存储错误：{msg}"),
         }
     }
@@ -161,7 +189,10 @@ impl SaveWorldData {
     }
 }
 
-/// 存档运行态层（当前房间/玩家/相机/门滚动瞬态）。
+/// 存档运行态层（当前区域/房间/玩家/现代相机）。
+///
+/// v4 起不包含 NES viewport 的 scroll/display_page/direction/scroll_blocks 字段：
+/// 这些是旧渲染页语义，恢复时由当前内容包与房间门数据规范化重建。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunState {
     /// 区域。
@@ -172,16 +203,6 @@ pub struct RunState {
     pub map_x: u8,
     /// 世界图格纵坐标。
     pub map_y: u8,
-    /// 相机/视野横向世界像素偏移（0..=255）。
-    pub scroll_x: u16,
-    /// 相机/视野纵向世界像素偏移（0..=239）。
-    pub scroll_y: u16,
-    /// 显示页位（0/1）。
-    pub display_page: u8,
-    /// 滚动方向。
-    pub direction: ScrollDirection,
-    /// 两页名表门挡字。
-    pub scroll_blocks: [u8; 2],
     /// 暂停状态。
     pub paused: bool,
     /// 玩家状态快照。
@@ -192,20 +213,26 @@ pub struct RunState {
     pub camera_y: u16,
 }
 
-/// 版本 3 的存档快照（语义字段，非机器内存映射）：世界数据与运行态分层。
+/// 版本 4 的存档快照（现代语义字段，非机器内存映射）：世界数据、运行态与内容 schema 版本。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SaveSnapshotV3 {
+pub struct SaveSnapshotV4 {
+    /// 存档写入时的内容包 schema 版本（`content_schema_version`）。
+    pub content_schema_version: u32,
     /// 跨房间持久的世界数据。
     pub world: SaveWorldData,
     /// 当前运行态。
     pub run: RunState,
 }
 
-impl SaveSnapshotV3 {
-    /// 由世界数据与运行态组成快照。
+impl SaveSnapshotV4 {
+    /// 由世界数据与运行态组成快照（内容 schema 版本取当前 `CONTENT_SCHEMA_VERSION`）。
     #[must_use]
     pub fn from_parts(world: SaveWorldData, run: RunState) -> Self {
-        Self { world, run }
+        Self {
+            content_schema_version: crate::content::CONTENT_SCHEMA_VERSION,
+            world,
+            run,
+        }
     }
 
     /// 跨房间持久的世界数据。
@@ -218,6 +245,39 @@ impl SaveSnapshotV3 {
     #[must_use]
     pub fn run(&self) -> &RunState {
         &self.run
+    }
+
+    /// 按当前内容包校验存档引用的当前房间与地图格是否仍可映射。
+    ///
+    /// 旧档迁移（v1/v2/v3→v4）后的房间若在当前内容中被删除、或所在格不再对应
+    /// 该房间实例，返回显式错误（`UnknownRoom` / `RoomCellMismatch`）。
+    pub fn validate_against(&self, pack: &crate::content::ContentPack) -> Result<(), SaveError> {
+        let key = self.run.room;
+        if pack.room(key).is_none() {
+            return Err(SaveError::UnknownRoom {
+                area: key.area.raw(),
+                room: key.index,
+            });
+        }
+        if let Some(grid) = pack.grid(key.area) {
+            let cell = grid
+                .cell(self.run.map_x, self.run.map_y)
+                .ok_or(SaveError::RoomCellMismatch {
+                    area: key.area.raw(),
+                    room: key.index,
+                    map_x: self.run.map_x,
+                    map_y: self.run.map_y,
+                })?;
+            if cell.instance.as_ref().map(|instance| instance.room) != Some(key) {
+                return Err(SaveError::RoomCellMismatch {
+                    area: key.area.raw(),
+                    room: key.index,
+                    map_x: self.run.map_x,
+                    map_y: self.run.map_y,
+                });
+            }
+        }
+        Ok(())
     }
 }
 
@@ -348,25 +408,172 @@ fn encode_player(player: &PlayerSnapshot, payload: &mut Vec<u8>) {
     payload.push(player.frame_count);
 }
 
-impl SaveSnapshotV3 {
+fn decode_player(r: &mut Reader) -> Result<PlayerSnapshot, SaveError> {
+    let px = i32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+    let py = i32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+    let action_raw = r.take(1)?[0];
+    let action = action_from_u8(action_raw).ok_or(SaveError::InvalidAction(action_raw))?;
+    let facing_raw = r.take(1)?[0];
+    let facing = facing_from_u8(facing_raw).ok_or(SaveError::InvalidFacing(facing_raw))?;
+    let energy = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+    let energy_tank_count = r.take(1)?[0];
+    let abilities = AbilitySet::from_bits(u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]));
+    let missiles = r.take(1)?[0];
+    let max_missiles = r.take(1)?[0];
+    let missile_mode = r.take(1)?[0] != 0;
+    let invulnerable_frames = r.take(1)?[0];
+    let story_invulnerable = r.take(1)?[0] != 0;
+    let knockback_raw = r.take(1)?[0];
+    let knockback_dir = knockback_from_u8(knockback_raw).ok_or(SaveError::InvalidKnockbackFacing(knockback_raw))?;
+    let knockback_flicker = r.take(1)?[0] != 0;
+    let hit_pending = r.take(1)?[0] != 0;
+    let death_frame_counter = r.take(1)?[0];
+    let explode_draw_counter = r.take(1)?[0];
+    let suppress_invincibility_blink = r.take(1)?[0] != 0;
+    let low_health_beep = r.take(1)?[0] != 0;
+    let on_elevator = r.take(1)?[0] != 0;
+    let in_lava = r.take(1)?[0] != 0;
+    let door_data = r.take(1)?[0];
+    if door_data > 2 {
+        return Err(SaveError::InvalidDoorData(door_data));
+    }
+    let door_direction = r.take(1)?[0] as i8;
+    if door_direction != 1 && door_direction != -1 {
+        return Err(SaveError::InvalidDoorDirection(door_direction));
+    }
+    let radius_y = r.take(1)?[0];
+    let physics_active = r.take(1)?[0] != 0;
+    let load_consumed_frame = r.take(1)?[0] != 0;
+    let load_deferred_horz_px = i16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+    let vertical_page_flip = r.take(1)?[0] != 0;
+    let velocity_x_int = r.take(1)?[0];
+    let velocity_x_frac = r.take(1)?[0];
+    let velocity_y_int = r.take(1)?[0];
+    let velocity_y_frac = r.take(1)?[0];
+    let accel_x = r.take(1)?[0] as i8;
+    let accel_y = r.take(1)?[0] as i8;
+    let subpixel_x = r.take(1)?[0];
+    let subpixel_y = r.take(1)?[0];
+    let jump_displacement = r.take(1)?[0];
+    let max_speed_source = r.take(1)?[0];
+    let anim_reset = r.take(1)?[0];
+    let anim_index = r.take(1)?[0];
+    let anim_delay = r.take(1)?[0];
+    let anim_frame = r.take(1)?[0];
+    let on_ground = r.take(1)?[0] != 0;
+    let walk_sound_delay = r.take(1)?[0];
+    let death_complete = r.take(1)?[0] != 0;
+    let frame_count = r.take(1)?[0];
+    Ok(PlayerSnapshot {
+        position: Position { x: px, y: py },
+        action,
+        facing,
+        energy,
+        energy_tank_count,
+        abilities,
+        missiles,
+        max_missiles,
+        missile_mode,
+        invulnerable_frames,
+        story_invulnerable,
+        knockback_dir,
+        knockback_flicker,
+        hit_pending,
+        death_frame_counter,
+        explode_draw_counter,
+        suppress_invincibility_blink,
+        low_health_beep,
+        on_elevator,
+        in_lava,
+        door_data,
+        door_direction,
+        radius_y,
+        physics_active,
+        load_consumed_frame,
+        load_deferred_horz_px,
+        vertical_page_flip,
+        velocity_x_int,
+        velocity_x_frac,
+        velocity_y_int,
+        velocity_y_frac,
+        accel_x,
+        accel_y,
+        subpixel_x,
+        subpixel_y,
+        jump_displacement,
+        max_speed_source,
+        anim_reset,
+        anim_index,
+        anim_delay,
+        anim_frame,
+        on_ground,
+        walk_sound_delay,
+        death_complete,
+        frame_count,
+    })
+}
+
+fn decode_world_tail(r: &mut Reader) -> Result<(u8, u8, bool, Vec<ItemId>, u8, u16, u16), SaveError> {
+    let kraid_status = r.take(1)?[0];
+    let ridley_status = r.take(1)?[0];
+    let bridge_spawned = r.take(1)?[0] != 0;
+    let item_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+    if item_len > MAX_ITEMS {
+        return Err(SaveError::InvalidItemHistory);
+    }
+    if (item_len as usize).saturating_mul(3) > r.remaining() {
+        return Err(SaveError::Truncated);
+    }
+    let mut item_history = Vec::with_capacity(item_len as usize);
+    for _ in 0..item_len {
+        let kind_raw = r.take(1)?[0];
+        let item_x = r.take(1)?[0];
+        let item_y = r.take(1)?[0];
+        let kind = ItemKind::try_from_u8(kind_raw).ok_or(SaveError::InvalidItemHistory)?;
+        item_history.push(ItemId::new(kind, item_x, item_y));
+    }
+    let missile_tanks = r.take(1)?[0];
+    let camera_x = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+    let camera_y = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+    Ok((
+        kraid_status,
+        ridley_status,
+        bridge_spawned,
+        item_history,
+        missile_tanks,
+        camera_x,
+        camera_y,
+    ))
+}
+
+fn decode_minimap(r: &mut Reader) -> Result<Minimap, SaveError> {
+    let mut rows = [[0u32; MINIMAP_SIZE]; MINIMAP_AREAS];
+    for area_rows in rows.iter_mut() {
+        for row in area_rows.iter_mut() {
+            let b = r.take(4)?;
+            *row = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        }
+    }
+    Ok(Minimap::from_rows(rows))
+}
+
+impl SaveSnapshotV4 {
     /// 编码为字节（magic + 版本 + 长度 + 载荷 + CRC32）。
     ///
-    /// 超出上限的已探索房间/道具历史尾部不写入，保证输出始终可被 `decode` 接受。
+    /// v4 载荷：内容 schema 版本、当前区域/房间/地图格/暂停、玩家快照、世界进度
+    /// （Kraid/Ridley/桥/道具历史/导弹罐）、现代相机偏移、每区域 32×32 小地图位图。
+    /// 不再写入 NES viewport 的 scroll/display_page/direction/scroll_blocks 字段；
+    /// 超出上限的道具历史尾部不写入，保证输出始终可被 `decode` 接受。
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let run = &self.run;
         let world = &self.world;
         let mut payload = Vec::new();
+        payload.extend_from_slice(&self.content_schema_version.to_le_bytes());
         payload.push(run.area.raw());
         payload.push(run.room.index);
         payload.push(run.map_x);
         payload.push(run.map_y);
-        payload.extend_from_slice(&run.scroll_x.to_le_bytes());
-        payload.extend_from_slice(&run.scroll_y.to_le_bytes());
-        payload.push(run.display_page);
-        payload.push(run.direction.code());
-        payload.push(run.scroll_blocks[0]);
-        payload.push(run.scroll_blocks[1]);
         payload.push(u8::from(run.paused));
         encode_player(&run.player, &mut payload);
         payload.push(world.kraid_status);
@@ -398,7 +605,8 @@ impl SaveSnapshotV3 {
         out
     }
 
-    /// 从字节解码；损坏、截断、未知版本或字段越界返回错误而不 panic。
+    /// 从字节解码；v1/v2/v3 旧档迁移为 v4（丢弃 NES viewport 页/滚动字段），
+    /// 损坏、截断、未知版本或字段越界返回错误而不 panic。
     pub fn decode(bytes: &[u8]) -> Result<Self, SaveError> {
         if bytes.len() < 4 {
             return Err(if SAVE_MAGIC.starts_with(bytes) {
@@ -414,7 +622,7 @@ impl SaveSnapshotV3 {
             return Err(SaveError::Truncated);
         }
         let version = u16::from_le_bytes([bytes[4], bytes[5]]);
-        if version != SAVE_SCHEMA_VERSION && version != SAVE_SCHEMA_VERSION_V2 && version != SAVE_SCHEMA_VERSION_V1 {
+        if !(SAVE_SCHEMA_VERSION_V1..=SAVE_SCHEMA_VERSION).contains(&version) {
             return Err(SaveError::UnsupportedVersion(version));
         }
         let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
@@ -436,6 +644,49 @@ impl SaveSnapshotV3 {
         }
         let payload = &bytes[10..10 + payload_len];
         let mut r = Reader { bytes: payload, pos: 0 };
+        if version == SAVE_SCHEMA_VERSION {
+            let content_schema_version =
+                u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
+            if content_schema_version != crate::content::CONTENT_SCHEMA_VERSION {
+                return Err(SaveError::UnsupportedContentSchema(content_schema_version));
+            }
+            let area_raw = r.take(1)?[0];
+            let room_index = r.take(1)?[0];
+            let map_x = r.take(1)?[0];
+            let map_y = r.take(1)?[0];
+            let paused = r.take(1)?[0] != 0;
+            let player = decode_player(&mut r)?;
+            let tail = decode_world_tail(&mut r)?;
+            let minimap = decode_minimap(&mut r)?;
+            if r.pos != payload.len() {
+                return Err(SaveError::BadLength);
+            }
+            let area = AreaId::from_raw(area_raw);
+            let room = RoomKey::new(area, room_index);
+            return Ok(Self {
+                content_schema_version,
+                world: SaveWorldData {
+                    kraid_status: tail.0,
+                    ridley_status: tail.1,
+                    bridge_spawned: tail.2,
+                    item_history: tail.3,
+                    missile_tanks: tail.4,
+                    minimap,
+                    legacy_explored: Vec::new(),
+                },
+                run: RunState {
+                    area,
+                    room,
+                    map_x,
+                    map_y,
+                    paused,
+                    player,
+                    camera_x: tail.5,
+                    camera_y: tail.6,
+                },
+            });
+        }
+        // v1/v2/v3 旧档：保留视图字段做合法性校验后丢弃（v4 不再持有 NES 视口页/滚动语义）。
         let area_raw = r.take(1)?[0];
         let room_index = r.take(1)?[0];
         let map_x = r.take(1)?[0];
@@ -453,97 +704,16 @@ impl SaveSnapshotV3 {
             return Err(SaveError::InvalidDisplayPage(display_page));
         }
         let direction_code = r.take(1)?[0];
-        let direction =
+        let _legacy_direction =
             ScrollDirection::from_code(direction_code).ok_or(SaveError::InvalidDirection(direction_code))?;
-        let scroll_blocks = [r.take(1)?[0], r.take(1)?[0]];
+        let _legacy_scroll_blocks = [r.take(1)?[0], r.take(1)?[0]];
         let paused = r.take(1)?[0] != 0;
-        let px = i32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
-        let py = i32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
-        let action_raw = r.take(1)?[0];
-        let action = action_from_u8(action_raw).ok_or(SaveError::InvalidAction(action_raw))?;
-        let facing_raw = r.take(1)?[0];
-        let facing = facing_from_u8(facing_raw).ok_or(SaveError::InvalidFacing(facing_raw))?;
-        let energy = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
-        let energy_tank_count = r.take(1)?[0];
-        let abilities = AbilitySet::from_bits(u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]));
-        let missiles = r.take(1)?[0];
-        let max_missiles = r.take(1)?[0];
-        let missile_mode = r.take(1)?[0] != 0;
-        let invulnerable_frames = r.take(1)?[0];
-        let story_invulnerable = r.take(1)?[0] != 0;
-        let knockback_raw = r.take(1)?[0];
-        let knockback_dir = knockback_from_u8(knockback_raw).ok_or(SaveError::InvalidKnockbackFacing(knockback_raw))?;
-        let knockback_flicker = r.take(1)?[0] != 0;
-        let hit_pending = r.take(1)?[0] != 0;
-        let death_frame_counter = r.take(1)?[0];
-        let explode_draw_counter = r.take(1)?[0];
-        let suppress_invincibility_blink = r.take(1)?[0] != 0;
-        let low_health_beep = r.take(1)?[0] != 0;
-        let on_elevator = r.take(1)?[0] != 0;
-        let in_lava = r.take(1)?[0] != 0;
-        let door_data = r.take(1)?[0];
-        if door_data > 2 {
-            return Err(SaveError::InvalidDoorData(door_data));
-        }
-        let door_direction = r.take(1)?[0] as i8;
-        if door_direction != 1 && door_direction != -1 {
-            return Err(SaveError::InvalidDoorDirection(door_direction));
-        }
-        let radius_y = r.take(1)?[0];
-        let physics_active = r.take(1)?[0] != 0;
-        let load_consumed_frame = r.take(1)?[0] != 0;
-        let load_deferred_horz_px = i16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
-        let vertical_page_flip = r.take(1)?[0] != 0;
-        let velocity_x_int = r.take(1)?[0];
-        let velocity_x_frac = r.take(1)?[0];
-        let velocity_y_int = r.take(1)?[0];
-        let velocity_y_frac = r.take(1)?[0];
-        let accel_x = r.take(1)?[0] as i8;
-        let accel_y = r.take(1)?[0] as i8;
-        let subpixel_x = r.take(1)?[0];
-        let subpixel_y = r.take(1)?[0];
-        let jump_displacement = r.take(1)?[0];
-        let max_speed_source = r.take(1)?[0];
-        let anim_reset = r.take(1)?[0];
-        let anim_index = r.take(1)?[0];
-        let anim_delay = r.take(1)?[0];
-        let anim_frame = r.take(1)?[0];
-        let on_ground = r.take(1)?[0] != 0;
-        let walk_sound_delay = r.take(1)?[0];
-        let death_complete = r.take(1)?[0] != 0;
-        let frame_count = r.take(1)?[0];
-        let kraid_status = r.take(1)?[0];
-        let ridley_status = r.take(1)?[0];
-        let bridge_spawned = r.take(1)?[0] != 0;
-        let item_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
-        if item_len > MAX_ITEMS {
-            return Err(SaveError::InvalidItemHistory);
-        }
-        if (item_len as usize).saturating_mul(3) > r.remaining() {
-            return Err(SaveError::Truncated);
-        }
-        let mut item_history = Vec::with_capacity(item_len as usize);
-        for _ in 0..item_len {
-            let kind_raw = r.take(1)?[0];
-            let item_x = r.take(1)?[0];
-            let item_y = r.take(1)?[0];
-            let kind = ItemKind::try_from_u8(kind_raw).ok_or(SaveError::InvalidItemHistory)?;
-            item_history.push(ItemId::new(kind, item_x, item_y));
-        }
-        let missile_tanks = r.take(1)?[0];
-        let camera_x = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
-        let camera_y = u16::from_le_bytes([r.take(1)?[0], r.take(1)?[0]]);
+        let player = decode_player(&mut r)?;
+        let tail = decode_world_tail(&mut r)?;
         let mut minimap = Minimap::new();
         let mut legacy_explored = Vec::new();
-        if version == SAVE_SCHEMA_VERSION {
-            let mut rows = [[0u32; MINIMAP_SIZE]; MINIMAP_AREAS];
-            for area_rows in rows.iter_mut() {
-                for row in area_rows.iter_mut() {
-                    let b = r.take(4)?;
-                    *row = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-                }
-            }
-            minimap = Minimap::from_rows(rows);
+        if version == SAVE_SCHEMA_VERSION_V3 {
+            minimap = decode_minimap(&mut r)?;
         } else {
             let explored_len = u32::from_le_bytes([r.take(1)?[0], r.take(1)?[0], r.take(1)?[0], r.take(1)?[0]]);
             if explored_len > MAX_EXPLORED {
@@ -596,12 +766,13 @@ impl SaveSnapshotV3 {
         let area = AreaId::from_raw(area_raw);
         let room = RoomKey::new(area, room_index);
         Ok(Self {
+            content_schema_version: crate::content::CONTENT_SCHEMA_VERSION,
             world: SaveWorldData {
-                kraid_status,
-                ridley_status,
-                bridge_spawned,
-                item_history,
-                missile_tanks,
+                kraid_status: tail.0,
+                ridley_status: tail.1,
+                bridge_spawned: tail.2,
+                item_history: tail.3,
+                missile_tanks: tail.4,
                 minimap,
                 legacy_explored,
             },
@@ -610,61 +781,10 @@ impl SaveSnapshotV3 {
                 room,
                 map_x,
                 map_y,
-                scroll_x,
-                scroll_y,
-                display_page,
-                direction,
-                scroll_blocks,
                 paused,
-                player: PlayerSnapshot {
-                    position: Position { x: px, y: py },
-                    action,
-                    facing,
-                    energy,
-                    energy_tank_count,
-                    abilities,
-                    missiles,
-                    max_missiles,
-                    missile_mode,
-                    invulnerable_frames,
-                    story_invulnerable,
-                    knockback_dir,
-                    knockback_flicker,
-                    hit_pending,
-                    death_frame_counter,
-                    explode_draw_counter,
-                    suppress_invincibility_blink,
-                    low_health_beep,
-                    on_elevator,
-                    in_lava,
-                    door_data,
-                    door_direction,
-                    radius_y,
-                    physics_active,
-                    load_consumed_frame,
-                    load_deferred_horz_px,
-                    vertical_page_flip,
-                    velocity_x_int,
-                    velocity_x_frac,
-                    velocity_y_int,
-                    velocity_y_frac,
-                    accel_x,
-                    accel_y,
-                    subpixel_x,
-                    subpixel_y,
-                    jump_displacement,
-                    max_speed_source,
-                    anim_reset,
-                    anim_index,
-                    anim_delay,
-                    anim_frame,
-                    on_ground,
-                    walk_sound_delay,
-                    death_complete,
-                    frame_count,
-                },
-                camera_x,
-                camera_y,
+                player,
+                camera_x: tail.5,
+                camera_y: tail.6,
             },
         })
     }
@@ -746,13 +866,14 @@ mod tests {
         }
     }
 
-    fn sample() -> SaveSnapshotV3 {
+    fn sample() -> SaveSnapshotV4 {
         let mut minimap = Minimap::new();
         let area = AreaId::from_raw(2);
         minimap.mark(area, MapCell::new(3, 9));
         minimap.mark(area, MapCell::new(4, 9));
         minimap.mark(AreaId::from_raw(1), MapCell::new(1, 1));
-        SaveSnapshotV3 {
+        SaveSnapshotV4 {
+            content_schema_version: crate::content::CONTENT_SCHEMA_VERSION,
             world: SaveWorldData {
                 kraid_status: 2,
                 ridley_status: 2,
@@ -770,11 +891,6 @@ mod tests {
                 room: RoomKey::new(area, 17),
                 map_x: 3,
                 map_y: 9,
-                scroll_x: 200,
-                scroll_y: 40,
-                display_page: 1,
-                direction: ScrollDirection::Right,
-                scroll_blocks: [1, 0],
                 paused: true,
                 player: sample_player(),
                 camera_x: 130,
@@ -783,22 +899,65 @@ mod tests {
         }
     }
 
-    /// 由 v3 载荷前缀拼出旧版（v1/v2）存档字节，供迁移测试。
-    fn encode_legacy(snapshot: &SaveSnapshotV3, version: u16, explored: &[RoomKey], cells: &[MapCell]) -> Vec<u8> {
-        let bytes = snapshot.encode();
-        let payload_len = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]) as usize;
-        let minimap_bytes = MINIMAP_AREAS * MINIMAP_SIZE * 4;
-        let mut payload = bytes[10..10 + payload_len - minimap_bytes].to_vec();
-        payload.extend_from_slice(&u32::try_from(explored.len()).unwrap_or(u32::MAX).to_le_bytes());
-        for key in explored {
-            payload.push(key.area.raw());
-            payload.push(key.index);
+    /// 由 v4 快照字段拼出旧版（v1/v2/v3）存档字节，供迁移测试。
+    ///
+    /// 旧版载荷前缀包含 NES 视口字段（scroll_x/scroll_y/display_page/direction/scroll_blocks），
+    /// 测试固定写入旧 sample 值并验证 v4 读入时丢弃这些字段。
+    fn encode_legacy_with_viewport(
+        snapshot: &SaveSnapshotV4,
+        version: u16,
+        scroll_x: u16,
+        scroll_y: u16,
+        display_page: u8,
+        direction: ScrollDirection,
+        scroll_blocks: [u8; 2],
+        explored: &[RoomKey],
+        cells: &[MapCell],
+    ) -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.push(snapshot.run.area.raw());
+        payload.push(snapshot.run.room.index);
+        payload.push(snapshot.run.map_x);
+        payload.push(snapshot.run.map_y);
+        payload.extend_from_slice(&scroll_x.to_le_bytes());
+        payload.extend_from_slice(&scroll_y.to_le_bytes());
+        payload.push(display_page);
+        payload.push(direction.code());
+        payload.push(scroll_blocks[0]);
+        payload.push(scroll_blocks[1]);
+        payload.push(u8::from(snapshot.run.paused));
+        encode_player(&snapshot.run.player, &mut payload);
+        payload.push(snapshot.world.kraid_status);
+        payload.push(snapshot.world.ridley_status);
+        payload.push(u8::from(snapshot.world.bridge_spawned));
+        let item_len = u32::try_from(snapshot.world.item_history.len()).unwrap_or(u32::MAX);
+        payload.extend_from_slice(&item_len.to_le_bytes());
+        for item in &snapshot.world.item_history {
+            payload.push(item.kind.as_u8());
+            payload.push(item.map_x);
+            payload.push(item.map_y);
         }
-        if version == SAVE_SCHEMA_VERSION_V2 {
-            payload.extend_from_slice(&u32::try_from(cells.len()).unwrap_or(u32::MAX).to_le_bytes());
-            for cell in cells {
-                payload.extend_from_slice(&cell.x.to_le_bytes());
-                payload.extend_from_slice(&cell.y.to_le_bytes());
+        payload.push(snapshot.world.missile_tanks);
+        payload.extend_from_slice(&snapshot.run.camera_x.to_le_bytes());
+        payload.extend_from_slice(&snapshot.run.camera_y.to_le_bytes());
+        if version == SAVE_SCHEMA_VERSION_V3 {
+            for rows in snapshot.world.minimap.rows() {
+                for row in rows {
+                    payload.extend_from_slice(&row.to_le_bytes());
+                }
+            }
+        } else {
+            payload.extend_from_slice(&u32::try_from(explored.len()).unwrap_or(u32::MAX).to_le_bytes());
+            for key in explored {
+                payload.push(key.area.raw());
+                payload.push(key.index);
+            }
+            if version == SAVE_SCHEMA_VERSION_V2 {
+                payload.extend_from_slice(&u32::try_from(cells.len()).unwrap_or(u32::MAX).to_le_bytes());
+                for cell in cells {
+                    payload.extend_from_slice(&cell.x.to_le_bytes());
+                    payload.extend_from_slice(&cell.y.to_le_bytes());
+                }
             }
         }
         let mut out = Vec::with_capacity(14 + payload.len());
@@ -811,18 +970,32 @@ mod tests {
         out
     }
 
+    fn encode_legacy(snapshot: &SaveSnapshotV4, version: u16, explored: &[RoomKey], cells: &[MapCell]) -> Vec<u8> {
+        encode_legacy_with_viewport(
+            snapshot,
+            version,
+            200,
+            40,
+            1,
+            ScrollDirection::Right,
+            [1, 0],
+            explored,
+            cells,
+        )
+    }
+
     #[test]
     fn snapshot_encodes_and_decodes_round_trip() {
         let snapshot = sample();
         let bytes = snapshot.encode();
         assert_eq!(&bytes[..4], b"MDSV");
-        assert_eq!(SaveSnapshotV3::decode(&bytes), Ok(snapshot));
+        assert_eq!(SaveSnapshotV4::decode(&bytes), Ok(snapshot));
     }
 
     #[test]
     fn layered_snapshot_round_trips_world_and_run_parts() {
         let snapshot = sample();
-        let decoded = SaveSnapshotV3::decode(&snapshot.encode()).expect("分层快照应可往返");
+        let decoded = SaveSnapshotV4::decode(&snapshot.encode()).expect("分层快照应可往返");
         assert_eq!(decoded.world, snapshot.world);
         assert_eq!(decoded.run, snapshot.run);
         assert_eq!(decoded.world(), &snapshot.world);
@@ -836,8 +1009,8 @@ mod tests {
         // v3 只编码小地图位图；legacy_explored 仅供旧档读入，写出后被丢弃。
         let mut legacy = snapshot.world.clone();
         legacy.legacy_explored = vec![RoomKey::new(AreaId::from_raw(2), 17)];
-        let legacy = SaveSnapshotV3::from_parts(legacy, snapshot.run.clone());
-        let decoded = SaveSnapshotV3::decode(&legacy.encode()).expect("v3 写出不携带旧列表");
+        let legacy = SaveSnapshotV4::from_parts(legacy, snapshot.run.clone());
+        let decoded = SaveSnapshotV4::decode(&legacy.encode()).expect("v3 写出不携带旧列表");
         assert_eq!(decoded, snapshot);
     }
 
@@ -849,7 +1022,7 @@ mod tests {
             RoomKey::new(AreaId::from_raw(1), 3),
         ];
         let v1 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V1, &explored, &[]);
-        let decoded = SaveSnapshotV3::decode(&v1).expect("v1 快照应可读入");
+        let decoded = SaveSnapshotV4::decode(&v1).expect("v1 快照应可读入");
         assert_eq!(decoded.world.legacy_explored, explored);
         assert!(decoded.world.minimap.is_empty(), "v1 无屏幕格位图");
         assert!(decoded.world.has_legacy_exploration());
@@ -866,7 +1039,7 @@ mod tests {
         ];
         let cells = snapshot.world.minimap.cells(snapshot.run.area).collect::<Vec<_>>();
         let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &explored, &cells);
-        let decoded = SaveSnapshotV3::decode(&v2).expect("v2 快照应可读入");
+        let decoded = SaveSnapshotV4::decode(&v2).expect("v2 快照应可读入");
         assert_eq!(
             decoded.world.minimap.cells(decoded.run.area).collect::<Vec<_>>(),
             cells,
@@ -889,7 +1062,7 @@ mod tests {
         let snapshot = sample();
         let explored = vec![RoomKey::new(AreaId::from_raw(2), 17)];
         let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &explored, &[]);
-        let decoded = SaveSnapshotV3::decode(&v2).expect("v2 空屏幕格快照应可读入");
+        let decoded = SaveSnapshotV4::decode(&v2).expect("v2 空屏幕格快照应可读入");
         assert_eq!(decoded.world.legacy_explored, explored);
         assert!(decoded.world.minimap.is_empty());
     }
@@ -899,7 +1072,7 @@ mod tests {
         let mut snapshot = sample();
         snapshot.world.minimap.mark(AreaId::from_raw(7), MapCell::new(31, 31));
         snapshot.world.minimap.mark(AreaId::from_raw(0), MapCell::new(0, 0));
-        let decoded = SaveSnapshotV3::decode(&snapshot.encode()).expect("v3 全区小地图往返");
+        let decoded = SaveSnapshotV4::decode(&snapshot.encode()).expect("v3 全区小地图往返");
         assert_eq!(decoded.world.minimap, snapshot.world.minimap);
         assert!(decoded.world.legacy_explored.is_empty());
         assert_eq!(
@@ -913,7 +1086,7 @@ mod tests {
         let snapshot = sample();
         let cells = vec![MapCell::new(1, 2), MapCell::new(3, 4)];
         let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &[], &cells);
-        let decoded = SaveSnapshotV3::decode(&v2).expect("v2 快照应可读入");
+        let decoded = SaveSnapshotV4::decode(&v2).expect("v2 快照应可读入");
         assert_eq!(decoded.run.area, AreaId::from_raw(2));
         assert_eq!(decoded.world.minimap.cells(decoded.run.area).collect::<Vec<_>>(), cells);
         assert_eq!(decoded.world.minimap.cells(AreaId::from_raw(0)).count(), 0);
@@ -924,7 +1097,7 @@ mod tests {
     fn v1_without_rooms_decodes_to_empty_legacy_explored() {
         let snapshot = sample();
         let v1 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V1, &[], &[]);
-        let decoded = SaveSnapshotV3::decode(&v1).expect("v1 空探索列表应可读入");
+        let decoded = SaveSnapshotV4::decode(&v1).expect("v1 空探索列表应可读入");
         assert!(decoded.world.legacy_explored.is_empty());
         assert!(decoded.world.minimap.is_empty());
         assert!(!decoded.world.has_legacy_exploration());
@@ -939,14 +1112,14 @@ mod tests {
             &[],
             &[MapCell::new(EXPLORED_MAP_SIDE, 0)],
         );
-        assert_eq!(SaveSnapshotV3::decode(&bad_x), Err(SaveError::InvalidExploredCells));
+        assert_eq!(SaveSnapshotV4::decode(&bad_x), Err(SaveError::InvalidExploredCells));
         let bad_y = encode_legacy(
             &snapshot,
             SAVE_SCHEMA_VERSION_V2,
             &[],
             &[MapCell::new(0, EXPLORED_MAP_SIDE)],
         );
-        assert_eq!(SaveSnapshotV3::decode(&bad_y), Err(SaveError::InvalidExploredCells));
+        assert_eq!(SaveSnapshotV4::decode(&bad_y), Err(SaveError::InvalidExploredCells));
     }
 
     #[test]
@@ -956,7 +1129,7 @@ mod tests {
             .map(|index| MapCell::new((index % 32) as u16, (index / 32) as u16))
             .collect();
         let v2 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V2, &[], &cells);
-        assert_eq!(SaveSnapshotV3::decode(&v2), Err(SaveError::InvalidExploredCells));
+        assert_eq!(SaveSnapshotV4::decode(&v2), Err(SaveError::InvalidExploredCells));
     }
 
     #[test]
@@ -964,46 +1137,214 @@ mod tests {
         let bytes = sample().encode();
         let mut bad_magic = bytes.clone();
         bad_magic[0] = b'X';
-        assert_eq!(SaveSnapshotV3::decode(&bad_magic), Err(SaveError::BadMagic));
+        assert_eq!(SaveSnapshotV4::decode(&bad_magic), Err(SaveError::BadMagic));
         let mut future = bytes;
-        future[4..6].copy_from_slice(&4u16.to_le_bytes());
-        assert_eq!(SaveSnapshotV3::decode(&future), Err(SaveError::UnsupportedVersion(4)));
+        future[4..6].copy_from_slice(&5u16.to_le_bytes());
+        assert_eq!(SaveSnapshotV4::decode(&future), Err(SaveError::UnsupportedVersion(5)));
     }
 
     #[test]
     fn decode_rejects_truncated_and_corrupted_payload() {
         let bytes = sample().encode();
         for cut in [0usize, 1, 4, 9, bytes.len() - 1] {
-            assert_eq!(SaveSnapshotV3::decode(&bytes[..cut]), Err(SaveError::Truncated));
+            assert_eq!(SaveSnapshotV4::decode(&bytes[..cut]), Err(SaveError::Truncated));
         }
         let mut corrupted = bytes.clone();
         let len = corrupted.len();
         corrupted[len - 10] ^= 85;
-        assert_eq!(SaveSnapshotV3::decode(&corrupted), Err(SaveError::ChecksumMismatch));
+        assert_eq!(SaveSnapshotV4::decode(&corrupted), Err(SaveError::ChecksumMismatch));
         let mut extended = bytes;
         extended.push(0);
-        assert_eq!(SaveSnapshotV3::decode(&extended), Err(SaveError::BadLength));
+        assert_eq!(SaveSnapshotV4::decode(&extended), Err(SaveError::BadLength));
     }
 
     #[test]
-    fn decode_rejects_out_of_range_scroll_and_display_page() {
-        let mut snapshot = sample();
-        snapshot.run.scroll_x = 256;
+    fn v4_reader_migrates_legacy_snapshots_for_five_areas_elevators_and_save_points() {
+        // 迁移用例清单（基线 data/status/baselines/save_migration_cases.json）：
+        // 5 区起始/存档点 + 电梯房 + 双向电梯两端。
+        let cases: &[(u8, u8, u8, u8, &str, bool)] = &[
+            (0, 9, 3, 14, "Brinstar 起始/存档点", false),
+            (0, 11, 22, 11, "Brinstar 电梯房", true),
+            (1, 2, 22, 13, "Norfair 起始/存档点", false),
+            (1, 5, 25, 22, "Norfair 电梯房", true),
+            (2, 2, 7, 20, "Kraid 起始/存档点", false),
+            (2, 28, 7, 18, "Kraid 电梯房", true),
+            (3, 14, 3, 4, "Tourian 起始/存档点", false),
+            (4, 2, 25, 24, "Ridley 起始/存档点", false),
+        ];
+        for &(area_raw, room_index, map_x, map_y, label, on_elevator) in cases {
+            for version in [SAVE_SCHEMA_VERSION_V1, SAVE_SCHEMA_VERSION_V2, SAVE_SCHEMA_VERSION_V3] {
+                let mut snapshot = sample();
+                snapshot.run.area = AreaId::from_raw(area_raw);
+                snapshot.run.room = RoomKey::new(snapshot.run.area, room_index);
+                snapshot.run.map_x = map_x;
+                snapshot.run.map_y = map_y;
+                snapshot.run.player.on_elevator = on_elevator;
+                let legacy = encode_legacy(&snapshot, version, &[], &[]);
+                let decoded = SaveSnapshotV4::decode(&legacy).expect(label);
+                assert_eq!(decoded.run.area.raw(), area_raw, "{label}: v{version} area");
+                assert_eq!(decoded.run.room, snapshot.run.room, "{label}: v{version} room");
+                assert_eq!(
+                    (decoded.run.map_x, decoded.run.map_y),
+                    (map_x, map_y),
+                    "{label}: v{version} cell"
+                );
+                assert_eq!(
+                    decoded.run.player.on_elevator, on_elevator,
+                    "{label}: v{version} elevator player flag"
+                );
+                assert_eq!(decoded.content_schema_version, crate::content::CONTENT_SCHEMA_VERSION);
+                if version == SAVE_SCHEMA_VERSION_V3 {
+                    assert_eq!(decoded.world.minimap, snapshot.world.minimap, "{label}: v3 minimap");
+                } else {
+                    assert!(
+                        decoded.world.legacy_explored.is_empty(),
+                        "{label}: v{version} legacy list"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn validate_against_checks_room_and_map_cell_mapping() {
+        use crate::content::{
+            AreaDefinition, AreaMapGrid, CellSpecials, ContentPack, RoomCellRef, RoomDefinition, RoomGraph,
+            RoomInstance, RoomType, TileCell, CONTENT_SCHEMA_VERSION,
+        };
+        let area = AreaId::from_raw(2);
+        let key = RoomKey::new(area, 17);
+        let room = RoomDefinition {
+            key,
+            width_tiles: 32,
+            height_tiles: 30,
+            tiles: vec![TileCell::new(0, 0, false); 32 * 30],
+            base_palette: 0,
+            tileset: None,
+            room_type: RoomType::Normal,
+            music: None,
+            effect: None,
+            objects: Vec::new(),
+            modern_objects: Vec::new(),
+        };
+        let mut grid = AreaMapGrid::empty(area, 32, 32);
+        assert!(grid.set_cell(
+            3,
+            9,
+            17,
+            Some(RoomInstance {
+                cell: RoomCellRef::new(area, 3, 9),
+                room: key,
+                specials: CellSpecials::default(),
+            }),
+        ));
+        let mut pack = ContentPack {
+            schema_version: CONTENT_SCHEMA_VERSION,
+            areas: vec![AreaDefinition {
+                area,
+                name: "Kraid".to_string(),
+                start_cell: (3, 9),
+                start_room: key,
+                music_flag: 0,
+                enemy_damage: 16,
+                item_rooms: [255; 7],
+                samus_y: 112,
+            }],
+            grids: vec![grid],
+            rooms: vec![room],
+            graph: RoomGraph {
+                door_edges: Vec::new(),
+                elevator_edges: Vec::new(),
+                open_edges: Vec::new(),
+            },
+            assets: Vec::new(),
+            frames: Vec::new(),
+            checksum: String::new(),
+        };
+        pack.reseal();
+        let snapshot = sample();
+        assert_eq!(snapshot.validate_against(&pack), Ok(()));
+        let mut unknown = snapshot.clone();
+        unknown.run.room = RoomKey::new(area, 18);
         assert_eq!(
-            SaveSnapshotV3::decode(&snapshot.encode()),
+            unknown.validate_against(&pack),
+            Err(SaveError::UnknownRoom { area: 2, room: 18 })
+        );
+        let mut mismatch = snapshot;
+        mismatch.run.map_x = 4;
+        assert_eq!(
+            mismatch.validate_against(&pack),
+            Err(SaveError::RoomCellMismatch {
+                area: 2,
+                room: 17,
+                map_x: 4,
+                map_y: 9,
+            })
+        );
+    }
+
+    #[test]
+    fn v3_legacy_snapshot_migrates_and_drops_viewport_fields() {
+        let snapshot = sample();
+        let v3 = encode_legacy(&snapshot, SAVE_SCHEMA_VERSION_V3, &[], &[]);
+        let decoded = SaveSnapshotV4::decode(&v3).expect("v3 快照应迁移为 v4");
+        assert_eq!(decoded, snapshot, "v3 视口页/滚动字段被丢弃，语义字段保留");
+    }
+
+    #[test]
+    fn decode_rejects_out_of_range_legacy_scroll_and_display_page() {
+        let snapshot = sample();
+        let bad_scroll = encode_legacy_with_viewport(
+            &snapshot,
+            SAVE_SCHEMA_VERSION_V3,
+            256,
+            40,
+            1,
+            ScrollDirection::Right,
+            [1, 0],
+            &[],
+            &[],
+        );
+        assert_eq!(
+            SaveSnapshotV4::decode(&bad_scroll),
             Err(SaveError::InvalidScroll { x: 256, y: 40 })
         );
-        let mut snapshot = sample();
-        snapshot.run.scroll_y = 240;
+        let bad_scroll_y = encode_legacy_with_viewport(
+            &snapshot,
+            SAVE_SCHEMA_VERSION_V3,
+            200,
+            240,
+            1,
+            ScrollDirection::Right,
+            [1, 0],
+            &[],
+            &[],
+        );
         assert_eq!(
-            SaveSnapshotV3::decode(&snapshot.encode()),
+            SaveSnapshotV4::decode(&bad_scroll_y),
             Err(SaveError::InvalidScroll { x: 200, y: 240 })
         );
+        let bad_page = encode_legacy_with_viewport(
+            &snapshot,
+            SAVE_SCHEMA_VERSION_V3,
+            200,
+            40,
+            2,
+            ScrollDirection::Right,
+            [1, 0],
+            &[],
+            &[],
+        );
+        assert_eq!(SaveSnapshotV4::decode(&bad_page), Err(SaveError::InvalidDisplayPage(2)));
+    }
+
+    #[test]
+    fn decode_rejects_unsupported_content_schema() {
         let mut snapshot = sample();
-        snapshot.run.display_page = 2;
+        snapshot.content_schema_version = 99;
         assert_eq!(
-            SaveSnapshotV3::decode(&snapshot.encode()),
-            Err(SaveError::InvalidDisplayPage(2))
+            SaveSnapshotV4::decode(&snapshot.encode()),
+            Err(SaveError::UnsupportedContentSchema(99))
         );
     }
 
@@ -1012,13 +1353,13 @@ mod tests {
         let mut snapshot = sample();
         snapshot.run.player.door_data = 3;
         assert_eq!(
-            SaveSnapshotV3::decode(&snapshot.encode()),
+            SaveSnapshotV4::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorData(3))
         );
         let mut snapshot = sample();
         snapshot.run.player.door_direction = 0;
         assert_eq!(
-            SaveSnapshotV3::decode(&snapshot.encode()),
+            SaveSnapshotV4::decode(&snapshot.encode()),
             Err(SaveError::InvalidDoorDirection(0))
         );
     }

@@ -64,7 +64,7 @@ pub use progress::{Progress, ProgressState, StatueKind};
 pub use projectile::ProjectileState;
 pub use room::{RoomCell, RoomLayout, TileRef};
 pub use save::{
-    check_slot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_MAGIC, SAVE_SCHEMA_VERSION,
+    check_slot, RunState, SaveError, SaveSnapshotV4, SaveStorage, SaveWorldData, SAVE_MAGIC, SAVE_SCHEMA_VERSION,
     SAVE_SLOT_COUNT,
 };
 pub use scroll::{ScrollDirection, Viewport};

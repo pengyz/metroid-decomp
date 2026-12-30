@@ -6,7 +6,7 @@ use game_core::sound::ToneWrite;
 use game_core::InGamePhase;
 use game_core::{
     check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernInput, ModernPose,
-    PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, ShotDirection,
+    PlayerAction, Position, RoomKey, RunState, SaveError, SaveSnapshotV4, SaveStorage, SaveWorldData, ShotDirection,
 };
 use game_render::{
     AudioRenderer, Frame, Overlay, Renderer, Rgb, Scene, SceneProjection, ScreenKind, ScreenView, TileGrid,
@@ -242,7 +242,8 @@ fn snapshot_round_trips_through_session_and_storage() {
     player.abilities = AbilitySet::MISSILES;
     player.missiles = 8;
     player.max_missiles = 10;
-    let snapshot = SaveSnapshotV3 {
+    let snapshot = SaveSnapshotV4 {
+        content_schema_version: game_core::content::CONTENT_SCHEMA_VERSION,
         world: SaveWorldData {
             kraid_status: 129,
 
@@ -278,16 +279,6 @@ fn snapshot_round_trips_through_session_and_storage() {
             map_x: start.map_x,
 
             map_y: start.map_y,
-
-            scroll_x: 120,
-
-            scroll_y: 8,
-
-            display_page: 0,
-
-            direction: start.direction,
-
-            scroll_blocks: [0, 0],
 
             paused: false,
 
@@ -349,7 +340,7 @@ fn minimap_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> game_co
     minimap
 }
 
-fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV3 {
+fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV4 {
     let start = game_core::world::start_viewport_for(0);
     let mut player = Player::new_ready().export_snapshot();
     player.position = Position { x: 140, y: 160 };
@@ -397,7 +388,8 @@ fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV3 
     player.walk_sound_delay = 8;
     player.death_complete = false;
     player.frame_count = 77;
-    SaveSnapshotV3 {
+    SaveSnapshotV4 {
+        content_schema_version: game_core::content::CONTENT_SCHEMA_VERSION,
         world: SaveWorldData {
             kraid_status: 2,
 
@@ -445,16 +437,6 @@ fn snapshot_with_full_player(paused: bool, missile_tanks: u8) -> SaveSnapshotV3 
             map_x: start.map_x,
 
             map_y: start.map_y,
-
-            scroll_x: 120,
-
-            scroll_y: 8,
-
-            display_page: 0,
-
-            direction: start.direction,
-
-            scroll_blocks: [1, 2],
 
             paused,
 
