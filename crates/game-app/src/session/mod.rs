@@ -15,7 +15,7 @@ use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
 
 use crate::ui::{route_pad_input, SaveFeedback};
-use game_engine::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
+use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
 
 mod render;
 mod save;

@@ -28,7 +28,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 STRICT_DIRS = (
     "crates/game-domain/src",
-    "crates/game-engine/src",
     "crates/game-core/src",
     "crates/game-render/src",
     "crates/game-app/src",

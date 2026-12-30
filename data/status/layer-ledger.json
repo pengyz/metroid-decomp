@@ -144,17 +144,6 @@
         "scenario_pool": "tools/scenarios",
         "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
       }
-    },
-    {
-      "id": "game-engine",
-      "layer": "engine",
-      "proof": "docs/spec/mzm-concept-alignment.md",
-      "date": "2026-12-29",
-      "admission": {
-        "min_n": 3,
-        "scenario_pool": "tools/scenarios",
-        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
-      }
     }
   ]
 }

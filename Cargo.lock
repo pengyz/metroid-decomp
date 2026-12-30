@@ -174,7 +174,6 @@ dependencies = [
  "game-core",
  "game-data",
  "game-domain",
- "game-engine",
  "game-platform",
  "game-render",
 ]
@@ -196,7 +195,6 @@ dependencies = [
  "game-core",
  "game-data",
  "game-domain",
- "game-engine",
  "game-platform",
  "game-render",
  "game-render-nes",
@@ -219,13 +217,6 @@ name = "game-domain"
 version = "0.1.0"
 
 [[package]]
-name = "game-engine"
-version = "0.1.0"
-dependencies = [
- "game-domain",
-]
-
-[[package]]
 name = "game-pc"
 version = "0.1.0"
 dependencies = [
@@ -244,8 +235,8 @@ version = "0.1.0"
 name = "game-render"
 version = "0.1.0"
 dependencies = [
+ "game-core",
  "game-domain",
- "game-engine",
 ]
 
 [[package]]

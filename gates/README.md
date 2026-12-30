@@ -164,7 +164,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 
 阶段 1 更新（WP1.1，宪章 §3.2）：
 
-- `DEP_KNOWN_PACKAGES` 增 `game-engine`、`game-core`、`game-render`；`game-engine` 只允许 `game-domain`，`game-core` 依赖 `game-domain`/`game-data`（后续可消费 `game-engine`），`game-render` 依赖 `game-domain`/`game-engine`；`game-domain` 增禁 `game-engine`/`game-core`/`game-render`；
+- 【2026-12-30 D0.1】`game-engine` 已删除并入 `game-core`：`DEP_KNOWN_PACKAGES`/`DEP_FORBIDDEN` 移除 `game-engine`，`game-render` 允许依赖 `game-core`；旧记录 `game-engine` 只允许 `game-domain`、`game-render` 依赖 `game-domain`+`game-engine` 等仅作历史。
 - 按宪章 §3.2 删除 `game-render-nes → game-data` 禁止项（保真呈现后端允许读 `game-data`）；
 - 清单解析修正：`_cargo_manifest_edges` 同时识别 `[dependencies.<name>]` /
   `[dev-dependencies.<name>]` / `[build-dependencies.<name>]` 子表（此前漏读
@@ -189,7 +189,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 实现单源：`gates/architecture_boundary.py`（`gates/cli.py` 调用并注册进 `GATES`/`check`）。
 判据来自 `docs/design/modern-rewrite-charter.md` §3.4：
 
-- **扫描面**：新 crate 源码 `crates/game-domain/src`、`crates/game-engine/src`、`crates/game-core/src`、`crates/game-render/src`
+- **扫描面**：新 crate 源码 `crates/game-domain/src`、`crates/game-core/src`、`crates/game-render/src`（`crates/game-engine/src` 已于 2026-12-30 D0.1 合并删除）
   零命中硬检（strict）；存量迁移目录 `crates/game-platform/src`、`crates/game-shell`、
   `crates/game-data/src` 按 `data/status/architecture_boundary_legacy_baseline.json` 的
   2026-12-16 快照只减不增（legacy）。`*.rs` 测试模块同样在扫描面内。

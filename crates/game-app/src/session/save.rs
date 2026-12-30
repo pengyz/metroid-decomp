@@ -1,7 +1,7 @@
 //! 会话存档：快照构造、恢复与存储槽读写。
 
+use game_core::Camera;
 use game_domain::{check_slot, MapCell, Mode, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData};
-use game_engine::Camera;
 
 use super::SimSession;
 

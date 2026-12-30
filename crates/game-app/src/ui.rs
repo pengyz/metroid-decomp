@@ -3,7 +3,7 @@
 //! 本模块只做「可见帧上的叠加绘制」与只读活动状态；不改变 sim tick，
 //! 不触碰 NES 默认渲染路径（默认关闭，由启动参数显式开启）。
 
-use game_engine::{Activity, MapProjection, MAP_GRID};
+use game_core::{Activity, MapProjection, MAP_GRID};
 use game_platform::PadState;
 use game_render::{ColorRect, Overlay, Rgb};
 

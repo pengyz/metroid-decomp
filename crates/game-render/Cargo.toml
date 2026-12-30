@@ -8,7 +8,7 @@ description = "中立呈现契约：场景/视图数据与 Renderer/AudioRendere
 # 后端 crate（如 game-render-nes）实现 Renderer，由 shell 组装。
 [dependencies]
 game-domain = { path = "../game-domain" }
-game-engine = { path = "../game-engine" }
+game-core = { path = "../game-core" }
 
 [lib]
 name = "game_render"

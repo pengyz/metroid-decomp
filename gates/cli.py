@@ -2375,7 +2375,7 @@ DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-data", "game-platform",
     "game-shell-pc", "game-tools", "pack-tool", "game-render-nes",
-    "game-domain", "game-engine", "game-core", "game-render", "game-audio-apu",
+    "game-domain", "game-core", "game-render", "game-audio-apu",
     "game-app", "game-contract", "game-pc",
 }
 # 唯一组合根（docs/design/shell-layering-reintegration.md §2/§2.4）：只有它们可依赖
@@ -2392,33 +2392,31 @@ DEP_BACKEND_PACKAGES = {"game-render-nes", "game-audio-apu"}
 # - shell 不得直接依赖 oracle（Task4 后仅允许 platform，见分层方案）；
 # - 工具 crate 不得依赖 oracle（工具不得借对拍宿主）。
 DEP_FORBIDDEN = {
-    "game-data": {"game-engine", "game-platform", "game-shell-pc", "game-oracle", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
-    "game-platform": {"game-data", "game-engine", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-shell-pc", "game-oracle", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
+    "game-data": {"game-platform", "game-shell-pc", "game-oracle", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
+    "game-platform": {"game-data", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-shell-pc", "game-oracle", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
     # Task4 后 shell 是平台库：只依赖 game-platform + minifb，其他本仓 crate 全部禁止。
-    "game-shell-pc": {"game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-domain", "game-engine", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc"},
+    "game-shell-pc": {"game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-domain", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc"},
     "game-tools": {"game-oracle"},
     "pack-tool": {"game-oracle"},
     # 保真呈现后端按宪章 §3.2 依赖 game-render + game-data（不再禁止 game-data）。
-    "game-render-nes": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc", "game-engine"},
+    "game-render-nes": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     # 领域模型是「唯一真源」（docs/design/modern-architecture-foundation.md §2.2/§11）：
     # 它只被规则与投影引用，自己不得依赖任何本仓 crate——否则领域层就会随实现漂移。
-    "game-domain": {"game-data", "game-engine", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-core", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
-    # 方案 B 引擎内核（docs/spec/mzm-concept-alignment.md）：规则无关语义层，只依赖 game-domain。
-    "game-engine": {"game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-core", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
+    "game-domain": {"game-data", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-render-nes", "game-core", "game-render", "game-audio-apu", "game-app", "game-contract", "game-pc"},
     # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-core 依赖
-    # game-domain + game-data（后续可消费 game-engine）；不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。
+    # 依赖 game-domain + game-data；不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。
     "game-core": {"game-platform", "game-render", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc"},
-    # 中立呈现层依赖 game-domain + game-engine：不得依赖数据/规则内核/后端/平台/旧核心。
-    "game-render": {"game-data", "game-platform", "game-core", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
+    # 中立呈现层依赖 game-domain + game-core（D0.1 后引擎语义并入 game-core）：不得依赖数据/后端/平台。
+    "game-render": {"game-data", "game-platform", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
     # 保真音频后端只依赖 game-render + game-domain（不依赖 game-data）；不得访问其它层。
-    "game-audio-apu": {"game-leaf", "game-core", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-app", "game-contract", "game-pc", "game-engine", "game-data"},
+    "game-audio-apu": {"game-leaf", "game-core", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-app", "game-contract", "game-pc", "game-data"},
     # 应用装配：只依赖 platform/engine/game-core/render/domain/data；禁止任何后端（含 dev/build/target）。
     "game-app": {"game-leaf", "game-render-nes", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
     # 测试台组合根：允许后端与 game-core，但不得依赖旧宿主/产品入口/工具。
     "game-contract": {"game-leaf", "game-oracle", "game-pc", "game-tools", "pack-tool"},
     # 产品组合根：允许后端，但不得依赖 game-core（内核）/旧宿主/测试台/领域/引擎/工具。
-    "game-pc": {"game-leaf", "game-oracle", "game-contract", "game-core", "game-domain", "game-engine", "game-tools", "pack-tool"},
+    "game-pc": {"game-leaf", "game-oracle", "game-contract", "game-core", "game-domain", "game-tools", "pack-tool"},
 }
 _DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
 
@@ -2649,12 +2647,10 @@ def selftest_dependency_direction() -> int:
         write("game-shell-pc", '[package]\nname = "game-shell-pc"\n[dependencies]\n'
                                'game-platform = { path = "../game-platform" }\n')
         write("game-domain", '[package]\nname = "game-domain"\n[dependencies]\n')
-        write("game-engine", '[package]\nname = "game-engine"\n[dependencies]\n'
-                               'game-domain = { path = "../game-domain" }\n')
         write("game-core", '[package]\nname = "game-core"\n[dependencies]\n')
         write("game-render", '[package]\nname = "game-render"\n[dependencies]\n'
                                'game-domain = { path = "../game-domain" }\n'
-                               'game-engine = { path = "../game-engine" }\n')
+                               'game-core = { path = "../game-core" }\n')
         write("game-render-nes", '[package]\nname = "game-render-nes"\n[dependencies]\n'
                                    'game-render = { path = "../game-render" }\n')
         write("game-audio-apu", '[package]\nname = "game-audio-apu"\n[dependencies]\n'

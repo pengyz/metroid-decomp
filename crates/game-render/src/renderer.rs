@@ -1,7 +1,7 @@
 //! 渲染/音频后端契约与可见视口裁剪。
 
+use game_core::viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT};
 use game_domain::sound::ToneWrite;
-use game_engine::viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT};
 
 use crate::scene::{Frame, Scene};
 use crate::view::ScreenKind;
@@ -78,8 +78,8 @@ pub trait AudioRenderer {
 mod tests {
     use super::*;
     use crate::scene::{Rgb, Sprite, TileGrid};
+    use game_core::viewport::{NES_VIEWPORT, WIDESCREEN_VIEWPORT};
     use game_domain::TileRef;
-    use game_engine::viewport::{NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 
     fn scene() -> Scene {
         Scene {

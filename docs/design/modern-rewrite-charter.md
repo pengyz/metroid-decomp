@@ -1,4 +1,6 @@
 # 现代化等价重写：项目价值、表现层契约与现代化路线
+> 【2026-12-30 更正】D0.1：`game-engine` 已并入 `game-core`（camera/map/mode/viewport 移入 game-core），下游依赖改指 `game-core`；`game-domain` 将在 D0.2 解散并入 `game-core`（见 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md`）。以下 2026-12-29 记录保留为历史。
+>
 > 【2026-12-29 更正】按 `docs/spec/mzm-concept-alignment.md` 方案 B：`game-sim`→`game-rules-nes`（2026-12-29 再改名 `game-core`）、`game-present`→`game-render`、`game-present-nes`→`game-render-nes`；新增 `game-engine`（规则无关引擎语义，依赖 `game-domain`）；`game-render` 依赖 `game-domain`+`game-engine`，`game-app` 依赖 `game-engine`。下表/图示中未更新的旧依赖关系以该 spec §4 与 `gates/cli.py` 依赖矩阵为准。
 
 > 状态：定稿（2026-12-16），已通过独立对抗复核（verdict: PASS）。
