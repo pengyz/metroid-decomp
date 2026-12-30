@@ -1,5 +1,5 @@
 # phase1-modern-actions —— Phase 1 现代玩家动作验收脚本（Task 10）
-# 运行：game-pc --headless --modern-actions --script data/scenarios/phase1-modern-actions.script --frames 1000
+# 运行：game-pc --headless --modern-actions --script data/scenarios/phase1-modern-actions.script --frames 1100
 # 前提：先走标题→菜单 START（同 title-start：press 310 START → press 350 START）；f362 建玩家，
 # f362..=f801 为开场控制锁（玩家不 tick），f802 起才响应输入；起始房敌人约 f808 激活、约 f990 到达玩家位置。
 # 现代输入：DIAG token 写入 ModernInput.diagonal_aim；不进入 NES PadState。

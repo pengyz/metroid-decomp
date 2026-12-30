@@ -234,7 +234,7 @@
 
 **Commit (9):** `feat(render): 现代化玩家动作正式素材（Phase 1 M5）`
 
-**落地记录（2026-12-30，素材来源经用户 m44355 认可：自制重排，不用社区素材）**：新建 `crates/game-render-nes/src/modern_frames.rs`（`crouch_tiles` 下蹲 7 精灵、`aim_overlay` 斜/下手臂 105 叠加、`strip_arms` 去手臂、`projectile_tiles` 斜向 94/95 与向下 20/36 导弹、`place` 镜像 `dx'=-dx-8`+flip_h）；`scene.rs` 集成并删除占位 `modern_samus_frame`；`weapons.rs` 斜/下导弹按朝向选 141/139；`docs/findings/modern-player-action-assets.md` 重写为正式登记（全部图块为现有 CHR 重排、无外部素材、无 MZM 搬运）；`cargo fmt --all -- --check` 通过；`cargo test --workspace --locked` 1097 passed / 0 failed（较 Task 11 的 1092 增 5：下蹲/瞄准组合、镜像、PlayerView 现代帧、导弹方向重排、Wave 波表）；`python3 tools/contract/run.py check` 通过；默认 NES 路径帧表与像素不变（`modern_frames_place_mirrors_and_keeps_default_pixels` 等）。
+**落地记录（2026-12-30，素材来源经用户 m44355 认可：自制重排，不用社区素材；实际提交 `5052c361` 标题为 `feat(render): 现代化玩家动作正式素材与 Phase 1 验收收口（Task 9）`，含 verifier-p1-final 的 P1/P2 修复）**：新建 `crates/game-render-nes/src/modern_frames.rs`（`crouch_tiles` 下蹲 7 精灵、`aim_overlay` 斜/下手臂 105 叠加、`strip_arms` 去手臂、`projectile_tiles` 斜向 94/95 与向下 20/36 导弹、`place` 镜像 `dx'=-dx-8`+flip_h）；`scene.rs` 集成并删除占位 `modern_samus_frame`；`weapons.rs` 斜/下导弹按朝向选 141/139；`docs/findings/modern-player-action-assets.md` 重写为正式登记（全部图块为现有 CHR 重排、无外部素材、无 MZM 搬运）；`cargo fmt --all -- --check` 通过；`cargo test --workspace --locked` 1097 passed / 0 failed（较 Task 11 的 1092 增 5：下蹲/瞄准组合、镜像、PlayerView 现代帧、导弹方向重排、Wave 波表）；`python3 tools/contract/run.py check` 通过；默认 NES 路径帧表与像素不变（`modern_frames_place_mirrors_and_keeps_default_pixels` 等）。
 
 ---
 
@@ -274,8 +274,10 @@
 **Commit (11):** 视修复情况提交。
 
 **落地记录（2026-12-30，verifier-p1-final 收口）**：`verifier-p1-final` 对 `0c4c9df3..493db4c9` 结论 pass-with-changes，P1/P2 全部收口后重跑：
-- P1-1：`crates/game-core/src/weapons.rs` `update_wave` 仅 `Forwards/Upwards` 走波表，现代斜/下波束保持方向速度；回归 `wave_beam_modern_directions_keep_velocity`。
-- P2-1：下蹲入口同帧开火边沿（`advanced_modern_crouch` 在进入下蹲的 tick 处理射击边沿），测试 `modern_crouch_entry_fires_on_same_tick_as_aim`；P2-6：`down_roll`/`tick_aiming_up` 以 `!modern_rules.enabled` 门控（仅开 `diagonal_aim` 也不触发 NES 滚球），测试 `only_diagonal_aim_does_not_trigger_nes_down_roll`。
+- P1-1：`crates/game-core/src/weapons.rs` `update_wave` 仅 `Forwards/Upwards` 走波表，现代斜/下波束保持方向速度；回归 `modern_wave_beam_diagonal_and_downward_keep_direction_velocity`。
+- P2-1：下蹲入口同帧开火边沿（`advanced_modern_crouch` 在进入下蹲的 tick 处理射击边沿），测试 `modern_crouch_entry_fires_on_same_frame_edge`；P2-6：`down_roll`/`tick_aiming_up` 以 `!modern_rules.enabled` 门控（仅开 `diagonal_aim` 也不触发 NES 滚球），测试 `modern_enabled_without_crouch_disables_nes_down_roll` + `modern_diagonal_aim_only_disables_nes_down_roll`。
 - 文档：spec §3 行号过期注记、§4.1 组合语义、§4.3 MZM 行号 `:4297-4299`、§4.5 波束限制、§4.6 Task 9 帧表与 `modern_frames.rs` 数据流；素材登记改正式条目。
 - 验证：`cargo fmt --all -- --check` 通过；`cargo test --workspace --locked` 1097 passed / 0 failed；`python3 tools/contract/run.py check` 43 字段/15 事件/84 场景/0 容差 mapping_version=7d519c0afdbfad1bf5f1c2764bfc5a2ca02ad13caf573f1e4d3680b8e8cd3a8a；`python3 gates/cli.py check` PASS=22 FAIL=0 SKIP=1 TOLERATED=0（l4 显式 SKIP；ratchet 1092→1097 经 baseline update 单独 commit 后 OK）；`./target/debug/game-pc --headless --modern-actions --script data/scenarios/phase1-modern-actions.script --frames 1100` 退出 0；窗口截帧产物 `target/phase1-modern-actions-montage.png`（不入库）。
 - 验收脚本与产物路径：`data/scenarios/phase1-modern-actions.script`；`target/phase1-modern-actions-montage.png`；`/tmp/p1shots*`（临时）。
+
+> 【2026-12-30 更正，verifier-p1-final2 复核】本记录原先引用的三个测试名与实现不符（`wave_beam_modern_directions_keep_velocity`/`modern_crouch_entry_fires_on_same_tick_as_aim`/`only_diagonal_aim_does_not_trigger_nes_down_roll`），已改为实际名 `modern_wave_beam_diagonal_and_downward_keep_direction_velocity`（`crates/game-core/src/weapons.rs:1992`）、`modern_crouch_entry_fires_on_same_frame_edge`（`crates/game-core/src/player.rs:6563`）、`modern_enabled_without_crouch_disables_nes_down_roll`（`crates/game-core/src/player.rs:6586`）；另补 `modern_diagonal_aim_only_disables_nes_down_roll` 覆盖仅开 `diagonal_aim` 的组合。素材登记同步去掉未使用的 45/46 图块并修正下蹲包围盒为 20×24（x[-8,+12) y[-12,+12)）；脚本头注释帧数统一为 1100。

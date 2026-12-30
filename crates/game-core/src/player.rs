@@ -6603,6 +6603,26 @@ mod tests {
     }
 
     #[test]
+    fn modern_diagonal_aim_only_disables_nes_down_roll() {
+        let layout = floor_room();
+        let mut player = modern_player(ModernRules {
+            enabled: true,
+            crouch: false,
+            diagonal_aim: true,
+            air_down_aim: false,
+        });
+        player.abilities = AbilitySet::empty().with(AbilitySet::MORPH_BALL);
+        let mut prev = Buttons::none();
+        let down = Buttons {
+            down: true,
+            ..Buttons::none()
+        };
+        let _ = player.tick(&edge_intent(down, &mut prev), &layout);
+        assert_eq!(player.modern_pose, ModernPose::Standing);
+        assert_eq!(player.action, PlayerAction::Standing);
+    }
+
+    #[test]
     fn modern_rules_off_keeps_nes_down_roll_behavior() {
         let layout = floor_room();
         let mut player = modern_player(ModernRules::off());
