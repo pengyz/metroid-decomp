@@ -181,3 +181,10 @@ data/content/
 - `content-equivalence` 只验 seed 转换器，v2 基线重算 0 diff（`data/status/baselines/content_equivalence.json`）。
 - 素材管线：NES 素材构建期提取缓存 target/、项目素材 license 登记、release pack 自包含；`data/content` 门禁通过（无 ROM 字节/.pak、license 齐全、生成物只在 target/）。
 - 运行时无 ROM bank 读取；无 `ModernRules` 开关；存档 v4/v3 迁移测试；每步独立 verifier pass。
+
+## 10. 落地记录（2026-12-31，Task 4.5）
+
+- `game-core` `content::format` v2：`frames: Vec<FrameTable>`、`ContentPack` 无报告、全局 `AssetRef`、`ModernObject`、统一 resolver、validate 帧表/资产引用规则、`serde` feature、canonical checksum；`crates/pack-tool/src/{source.rs,build.rs,pack_format.rs,graph.rs}` 内容源编译/seed `import-nes`/`build --profile dev|release`/`content.pak` 读写/统一 RoomGraph 构建；`main.rs` 新 CLI；`data/content/manifest.json` 最小作者源（schema=2、assets=[]）。
+- `import-nes --out target/seed` 输出确定性 seed（193 房/5 图/5 区/1 tileset/0 frames，checksum `3bd7cc6a…`）；`build --profile dev --content data/content --seed target/seed/content.json --out target/content` 产物与 seed 同 checksum（`target/content/dev/content.json` + assets + `target/content/report.json`）；真实资产测试 `build(空作者源, seed=import-nes(rom), rom) == convert(rom)` 通过。
+- `content-boundary` 门禁落盘（单独 gate commit）：扫描 `data/content/**` 的白名单/尺寸/manifest/资产 license/seed 字段/`tilesets` source.kind/生成物规则；`gates/README.md` 同步、selftest 8 项正负 fixture；`.gitignore` 增 `*.pak`。
+- 基线：`data/status/baselines/content_equivalence.json` 升 v2（`checksum=3bd7cc6a…`，因 ContentPack 增 frames 空表导致 canonical checksum 变更，属有意变更）；`rust_test_count` 1112→1126（新增 source 6/pack_format 3/build 5 单测）。

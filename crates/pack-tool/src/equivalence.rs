@@ -446,7 +446,7 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
                 height_tiles: layout.rows,
                 tiles,
                 base_palette: layout.palette,
-                tileset: None,
+                tileset: Some(0),
                 room_type: if room_raw == start_raw {
                     RoomType::Start
                 } else {
@@ -943,6 +943,9 @@ pub fn compare_pack_detailed(pack: &ContentPack, reference: &ReferencePack) -> C
             pack.checksum
         ));
     }
+    if !pack.frames.is_empty() {
+        collector.add(format!("frames expected empty, got {}", pack.frames.len()));
+    }
 
     if pack.areas.len() != reference.areas.len() {
         collector.add(format!("areas len {} != {}", pack.areas.len(), reference.areas.len()));
@@ -1328,6 +1331,7 @@ fn synthetic_pack(reference: &ReferencePack) -> (ContentPack, ConversionReport) 
         rooms: reference.rooms.clone(),
         graph,
         assets: reference.assets.clone(),
+        frames: Vec::new(),
         checksum: String::new(),
     };
     reseal(&mut pack);

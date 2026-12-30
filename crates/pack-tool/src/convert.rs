@@ -6,16 +6,17 @@
 //! 旧解码路径（`content::load_room_layout` / `room::RoomState::load`）保留作
 //! Task 4 等价证明的参考。
 
-use std::collections::BTreeMap;
-
+use crate::graph::build_room_graph;
+pub use crate::graph::{door_target, is_legacy_quirk_elevator, make_door_edge, resolve_cell_target};
+#[cfg(test)]
+use game_core::content::UnresolvedReason;
 use game_core::content::{
     self, AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
-    DoorEdge, DoorTemplate, ElevatorEdge, ElevatorRecord, OpenEdge, PowerUpSpawn, RoomCellRef, RoomDefinition,
-    RoomGraph, RoomInstance, RoomObject, RoomType, SpecialSpawn, TileCell, TourianSpawn, UnresolvedReason,
-    CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
+    DoorTemplate, ElevatorRecord, PowerUpSpawn, RoomCellRef, RoomDefinition, RoomInstance, RoomType, SpecialSpawn,
+    TileCell, TourianSpawn, CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
 };
 use game_core::room::{decode_door_info, decode_elevator_info};
-use game_core::{AreaId, DoorSide, ElevatorDestination, ItemKind, RoomKey, ScrollDirection};
+use game_core::{AreaId, DoorSide, ItemKind, RoomKey};
 use game_data::area::items::SpecialItem;
 use game_data::assets;
 
@@ -26,10 +27,6 @@ pub const AREA_COUNT: usize = 5;
 /// 世界地图/地图格的边长。
 pub const MAP_SIDE: usize = 32;
 
-/// 历史遗留电梯条目的原始类型字节（`$81`，"from Brinstar"）。
-const LEGACY_ELEVATOR_RAW: u8 = 129;
-/// 结局电梯原始类型字节（`$8F`）。
-const ENDING_ELEVATOR_RAW: u8 = 143;
 /// NES ROM 身份锚点（数据源完整性；不参与内容内容 checksum）。
 pub const NES_ROM_SHA256: &str = "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6";
 
@@ -126,7 +123,7 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
                 height_tiles: layout.rows,
                 tiles,
                 base_palette: layout.palette,
-                tileset: None,
+                tileset: Some(0),
                 room_type,
                 music: None,
                 effect: None,
@@ -139,49 +136,7 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
         grids.push(grid);
     }
 
-    let room_index: BTreeMap<RoomKey, &RoomDefinition> = rooms.iter().map(|room| (room.key, room)).collect();
-    let mut graph = RoomGraph::default();
-
-    for (area_index, grid) in grids.iter().enumerate() {
-        let room_count = room_counts[area_index];
-        for y in 0..MAP_SIDE {
-            for x in 0..MAP_SIDE {
-                let Some(instance) = grid.instance(x as u8, y as u8) else {
-                    continue;
-                };
-                let cell = instance.cell;
-                let definition = room_index.get(&instance.room).ok_or_else(|| {
-                    format!(
-                        "区域 {area_index} 格 ({x},{y}) 引用了缺失的房间定义 {:?}",
-                        instance.room
-                    )
-                })?;
-
-                for object in &definition.objects {
-                    if let RoomObject::Door(template) = object {
-                        let (target, unresolved) = door_target(grid, x as u8, y as u8, template.side, room_count);
-                        graph
-                            .door_edges
-                            .push(make_door_edge(cell, &template, target, unresolved));
-                    }
-                }
-                for template in &instance.specials.special_doors {
-                    let (target, unresolved) = door_target(grid, x as u8, y as u8, template.side, room_count);
-                    graph
-                        .door_edges
-                        .push(make_door_edge(cell, template, target, unresolved));
-                }
-                for record in &instance.specials.elevators {
-                    graph
-                        .elevator_edges
-                        .push(make_elevator_edge(&grids, &room_counts, cell, record));
-                }
-                for direction in ScrollDirection::ALL {
-                    graph.open_edges.push(make_open_edge(grid, cell, direction, room_count));
-                }
-            }
-        }
-    }
+    let graph = build_room_graph(&grids, &rooms)?;
 
     report.legacy_quirks = graph.elevator_edges.iter().filter(|edge| edge.legacy_quirk).count();
     report.unresolved_edges = graph.door_edges.iter().filter(|edge| edge.unresolved.is_some()).count()
@@ -249,6 +204,7 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
         rooms,
         graph,
         assets: assets_vec,
+        frames: Vec::new(),
         checksum: String::new(),
     };
     pack.reseal();
@@ -328,170 +284,6 @@ pub fn convert_specials_for_cell(items: &[SpecialItem], map_x: u8, map_y: u8) ->
         }
     }
     specials
-}
-
-/// 解析目标格：越界 / 空房 / 越界房号 / 无实例 / 有效实例。
-pub fn resolve_cell_target(
-    grid: &AreaMapGrid,
-    x: u8,
-    y: u8,
-    room_count: usize,
-) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
-    grid.resolve_cell_target(x, y, |raw| usize::from(raw) < room_count)
-}
-
-/// 解析门在相邻格（同区）的目标实例。
-pub fn door_target(
-    grid: &AreaMapGrid,
-    x: u8,
-    y: u8,
-    side: DoorSide,
-    room_count: usize,
-) -> (Option<RoomCellRef>, Option<UnresolvedReason>) {
-    let target_x = match side {
-        DoorSide::Left => x.checked_sub(1),
-        DoorSide::Right => x.checked_add(1),
-    };
-    match target_x {
-        Some(target_x) => {
-            let (target, unresolved) = resolve_cell_target(grid, target_x, y, room_count);
-            (target, if target.is_some() { None } else { unresolved })
-        }
-        None => (None, Some(UnresolvedReason::OutOfBounds)),
-    }
-}
-
-fn make_door_edge(
-    source: RoomCellRef,
-    template: &DoorTemplate,
-    target: Option<RoomCellRef>,
-    unresolved: Option<UnresolvedReason>,
-) -> DoorEdge {
-    let target_side = target.map(|_| match template.side {
-        DoorSide::Left => DoorSide::Right,
-        DoorSide::Right => DoorSide::Left,
-    });
-    let arrival_pixel = target_side.map(|side| {
-        let x = match side {
-            DoorSide::Left => DOOR_LEFT_PIXEL_X,
-            DoorSide::Right => DOOR_RIGHT_PIXEL_X,
-        };
-        (x, DOOR_PIXEL_Y)
-    });
-    DoorEdge {
-        source,
-        side: template.side,
-        pixel_position: (template.pixel_x, template.pixel_y),
-        lock_kind: template.lock_kind,
-        target,
-        target_side,
-        arrival_pixel,
-        raw_record_index: template.raw_record_index,
-        unresolved,
-    }
-}
-
-/// 是否为两条历史遗留 "from Brinstar" 电梯（Norfair(22,11) / Kraid(7,18) `$81`）。
-#[must_use]
-pub fn is_legacy_quirk_elevator(area_raw: u8, map_x: u8, map_y: u8, raw_type: u8) -> bool {
-    raw_type == LEGACY_ELEVATOR_RAW
-        && ((area_raw == 1 && map_x == 22 && map_y == 11) || (area_raw == 2 && map_x == 7 && map_y == 18))
-}
-
-fn make_elevator_edge(
-    grids: &[AreaMapGrid],
-    room_counts: &[usize; AREA_COUNT],
-    source: RoomCellRef,
-    record: &ElevatorRecord,
-) -> ElevatorEdge {
-    let ending = record.raw_type == ENDING_ELEVATOR_RAW;
-    let legacy_quirk = is_legacy_quirk_elevator(source.area.raw(), source.map_x, source.map_y, record.raw_type);
-    let mut edge = ElevatorEdge {
-        source,
-        destination: record.destination,
-        target_area: None,
-        target_cell: None,
-        target: None,
-        upward: record.upward,
-        ending,
-        travel_screens: 2,
-        legacy_quirk,
-        raw_record_index: record.raw_record_index,
-        unresolved: None,
-    };
-    if ending || legacy_quirk {
-        return edge;
-    }
-    let destination_area = match record.destination {
-        ElevatorDestination::Area(area) => area,
-        ElevatorDestination::Ending => return edge,
-    };
-    edge.target_area = Some(destination_area);
-    let target_y = if record.upward {
-        source.map_y.checked_sub(2)
-    } else {
-        source.map_y.checked_add(2)
-    };
-    match target_y {
-        Some(target_y) => {
-            edge.target_cell = Some((source.map_x, target_y));
-            let index = usize::from(destination_area.raw());
-            if let Some(grid) = grids.get(index) {
-                let (target, unresolved) = resolve_cell_target(
-                    grid,
-                    source.map_x,
-                    target_y,
-                    room_counts.get(index).copied().unwrap_or(0),
-                );
-                edge.target = target;
-                edge.unresolved = if target.is_some() { None } else { unresolved };
-            } else {
-                edge.unresolved = Some(UnresolvedReason::OutOfBounds);
-            }
-        }
-        None => {
-            edge.unresolved = Some(UnresolvedReason::OutOfBounds);
-        }
-    }
-    edge
-}
-
-fn make_open_edge(grid: &AreaMapGrid, source: RoomCellRef, direction: ScrollDirection, room_count: usize) -> OpenEdge {
-    let (dx, dy): (i8, i8) = match direction {
-        ScrollDirection::Up => (0, -1),
-        ScrollDirection::Down => (0, 1),
-        ScrollDirection::Left => (-1, 0),
-        ScrollDirection::Right => (1, 0),
-    };
-    let target_x = if dx < 0 {
-        source.map_x.checked_sub(dx.unsigned_abs())
-    } else {
-        source.map_x.checked_add(dx as u8)
-    };
-    let target_y = if dy < 0 {
-        source.map_y.checked_sub(dy.unsigned_abs())
-    } else {
-        source.map_y.checked_add(dy as u8)
-    };
-    match (target_x, target_y) {
-        (Some(target_x), Some(target_y)) => {
-            let (target, unresolved) = resolve_cell_target(grid, target_x, target_y, room_count);
-            OpenEdge {
-                source,
-                direction,
-                target,
-                target_cell: Some((target_x, target_y)),
-                unresolved: if target.is_some() { None } else { unresolved },
-            }
-        }
-        _ => OpenEdge {
-            source,
-            direction,
-            target: None,
-            target_cell: None,
-            unresolved: Some(UnresolvedReason::OutOfBounds),
-        },
-    }
 }
 
 #[cfg(test)]
@@ -574,23 +366,23 @@ mod tests {
         assert!(grid.set_cell(2, 1, 200, None));
         assert!(grid.set_cell(0, 0, 7, None));
         assert_eq!(
-            resolve_cell_target(&grid, 9, 9, 50),
+            resolve_cell_target(&grid, 9, 9, |raw| usize::from(raw) < 50),
             (None, Some(UnresolvedReason::OutOfBounds))
         );
         assert_eq!(
-            resolve_cell_target(&grid, 3, 3, 50),
+            resolve_cell_target(&grid, 3, 3, |raw| usize::from(raw) < 50),
             (None, Some(UnresolvedReason::EmptyCell))
         );
         assert_eq!(
-            resolve_cell_target(&grid, 2, 1, 50),
+            resolve_cell_target(&grid, 2, 1, |raw| usize::from(raw) < 50),
             (None, Some(UnresolvedReason::OutOfRangeRoom))
         );
         assert_eq!(
-            resolve_cell_target(&grid, 0, 0, 50),
+            resolve_cell_target(&grid, 0, 0, |raw| usize::from(raw) < 50),
             (None, Some(UnresolvedReason::NoInstance))
         );
         assert_eq!(
-            resolve_cell_target(&grid, 1, 1, 50),
+            resolve_cell_target(&grid, 1, 1, |raw| usize::from(raw) < 50),
             (Some(RoomCellRef::new(area, 1, 1)), None)
         );
     }
@@ -607,7 +399,7 @@ mod tests {
             };
             assert!(grid.set_cell(x, 0, 0, Some(instance)));
         }
-        let (target, unresolved) = door_target(&grid, 1, 0, DoorSide::Right, 10);
+        let (target, unresolved) = door_target(&grid, 1, 0, DoorSide::Right, |raw| usize::from(raw) < 10);
         assert_eq!(target, Some(RoomCellRef::new(area, 2, 0)));
         assert_eq!(unresolved, None);
         let template = DoorTemplate {
@@ -621,7 +413,7 @@ mod tests {
         assert_eq!(edge.target_side, Some(DoorSide::Left));
         assert_eq!(edge.arrival_pixel, Some((DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y)));
         assert_eq!(
-            door_target(&grid, 0, 0, DoorSide::Left, 10),
+            door_target(&grid, 0, 0, DoorSide::Left, |raw| usize::from(raw) < 10),
             (None, Some(UnresolvedReason::OutOfBounds))
         );
     }

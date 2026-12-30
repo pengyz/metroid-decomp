@@ -145,6 +145,7 @@ pub struct PipeBugHoleSpawn {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatueSpawn {
     /// 雕像类型。
+    #[cfg_attr(feature = "serde", serde(rename = "statue"))]
     pub kind: StatueKind,
 }
 
@@ -168,6 +169,7 @@ pub struct DoorTemplate {
 
 /// 房间定义中的对象记录（保持房间流出现顺序）。
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoomObject {
     /// 敌人实体。
@@ -182,6 +184,7 @@ pub enum RoomObject {
 
 /// 现代交互对象（schema v2；不进入传统对象段）。
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModernObject {
     /// 存档站。
@@ -214,6 +217,7 @@ pub struct PowerUpSpawn {
 
 /// 当前地图格上的 Tourian 特项。
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TourianSpawn {
     /// 炮台（instruction list + 像素位置）。
@@ -241,6 +245,7 @@ pub enum TourianSpawn {
 
 /// 当前地图格上的敌人池特项（handler 1/3）。
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpecialSpawn {
     /// `SpawnMapEnemy 07:EDF8`（Squeept 记录；`position` 保留原始位置字节）。
@@ -756,6 +761,8 @@ pub struct ContentPack {
     pub graph: RoomGraph,
     /// 全局资产表（按 id 升序；v2）。
     pub assets: Vec<AssetRef>,
+    /// 现代动作帧表（数值几何；选择条件在渲染后端代码，v2）。
+    pub frames: Vec<FrameTable>,
     /// 派生校验和（规范序列化；构建器计算）。
     pub checksum: String,
 }
@@ -906,6 +913,37 @@ impl ContentPack {
                 }
             }
         }
+        let mut frame_tables = BTreeSet::new();
+        for table in &self.frames {
+            if table.name.is_empty() {
+                errors.push("frame table has empty name".to_string());
+            }
+            if !frame_tables.insert(table.name.as_str()) {
+                errors.push(format!("duplicate frame table {}", table.name));
+            }
+            let mut frame_names = BTreeSet::new();
+            for frame in &table.frames {
+                if frame.name.is_empty() {
+                    errors.push(format!("frame table {} has empty frame name", table.name));
+                }
+                if !frame_names.insert(frame.name.as_str()) {
+                    errors.push(format!("frame table {} duplicate frame {}", table.name, frame.name));
+                }
+                for element in &frame.elements {
+                    if !asset_ids.contains(&element.asset) {
+                        errors.push(format!(
+                            "frame table {} frame {} references missing asset {}",
+                            table.name, frame.name, element.asset
+                        ));
+                    }
+                }
+                if let Some(bbox) = &frame.bbox {
+                    if bbox.width == 0 || bbox.height == 0 {
+                        errors.push(format!("frame table {} frame {} has zero bbox", table.name, frame.name));
+                    }
+                }
+            }
+        }
         let mut room_keys = BTreeSet::new();
         for room in &self.rooms {
             if !room_keys.insert(room.key) {
@@ -934,6 +972,14 @@ impl ContentPack {
                     room.tiles.len(),
                     expected
                 ));
+            }
+            if let Some(tileset) = room.tileset {
+                if !asset_ids.contains(&tileset) {
+                    errors.push(format!(
+                        "room {:?} references missing tileset asset {}",
+                        room.key, tileset
+                    ));
+                }
             }
             for object in &room.objects {
                 if let RoomObject::Door(door) = object {
@@ -1292,6 +1338,7 @@ mod tests {
             rooms: vec![room],
             graph,
             assets: Vec::new(),
+            frames: Vec::new(),
             checksum: "sha256:test".to_string(),
         }
     }

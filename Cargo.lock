@@ -413,6 +413,7 @@ version = "0.1.0"
 dependencies = [
  "game-core",
  "game-data",
+ "serde",
  "serde_json",
 ]
 

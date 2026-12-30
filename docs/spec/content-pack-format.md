@@ -49,3 +49,9 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 
 - `magic`/version/flags/index_len 边界；JSON 解析严格（未知字段按 `serde` 规则拒绝或记录）；index 内 sha256/byte_len/offset 连续且无重叠；每个 blob 的 sha256 与文件名一致；尾部完整性 hash 覆盖全部前导字节；`ContentPack::validate()` 通过；`verify_checksum()` 通过。
 - 测试（Task 4.5）：dev/release 往返一致；损坏尾部 hash FAIL；篡改 blob FAIL；截断 FAIL；不同构建两次字节一致；缺 blob FAIL。
+
+## 4. 实现落点（Task 4.5，2026-12-31）
+
+- 实现：`crates/pack-tool/src/pack_format.rs`（`encode_pack`/`decode_pack`，单元测试 3 项）、`build.rs`（dev bundle/release pak 写出与 `report.json`，往返测试 2 项）。
+- index 中 `kind` 为 `AssetKind` serde 标签（`"Tileset"`/`"Palette"`/`"SpritePage"`/`"Image"`/`"FrameTable"`/`"Audio"`/`"Other"`）；`offset` 自第一个 blob 起算，解码按对齐后的偏移校验。
+- 确定性/完整性/篡改/截断测试在 `build::tests`；`pack-tool equivalence --synthetic` 独立于 ROM 运行。

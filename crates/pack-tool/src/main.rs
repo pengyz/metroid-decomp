@@ -7,6 +7,8 @@
 //! cargo run -p pack-tool -- list    --pack assets/metroid.pack
 //! cargo run -p pack-tool -- equivalence --report target/content-equivalence.json
 //! cargo run -p pack-tool -- equivalence --synthetic
+//! cargo run -p pack-tool -- import-nes --out target/seed
+//! cargo run -p pack-tool -- build --profile dev --content data/content --out target/content
 //! ```
 //!
 //! 纪律：本 crate 是唯一允许读 ROM 文件的地方（`tools-boundary` 门禁）；提取逻辑本身
@@ -26,9 +28,15 @@ fn usage() -> String {
   pack-tool list    --pack <pack 路径>                   列出包内段
   pack-tool equivalence --report <报告路径>              Task 4 内容等价比较（旧解码 vs ContentPack）
   pack-tool equivalence --synthetic                      只跑不依赖 ROM 的 synthetic fixture
+  pack-tool import-nes --out <目录> [--rom <rom 路径>]   导出 NES seed 内容源（target/seed）
+  pack-tool build --profile dev|release --content <目录> [--seed <文件>] [--rom <rom 路径>] --out <目录>
+                                                         编译作者内容（+ seed fallback）为 ContentPack 并写出产物
 
 选项:
-  --force    ROM 身份不符时仍然提取（默认拒绝——用错版本 ROM 会得到错数据）"
+  --force    ROM 身份不符时仍然提取 / 覆盖已存在的输出（默认拒绝）
+  --content  作者内容目录（data/content）
+  --seed     seed bundle 单文件（target/seed/content.json）
+  --profile  build 产物形态：dev（JSON bundle）或 release（content.pak）"
         .to_string()
 }
 
@@ -40,6 +48,9 @@ struct Args {
     force: bool,
     synthetic: bool,
     report: Option<PathBuf>,
+    content: Option<PathBuf>,
+    seed: Option<PathBuf>,
+    profile: Option<String>,
 }
 
 fn parse_args(argv: Vec<String>) -> Result<Args, String> {
@@ -53,6 +64,9 @@ fn parse_args(argv: Vec<String>) -> Result<Args, String> {
         force: false,
         synthetic: false,
         report: None,
+        content: None,
+        seed: None,
+        profile: None,
     };
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -62,6 +76,9 @@ fn parse_args(argv: Vec<String>) -> Result<Args, String> {
             "--force" => a.force = true,
             "--synthetic" => a.synthetic = true,
             "--report" => a.report = Some(PathBuf::from(it.next().ok_or("--report 缺参数")?)),
+            "--content" => a.content = Some(PathBuf::from(it.next().ok_or("--content 缺参数")?)),
+            "--seed" => a.seed = Some(PathBuf::from(it.next().ok_or("--seed 缺参数")?)),
+            "--profile" => a.profile = Some(it.next().ok_or("--profile 缺参数")?),
             other => return Err(format!("未知参数：{other}")),
         }
     }
@@ -261,6 +278,103 @@ fn cmd_equivalence(a: &Args) -> Result<(), String> {
     }
 }
 
+/// 从 ROM 初始化进程内的 `game-data` 资产包，返回 ROM 的 sha256。
+fn init_assets_from_rom(p: &Path, force: bool) -> Result<String, String> {
+    let rom = read_rom(p)?;
+    let got_crc = crc32(&rom);
+    if (got_crc != EXPECTED_ROM_CRC32 || rom.len() as u32 != EXPECTED_ROM_SIZE) && !force {
+        return Err(format!(
+            "ROM 身份不符（crc32={got_crc:08X}）——请使用 Metroid (USA).nes；\n\
+             确实要用别的 ROM 请加 --force（后果自负：数据可能错位）"
+        ));
+    }
+    let mut secs = sections(&rom)?;
+    let meta = build_meta_json(&secs, got_crc, rom.len() as u32)?;
+    secs.insert(
+        0,
+        Section {
+            key: PackKey::Meta,
+            data: meta,
+        },
+    );
+    let bytes = write_pack(&secs, got_crc, rom.len() as u32);
+    game_data::pack::init_from_bytes(bytes).map_err(|e| format!("初始化资产包失败：{e}"))?;
+    Ok(game_core::hash::sha256_hex(&rom))
+}
+
+fn cmd_import_nes(a: &Args) -> Result<(), String> {
+    let out = a.out.as_ref().ok_or("import-nes 需要 --out")?;
+    if out.exists() && !a.force {
+        return Err(format!("输出 {} 已存在；加 --force 覆盖", out.display()));
+    }
+    let rom_sha = match &a.rom {
+        Some(rom_path) => init_assets_from_rom(rom_path, a.force)?,
+        None => {
+            if !game_data::assets::ensure_ready() {
+                return Err(
+                    "game-data 资产包未就绪：请加 --rom <rom 路径>，或先运行 `pack-tool extract --rom ... --out assets/metroid.pack`"
+                        .to_string(),
+                );
+            }
+            pack_tool::convert::NES_ROM_SHA256.to_string()
+        }
+    };
+    let summary = pack_tool::build::export_seed(&rom_sha, out)?;
+    println!(
+        "import-nes: schema={} rooms={} maps={} areas={} tilesets={} frames={} checksum={} out={} rom_sha256={}",
+        summary.schema_version,
+        summary.rooms,
+        summary.maps,
+        summary.areas,
+        summary.tilesets,
+        summary.frames,
+        summary.checksum,
+        summary.content_json.display(),
+        summary.rom_sha256
+    );
+    Ok(())
+}
+
+fn cmd_build(a: &Args) -> Result<(), String> {
+    let content = a.content.as_ref().ok_or("build 需要 --content")?;
+    let out = a.out.as_ref().ok_or("build 需要 --out")?;
+    let profile = a.profile.as_deref().unwrap_or("dev");
+    let rom_sha = match &a.rom {
+        Some(rom_path) => Some(init_assets_from_rom(rom_path, a.force)?),
+        None => None,
+    };
+    let report = pack_tool::build::build_and_write(content, a.seed.as_deref(), profile, out, rom_sha.as_deref())?;
+    println!(
+        "build: profile={} name={} rooms={} (content={} seed={}) maps={} (content={} seed={}) areas={} (content={} seed={}) tilesets={} (content={} seed={}) frames={} (content={} seed={}) instances={} assets_nes={} assets_project={} unique_blobs={} duplicate_blobs={} legacy_quirks={} unresolved_edges={} checksum={}",
+        report.profile,
+        report.name,
+        report.rooms_total,
+        report.rooms_from_content,
+        report.rooms_from_seed,
+        report.maps_from_content + report.maps_from_seed,
+        report.maps_from_content,
+        report.maps_from_seed,
+        report.areas_from_content + report.areas_from_seed,
+        report.areas_from_content,
+        report.areas_from_seed,
+        report.tilesets_from_content + report.tilesets_from_seed,
+        report.tilesets_from_content,
+        report.tilesets_from_seed,
+        report.frames_from_content + report.frames_from_seed,
+        report.frames_from_content,
+        report.frames_from_seed,
+        report.instances,
+        report.assets_nes,
+        report.assets_project,
+        report.unique_blobs,
+        report.duplicate_blobs,
+        report.legacy_quirks,
+        report.unresolved_edges,
+        report.checksum
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args = match parse_args(std::env::args().collect()) {
         Ok(a) => a,
@@ -274,6 +388,8 @@ fn main() -> ExitCode {
         "verify" => cmd_verify(&args),
         "list" => cmd_list(&args),
         "equivalence" => cmd_equivalence(&args),
+        "import-nes" => cmd_import_nes(&args),
+        "build" => cmd_build(&args),
         "help" | "--help" | "-h" => {
             println!("{}", usage());
             Ok(())
