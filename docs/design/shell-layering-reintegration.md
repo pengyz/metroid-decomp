@@ -1,5 +1,6 @@
 # Shell 分层与集成方案
 
+> 【2026-12-30 更正：D0.1/D0.2】本文为 2026-12-22 历史设计记录；其中 `game-domain` 与 `game-engine` 已在 D0.1（`c89ca8ba`）/D0.2（`74ffd12d`）解散并入 `game-core`，下文涉及这些 crate 的分层/依赖矩阵均为历史记录。
 > 状态：方案 v4（2026-12-22，用户 m52972/m53212/m53637 裁定；按 `v-shell-layering` 多轮独立对抗复核 blocked 修订）。
 > 实施状态（2026-12-22）：Task1–5 已合并 master（`49be5314`、`10b1f2f8`、`abf550f6`、`6c06a8ab`、`63b0902e`）；Task6 工具/文档/音频门禁双路径接线待复核合并；Task7 100% TAS 验证、Task7b 默认切换与阶段2出口复核、Task8 旧核心退役尚未开始。【2026-12-29：Task 7/7b/8 计划已按 D8 与 verifier-retirement 复核修订；Task 7b 默认入口切换已执行（default-members=game-pc、run.py 默认 kernel=modern，v-shell-exit PASS）；Task 8 旧核心退役已执行：`legacy-core`/`game-leaf`/`game-oracle` 已删除、门禁/基线退役（`28e2cdf1` + 删除提交 `6847cd3d`）、`rust_test_count` floor 917、`gates check` PASS=22 FAIL=0 SKIP=1、`gates l4` FCEUX PASS 172、`gates selftest` 87/87；阶段 4 退役完成待独立 verifier 复核与 push】
 

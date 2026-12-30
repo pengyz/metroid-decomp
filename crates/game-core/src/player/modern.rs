@@ -4,7 +4,7 @@ use crate::{Facing, Position};
 
 use super::PlayerEvent;
 
-/// 开火方向（现代扩展 5 方向；类型定义在 `game-domain` 供渲染层复用）。
+/// 开火方向（现代扩展 5 方向；类型定义见本模块 `ShotDirection`）。
 pub type FireDirection = crate::ShotDirection;
 
 /// 现代瞄准表所需的姿态分组（spec §4.4）。

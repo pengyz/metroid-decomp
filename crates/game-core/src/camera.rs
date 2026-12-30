@@ -1,7 +1,7 @@
 //! 现代相机：房间内跟随（边界夹取、死区、平滑），世界像素坐标。
 //!
 //! 相机位置为世界像素（房间左上角为原点），与 NES 页滚动解耦；
-//! `game-domain::Viewport.scroll_x/scroll_y`（u16）是滚屏/相机输入，
+//! `crate::scroll::Viewport.scroll_x/scroll_y`（u16）是滚屏/相机输入，
 //! 本模块是应用/呈现层的现代相机状态，不写回 NES 像素坐标，不进 sim tick。
 
 use crate::viewport::{ViewportGeometry, NES_VIEWPORT};

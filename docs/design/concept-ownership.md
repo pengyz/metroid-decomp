@@ -45,5 +45,5 @@
 ## 历史债务处置记录
 
 - **D0.1（2026-12-30）**：删除 `crates/game-engine`，`camera/map/mode/viewport` 并入 `game-core`。
-- **D0.2（2026-12-30）**：解散 `crates/game-domain`；原 `keys`、`mod`、`lib` 中相关再导出统一由 `game-core` 根与概念模块提供，原 `game-domain` 的 22 个模块按上表归位；引用替换为 `game_core::`。
+- **D0.2（2026-12-30）**：解散 `crates/game-domain`；原 `lib.rs` 根重导出与 22 个模块（`player.rs`/`modern.rs`/`save.rs` 等）按上表归位，由 `game-core` 根与概念模块提供；引用替换为 `game_core::`。
 - 保留的纯编解码格式 `save.rs`（1133 行）与 `password.rs` 仍归 `game-core` 概念所有者（格式与规则在同一所有权下）；如未来出现第二个格式消费者，再评估独立 `game-format`，避免为了「层」提前拆分。
