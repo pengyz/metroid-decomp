@@ -74,7 +74,7 @@ DEFERRED = "DEFERRED"   # proof-checks v2：环境执行不能（≠证书失败
 # 依据：①440s 挂在 commit 上会诱导 `--no-verify` 绕过——门禁最坏结局不是慢，是被绕过；
 # ②把它挪到 pre-push 只是换了等待位置、总等待不减（2026-11-13 实测 push 仍 449.62s，用户裁定移除）；
 # ③l4 的失败面是 pixel/矩阵级回归，本就不该与「每次提交」同频——它属于里程碑/CI 的验收点。
-SLOW_GATES = ("l4",)
+SLOW_GATES = ()
 FAST_TIER_BUDGET_S = 10.0
 
 # baseline.json.metrics 的固定键集合（ratchet 计数器，均为"只增"型）。
@@ -2456,24 +2456,12 @@ def selftest_layer_ledger() -> int:
 
 
 def run_report_only() -> dict:
-    t0 = time.monotonic()
-    report = evaluate_l4_reference_provenance(L4_REFERENCE_DIR)
-    report["seconds"] = time.monotonic() - t0
-    report["layer"] = evaluate_layer_ledger(ROOT)
-    return report
+    """report-only 门：l4-reference-provenance 已随 l4 退役归档（Task 6, 2026-12-31），仅保留 layer-ledger。"""
+    return {"gate": "layer-ledger", "layer": evaluate_layer_ledger(ROOT)}
 
 
 def format_report_only(report: dict) -> str:
-    c = report.get("counts", {})
-    state = report.get("state", "WARN")
-    return (f"[REPORT-ONLY {state:<9}] {report.get('gate', REPORT_ONLY_GATE_NAME):<24} "
-            f"({report.get('seconds', 0.0):6.2f}s, ENABLED, README: report-only) "
-            f"cases={c.get('cases', 0)} cells={c.get('cells', 0)} "
-            f"prov={c.get('prov_files', 0)} png={c.get('png_files', 0)} "
-            f"missing_fields={c.get('missing_fields', 0)} sha_mismatch={c.get('sha_mismatch', 0)} "
-            f"orphan={c.get('orphan_artifacts', 0)} matrix_prov_mismatch={c.get('matrix_prov_mismatch', 0)}"
-            f" —— report-only：不参与 PASS24/FAIL0 计数，FAIL/RED 也不阻断 CHECK；"
-            f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}") + _format_layer_ledger(report)
+    return _format_layer_ledger(report).lstrip("\n")
 
 def _format_layer_ledger(report: dict) -> str:
     layer = report.get("layer")
@@ -2496,8 +2484,6 @@ def cmd_report_only(args) -> int:
     gate = getattr(args, "gate", "all")
     if args.selftest:
         rc = 0
-        if gate in ("all", "l4-reference-provenance"):
-            rc = max(rc, selftest_report_only())
         if gate in ("all", "dependency-direction"):
             rc = max(rc, selftest_dependency_direction())
         if gate in ("all", "layer-ledger"):
@@ -2510,12 +2496,6 @@ def cmd_report_only(args) -> int:
         root = Path(args.root) if args.root else ROOT
         t0 = time.monotonic()
         report = evaluate_dependency_direction(root)
-        report["seconds"] = time.monotonic() - t0
-        reports.append(report)
-    if gate in ("all", "l4-reference-provenance"):
-        ref_dir = Path(args.ref_dir) if args.ref_dir else L4_REFERENCE_DIR
-        t0 = time.monotonic()
-        report = evaluate_l4_reference_provenance(ref_dir)
         report["seconds"] = time.monotonic() - t0
         reports.append(report)
     if gate in ("all", "core-shape"):
@@ -2965,9 +2945,6 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("docs-links", "启用", "check", "文档相对链接有效性", gate_docs_links),
     ("rust-tests", "crates/ 创建后自动启用", "check", "cargo test --workspace + 测试数 ratchet", gate_rust_tests),
     ("rust-fmt", "启用（2026-12-27）", "check", "全库 rustfmt 一致性（cargo fmt --all -- --check）", gate_rust_fmt),
-    ("l4", "启用（Task 6）", "l4",
-     "L4 自动对拍：FCEUX-wine/gen4 参考逐采集点判定（旧 Mesen 矩阵腿已随 Task 8 退役）", gate_l4),
-    ("completeness-ratchet", "矩阵建立后启用", "all", "完备性矩阵覆盖只增不降", gate_completeness_ratchet),
     ("coverage-ratchet", "台账建立后启用", "check",
      "覆盖台账累计计数（rank≥state）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在",
      gate_coverage_ratchet),
@@ -2991,9 +2968,6 @@ GATES: list[tuple[str, str, str, str, object]] = [
     ("no-env-hooks", "启用（2026-11-15）", "check",
      "禁逻辑层环境变量测试钩子：诊断只能走独立测试用例或 --trace 启动参数（用户裁定）",
      gate_no_env_hooks),
-    ("bankvars", "启用（结构驱动）", "check",
-     "按区变量账本：pending 只减不增 + covered 必须带按区访问器（tools/bankvars.py）",
-     gate_bankvars),
     ("dependency-direction", "启用（#372 阻断）", "check",
      "crate 依赖方向：禁止方向/非组合根后端依赖/未登记 crate/清单不可解析 ⇒ FAIL",
      gate_dependency_direction),
@@ -3209,7 +3183,7 @@ def cmd_check(args) -> int:
     results = run_all_gates(fast_only=not full)
     baseline, integrity, rows, parse_error = baseline_section()
     parse_error = parse_error or (None if baseline else "baseline 解析失败，见上方 baseline-integrity 行")
-    tier = "全量（慢层含 l4/visual-diff）" if full else f"快层（慢层 SKIP，预算 {FAST_TIER_BUDGET_S:.0f}s）"
+    tier = "全量（历史慢层门禁已随 Task 6 退役）" if full else f"快层（预算 {FAST_TIER_BUDGET_S:.0f}s）"
     print(f"== gates/cli.py check —— 总闸 [{tier}]（SKIP/TOLERATED 显式打印） ==")
     for line in format_gate_lines(results):
         print(line)
@@ -3965,14 +3939,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="只读预检：门禁清单 + 启用/SKIP 状态 + 基线对照").set_defaults(func=cmd_status)
-    p_chk = sub.add_parser("check", help="总闸（pre-commit 调用快层 ≤10s；--full 含 l4/visual 慢层）")
+    p_chk = sub.add_parser("check", help="总闸（pre-commit 调用快层 ≤10s；--full 为兼容参数，慢层门禁已退役）")
     p_chk.add_argument("--full", action="store_true",
                        help="含慢层（l4 run-all 440s + visual-diff）——里程碑/CI 显式调用，不进 hook")
     p_chk.set_defaults(func=cmd_check)
     # 单门禁命令只有 README 命令表所列的 6 个（t10 R2：CLI 子命令面与 README 双向一致，
     # 不再注册门禁名别名；l4=Task 6 自动对拍门禁）。
     for cmd_name, gate_name in (("rom", "rom-integrity"), ("seed", "seed-integrity"),
-                                ("naming", "naming-ledger"), ("l4", "l4")):
+                                ("naming", "naming-ledger")):
         p = sub.add_parser(cmd_name, help=f"单门禁 {gate_name}")
         p.set_defaults(func=cmd_single(cmd_name, gate_name))
     sub.add_parser("all", help="全量：所有门禁 + selftest").set_defaults(func=cmd_all)
@@ -3980,9 +3954,8 @@ def build_parser() -> argparse.ArgumentParser:
         "report-only",
         help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
     )
-    p_ro.add_argument("--gate", choices=("all", "l4-reference-provenance", "dependency-direction", "core-shape", "layer-ledger"),
-                      default="all", help="选择 report-only 门（默认全部）")
-    p_ro.add_argument("--ref-dir", help="l4-reference-provenance 参考图根目录（默认 shots_fceux/gen1）")
+    p_ro.add_argument("--gate", choices=("all", "dependency-direction", "core-shape", "layer-ledger"),
+                      default="all", help="选择 report-only 门（默认全部；l4-reference-provenance 已随 l4 退役归档）")
     p_ro.add_argument("--root", help="dependency-direction 仓库根（默认本仓）")
     p_ro.add_argument("--json", action="store_true", help="额外输出机器可读 JSON")
     p_ro.add_argument("--selftest", action="store_true", help="临时 fixture 正向 PASS/负向 RED 自检")

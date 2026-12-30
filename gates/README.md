@@ -9,14 +9,13 @@
 | 命令 | 作用 | 何时跑 |
 |---|---|---|
 | `python3 gates/cli.py status` | 只读预检：门禁状态 + 基线对照（**动手前必跑**） | 每次会话开工 |
-| `python3 gates/cli.py check` | **快层**总闸：≤10s（pre-commit 自动调用；慢层 `l4` 显式 SKIP 并注明兜底路径） | 任何 commit |
-| `python3 gates/cli.py check --full` | **全量**总闸：含慢层 `l4`（**不进任何 git hook**，显式调用） | 里程碑 / CI |
+| `python3 gates/cli.py check` | **快层**总闸：≤10s（pre-commit 自动调用；NES 保真慢层门禁已随 Task 6 退役） | 任何 commit |
+| `python3 gates/cli.py check --full` | **全量**总闸（兼容参数；慢层 `l4` 已退役，当前与快层相同） | 里程碑 / CI |
 | `python3 gates/cli.py rom` | ROM sha256 完整性 | 怀疑 `rom/` 被改 |
 | `python3 gates/cli.py seed` | `reference/seed/` 投影完整性（D3 冻结基准） | 怀疑投影基准被改 |
 | `python3 gates/cli.py naming` | 命名台账证据完整性 | 改 `data/naming/` 后 |
-| `python3 gates/cli.py l4` | L4 自动对拍：FCEUX-wine/gen4 参考逐采集点判定（旧 Mesen 矩阵腿已随 Task 8 退役） | 改渲染后、里程碑收尾 |
 | `python3 gates/cli.py all` | 全量（所有门禁 + selftest） | 里程碑收尾 |
-| `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`l4-reference-provenance` 校验 FCEUX 参考图 21 case/172 cell 的 12 字段 provenance、artifacts sha、matrix↔prov 一致；`dependency-direction` 扫 `crates/**/Cargo.toml` 直依赖（#372 起已**转为 check 阻断门**，见下文同名小节；此命令保留为只读诊断入口）；`core-shape` 按 #373 的 M1/M4 判 module SCC≤1、单文件≤3000、单模块≤16000（report-only，箭头由 dependency-direction 判）。`--gate` 选门，`--ref-dir`/`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture | 采图后 / 复核参考图代际 / 重构依赖边界 |
+| `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`dependency-direction` 只读诊断入口；`core-shape` 按 #373 的 M1/M4 判 module SCC≤1、单文件≤3000、单模块≤16000；`layer-ledger` 判层是否获准存在。`--gate` 选门，`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture；`l4-reference-provenance` 已随 l4 退役归档 | 重构依赖边界 / 复核结构 |
 | `python3 gates/cli.py selftest` | 工具链自证：ratchet 只升不降 / 基线↔历史完整性（历史下界·快照覆盖·sha 链·状态锚点）/ commit-msg 证据门禁/ SKIP·TOLERATED 显式打印 / 注册表↔本文件清单 + 命令面双向相等 L4 逐采集点 ratchet 反向打回（match 缩水·新增 blocked·9/10 换坏） | 改门禁后；`all` 内含 |
 | `python3 gates/cli.py sync-anchors` | 状态文件由 sanctioned CLI 写盘后，把 `STATE_ANCHOR_FILES` 的 sha256 重新登记进 `data/status/baselines/SHA256SUMS`（唯一实现 `sync_state_anchors`） | 改基线/台账基线写盘后（工具自动调用） |
 | `python3 gates/cli.py baseline show\|update\|tolerate` | 基线管理：show=基线+历史；update=只升不降+强制 `--reason` 留痕；tolerate=登记显式 TOLERATED（强制 `--bug` BUG-xxx） | 基线/tolerance 变更 |
@@ -40,8 +39,7 @@
 > 新增 `rust-fmt` 门（`cargo fmt --all -- --check`，rustfmt.toml max_width=120）。
 
 裁定：**pre-commit 只跑快层（实测 6.5–8.2s，预算 `FAST_TIER_BUDGET_S=10s`）**，慢层
-`SLOW_GATES = ("l4",)` 显式 SKIP 并打印显式调用路径；**慢层不进任何 git hook**
-（commit 与 push 都不跑，只在 `gates/cli.py l4` / `check --full` / `all` / CI 里执行）。
+> 【2026-12-31 Task 6 退役】NES 保真门禁 `l4`/`completeness-ratchet`/`bankvars` 已从默认 `check` 退役（脚本保留为历史证据）；`SLOW_GATES` 现为空。
 理由：①440s 挂在 commit 上只会诱导 `--no-verify` 绕过——门禁最坏结局不是慢，是被绕过；
 ②挪到 pre-push 只是换等待位置、总等待不减（实测 push 仍 449.62s）；
 ③l4 失败面是 pixel/矩阵级回归，属里程碑/CI 验收点，不与每次提交同频。
@@ -73,8 +71,6 @@
 | `docs-links` | 文档相对链接有效性 | 启用 |
 | `rust-tests` | `cargo test --workspace` + 测试数 ratchet | crates/ 创建后自动启用 |
 | `rust-fmt` | 全库 `cargo fmt --all -- --check`（rustfmt.toml max_width=120，pre-commit 强制格式） | 启用（2026-12-27） |
-| `l4` | L4 自动对拍：FCEUX-wine/gen4 参考逐采集点判定（旧 Mesen 矩阵腿已随 Task 8 退役） | 启用（Task 6） |
-| `completeness-ratchet` | 完备性矩阵覆盖只增不降 | 矩阵建立后启用 |
 | `coverage-ratchet` | 覆盖台账**累计计数**（rank≥state 的条目数）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在、基线须带 CLI 留痕 | 台账建立后启用 |
 | `staged-surface` | 暂存面≡工作树（提交面一致性：门禁结论必须描述被提交的树） | 启用（W5） |
 | `tree-coherence` | Rust mod 引用⊆提交树（未跟踪件掩盖破树侦测） | 启用 |
@@ -85,7 +81,6 @@
 | `tools-boundary` | 工具边界：`rom: &[u8]` 只允许出现在 `extract.rs` / `pack-tool`（运行期不读 ROM） | 启用（W1） |
 | `asset-pack` | 资产包自证：包内每段 == 从 ROM 重算（`pack-tool verify`；缺 rom/pack 显式 SKIP） | 启用（W4） |
 | `no-env-hooks` | 禁逻辑层环境变量测试钩子：诊断只能走独立测试用例或 `--trace` 启动参数（用户裁定 2026-11-15） | 启用（2026-11-15） |
-| `bankvars` | 按区变量账本：`pending` 只减不增 + `covered` 必须带按区访问器（`tools/bankvars.py`） | 启用（结构驱动） |
 | `dependency-direction` | crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL | 启用（#372 阻断） |
 | `architecture-boundary` | 新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（`gates/architecture_boundary.py`） | 启用（阶段 1） |
 | `content-equivalence` | 内容等价：NES 旧解码 vs ContentPack 字段级比较（`pack-tool equivalence`；缺资产显式 SKIP + synthetic 常跑） | 启用（Task 4） |
@@ -125,7 +120,7 @@ bash gates/install-hooks.sh   # 挂接 pre-commit + commit-msg（慢层不进 ho
 ```
 
 - `pre-commit` → `gates/cli.py check`（快层 ≤10s）
-- 慢层 `l4` → **无钩子**：`gates/cli.py l4` / `check --full` / `all` / CI 显式调用
+- 慢层 `l4` 已随 Task 6 退役（无钩子、不再默认执行）
 - `commit-msg` → 触及 `data/naming/`、`data/status/`、`reference/`、`rom/` 的提交必须含
   `Evidence`/`Confidence` 字段（别名集合与本表严格一致：仅 `Evidence:`/`证据:` 与
   `Confidence:`/`置信度:`，不接受未文档化别名如『信心:』/『置信:』；缺失即拒）
