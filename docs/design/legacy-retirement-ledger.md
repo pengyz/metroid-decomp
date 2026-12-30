@@ -188,3 +188,15 @@
 > 【2026-12-26 更正：用户 m11771 裁定 A】Task7 验收通关改走无 bug 路线；100% Lord Tom TAS 仅作内部对拍/机制验证输入（不得用 `docs/bug-ledger.md`「验收禁用技巧索引」glitch）。
 
 > 【2026-12-29 更正（verifier-retirement 复核 fail 后修订计划）】Task 7b/8 按 D8（用户 m31185）修订：验收出口=功能用例覆盖主要玩法 + 人看录像，不再要求无 bug 路线通关到结局；Task 7b 需同时把 `tools/contract/run.py` 默认 kernel 切 modern（保留显式 legacy 回退）；Task 8 增补 `proof-checks`、`routine-inventory`（先清理 legacy-core override）、`trace-diff`/`visual-diff` 退役与 `rust_test_count` 的 `baseline retire` 单独门禁提交、`Cargo.lock` 重新生成、全部工具消费者（含 `playable_door_smoke.sh`/`audio_gate*.sh`/`door_entry_repro.sh`/`sem_baseline.py`/`test_contract_run.py` 等）与 `data/status` 台账处置。用户本轮裁定：残留真差 known-gap 7/8/11/12/13/20 登记为 known-gap、退役后继续修，不阻塞退役；13 条录像用户只看过部分，验收记录保留待确认，不登记「人看录像通过」。
+
+## 17. 去 NES 保真架构债清理（2026-12-30；D0.1/D0.2）与 Task 1 退役/改名清单
+
+> 【2026-12-30；依据 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` §6 Task 0/Task 1】用户 m46965/m47143/m47164 决定放弃 NES 保真兼容、清理为保真背负的架构债。以下为 Task 1 治理清单的落地登记。
+
+| 项 | 登记 |
+|---|---|
+| `game-engine` 并入 `game-core`（D0.1，`c89ca8ba`） | `crates/game-engine/src/{camera,mode,viewport}.rs` → `crates/game-core/src/`；`crates/game-engine/src/map.rs` 并入 `crates/game-core/src/map.rs`（后于 D0.2 拆 `minimap.rs`）；app/render/contract 引用改 `game_core::`；删除 crate、依赖、gate 条目、`repo-map`/`layer-ledger`/charter/gates README 同步；`game-render` 改为依赖 `game-core` |
+| `game-domain` 解散（D0.2，`74ffd12d`） | 22 模块按概念并入 `crates/game-core/src`（door/elevator/scroll/world/input/hud/room/password/projectile/mode 追加；player→`player/types.rs`；modern→`player/modern.rs`；enemy→`enemies/status.rs`；sound→`sound/types.rs`；新模块 ability/event/hash/ids/item/progress/save；lib 根重导出）；全仓 `game_domain::`→`game_core::`；`PlayerSnapshot` 归 `player/types.rs`、地图投影拆 `minimap.rs` 解除 core-shape 循环（`module_scc=0`）；删除 crate/依赖/gate 条目；`docs/design/concept-ownership.md` 建立概念所有权表 |
+| 待退役/改写（Task 5/6 执行，本表为起点） | `data/contract/{observation_map.json,scenarios.json,tolerances.json}`（43 字段/15 事件/84 场景）；`data/scenarios/phase1-modern-actions.script`（转为现代功能脚本）；`data/status/{completeness_matrix,coverage_ledger*,l4_*}`；`docs/spec/acceptance-paradigm.md` 保真期条目；NES 形状测试（`crates/game-core/src/{room,content,map,scroll,world,elevator}.rs`、`save.rs` v1/v2 迁移、`player/sim` `modern_rules` 开关测试等）；`gates/cli.py` 的 `l4`/`completeness-ratchet`/`bankvars` 等（逐项单独 commit 写基线影响）；`crates/game-render-nes/src/lib.rs:48` `unported!` 清理并定义替代行为 |
+| 合法保留边界（不退役） | `game-data` + `pack-tool`（内容解码/转换，`game-data` 保持独立不依赖 `game-core` 以免循环）；`game-render`+`game-render-nes`（呈现契约/后端）；`game-audio-apu`（音频后端）；`game-platform`+`game-shell-pc`（平台壳）；`game-app`/`game-contract`/`game-pc`（装配/测试台/入口）；`rom/`（数据源 sha256）、`reference/seed`/`refs/`（取证/参考）、`oracle/`+`tools/fceux_*`（内容取证/历史证据，非验收门） |
+| 文档更正 | `AGENTS.md` D2/D3/D4/D6/D7/D8、§1、§5、§6；`docs/spec/acceptance-paradigm.md` 顶部新范式；`docs/design/modern-rewrite-charter.md` 顶部等价口径更正；`docs/design/modern-engine-capability-backlog.md` §1/§6/§9 与 §10 待实现项；`docs/superpowers/plans/2026-12-30-modern-map-16px.md` 状态=待实现项及旧保真前提；`docs/spec/mzm-concept-alignment.md` 顶部恢复 RoomDefinition/RoomGraph 说明 |

@@ -1,6 +1,7 @@
 # 现代化等价重写：项目价值、表现层契约与现代化路线
 > 【2026-12-30 更正】D0.1：`game-engine` 已并入 `game-core`（camera/map/mode/viewport 移入 game-core），下游依赖改指 `game-core`。
 > 【2026-12-30 更正】D0.2：`game-domain` 已解散，按概念所有权并入 `game-core` 对应概念模块（见 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md`、`docs/design/repo-map.md`、`docs/design/concept-ownership.md`）。以下 2026-12-29 记录保留为历史。
+> 【2026-12-30 更正：用户 m46965/m47143/m47164 去 NES 保真】本文 §2 表现层等价口径（保真档/oracle 对照）自 2026-12-30 起作为保真期历史；现行等价口径改为**内容转换字段级等价（`content-equivalence`）+ 现代语义规格/60Hz 功能脚本 + 人看录像**（见 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` §1.1/§5）。§3.2 依赖图与 crate 职责以 `docs/design/repo-map.md`（D0.1/D0.2 后）为准。
 >
 > 【2026-12-29 更正】按 `docs/spec/mzm-concept-alignment.md` 方案 B：`game-sim`→`game-rules-nes`（2026-12-29 再改名 `game-core`）、`game-present`→`game-render`、`game-present-nes`→`game-render-nes`；新增 `game-engine`（规则无关引擎语义，依赖 `game-domain`）；`game-render` 依赖 `game-domain`+`game-engine`，`game-app` 依赖 `game-engine`。下表/图示中未更新的旧依赖关系以该 spec §4 与 `gates/cli.py` 依赖矩阵为准。
 

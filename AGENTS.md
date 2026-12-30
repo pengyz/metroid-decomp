@@ -25,17 +25,19 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | # | 决策 | 内容 |
 |---|---|---|
 | D1 | 语言 | Rust（桌面优先，预留 wasm）。C++/TS 已否决 |
-| D2 | 路线 | 先行为一致后现代化；A 阶段预留扩展缝（分辨率/输入/音频/存档/UI） |
-| D3 | 锚点 | **ROM 字节 + Mesen2 执行是最终真相**（`rom/` 永不修改，sha256 门禁校验）。IDA/Ghidra/反汇编与伪代码是**可再生投影**，不是真相；`reference/seed/` 投影冻结为基准。（2026-12-16 更正：按 #445，Mesen2 已退役，活跃判定 oracle 为 FCEUX 2.2.3；Mesen2 仅作历史证据或显式交叉校验。见 [docs/findings/mesen-retirement.md](docs/findings/mesen-retirement.md)） |
-| D4 | Bug | Stage A **保真保留原版 quirks**（8 sprites/scanline、闪烁、掉帧、溢出、密码系统怪癖），只登记 [docs/bug-ledger.md](docs/bug-ledger.md)（`BUG-xxx`），Stage B 修复 |
+| D2 | 路线 | 先行为一致后现代化；A 阶段预留扩展缝（分辨率/输入/音频/存档/UI）。【2026-12-30 更正：用户 m46965/m47143/m47164】正式放弃 NES 保真兼容，中心转向「去 NES 保真语义、只保留现代化语义」，保真期结束；迁移方案见 [docs/superpowers/plans/2026-12-30-de-nes-fidelity.md](docs/superpowers/plans/2026-12-30-de-nes-fidelity.md)，legacy 基线 tag `legacy-nes-semantics` |
+| D3 | 锚点 | **ROM 字节 + Mesen2 执行是最终真相**（`rom/` 永不修改，sha256 门禁校验）。IDA/Ghidra/反汇编与伪代码是**可再生投影**，不是真相；`reference/seed/` 投影冻结为基准。（2026-12-16 更正：按 #445，Mesen2 已退役，活跃判定 oracle 为 FCEUX 2.2.3；Mesen2 仅作历史证据或显式交叉校验。见 [docs/findings/mesen-retirement.md](docs/findings/mesen-retirement.md)）【2026-12-30 更正：去保真后】ROM 字节仍是内容数据源与考证真源（sha256 保留），但不再是运行时行为/验收裁判；FCEUX/oracle 仅作内容取证与历史证据 |
+| D4 | Bug | Stage A **保真保留原版 quirks**（8 sprites/scanline、闪烁、掉帧、溢出、密码系统怪癖），只登记 [docs/bug-ledger.md](docs/bug-ledger.md)（`BUG-xxx`），Stage B 修复。【2026-12-30 更正：去保真后】保真期结束，运行时不保留 NES quirk；`docs/bug-ledger.md` 作为历史记录与现代修复清单保留 |
 | D5 | 反编译路线 | 6502 **没有 Hex-Rays**，四方交叉：**m1disasm 社区匹配反汇编（已验证与 ROM 逐字节等价）** + IDA（`m65` 模块）静态分析/数据表/xref + Ghidra（6502 SLEIGH）伪代码 + Mesen2 动态 trace（2026-12-16 更正：现行动态采集/判定用 FCEUX，Mesen2 为历史/显式交叉校验）；**LLM 负责语义化，判定权在门禁**。第三方命名只作线索，语义结论必须自证（台账隔离） |
-| D6 | 版本范围 | 保真期只做 **NES_NTSC**（等价性证据：[docs/findings/rom-disasm-equivalence.md](docs/findings/rom-disasm-equivalence.md)）。PAL/FDS/MZM/CNS 等官方变体差异不进保真期，单列 findings |
-| D7 | 完备性 | **分母独立于测试、机械可导出——仅限 S 符号面 / D 数据面**（`tools/completeness_denoms.py`）。B 行为面分母=已登记场景清单（**行为空间无机械分母**）、R 规则面**完备性不可证**（S4 起登记）——两面属声明性覆盖，不是机械完备。对拍只裁「对不对」、不证「全不全」（绿≠完整）。**未覆盖缺口类（显式声明，rounds/r2 F3）**：D 面字段切分（S3 出字段级分母）、跨模块交互（调用序/共享 RAM 契约/NMI 同步）、时序边界（帧相位/NMI 时序）、R 面未写规则。缺口左移四机制：① L2 勾格清单（S 面有限分母逐格走 `未实现→已实现→有L2→已验证`）② Rust 侧 `unported!` fail-loud 桩（缺口确定性爆在 bank:addr）③ oracle 覆盖（**语义验证前=未验证线索**，自校验不过即降级，禁止派生任务卡）④ 首分歧点分类路由（pipeline §4.2 现行 6 类；缺口=一张任务卡）。详见 [docs/ai-decompile-pipeline.md](docs/ai-decompile-pipeline.md) §4 |
-| D8 | 验收出口（2026-12-28，用户 m31185） | 验收出口改为**功能用例覆盖游戏主要玩法 + 人看录像**（不再要求完整可通关；保留人看录像）；先修 Y 轴显示错位；差一帧相位在不影响手感/核心逻辑时可**显式**放宽（`frame_compare.phase_tolerance`，仅声明字段共用统一 k ≤1 帧，默认 strict 不变）；视觉白名单/判定阈值/tolerance_ids 不变。取代 m41866 的「能通关」出口，保留「人看录像」。详见 [docs/spec/acceptance-paradigm.md](docs/spec/acceptance-paradigm.md) |
+| D6 | 版本范围 | 保真期只做 **NES_NTSC**（等价性证据：[docs/findings/rom-disasm-equivalence.md](docs/findings/rom-disasm-equivalence.md)）。PAL/FDS/MZM/CNS 等官方变体差异不进保真期，单列 findings。【2026-12-30 更正：去保真后】保真期结束；ROM 数据源仍固定 NES_NTSC，MZM 仅作格式/设计参考（不搬运代码数据） |
+| D7 | 完备性 | **分母独立于测试、机械可导出——仅限 S 符号面 / D 数据面**（`tools/completeness_denoms.py`）。B 行为面分母=已登记场景清单（**行为空间无机械分母**）、R 规则面**完备性不可证**（S4 起登记）——两面属声明性覆盖，不是机械完备。对拍只裁「对不对」、不证「全不全」（绿≠完整）。**未覆盖缺口类（显式声明，rounds/r2 F3）**：D 面字段切分（S3 出字段级分母）、跨模块交互（调用序/共享 RAM 契约/NMI 同步）、时序边界（帧相位/NMI 时序）、R 面未写规则。缺口左移四机制：① L2 勾格清单（S 面有限分母逐格走 `未实现→已实现→有L2→已验证`）② Rust 侧 `unported!` fail-loud 桩（缺口确定性爆在 bank:addr）③ oracle 覆盖（**语义验证前=未验证线索**，自校验不过即降级，禁止派生任务卡）④ 首分歧点分类路由（pipeline §4.2 现行 6 类；缺口=一张任务卡）。详见 [docs/ai-decompile-pipeline.md](docs/ai-decompile-pipeline.md) §4。【2026-12-30 更正：去保真后】完备性改为现代口径：内容字段覆盖矩阵（房间/对象/门/电梯/WorldMap/资产）+ 声明式玩法场景清单；S/D 符号完备性、`unported!` 桩与 NES oracle 覆盖随保真门禁退役 |
+| D8 | 验收出口（2026-12-28，用户 m31185） | 验收出口改为**功能用例覆盖游戏主要玩法 + 人看录像**（不再要求完整可通关；保留人看录像）；先修 Y 轴显示错位；差一帧相位在不影响手感/核心逻辑时可**显式**放宽（`frame_compare.phase_tolerance`，仅声明字段共用统一 k ≤1 帧，默认 strict 不变）；视觉白名单/判定阈值/tolerance_ids 不变。取代 m41866 的「能通关」出口，保留「人看录像」。详见 [docs/spec/acceptance-paradigm.md](docs/spec/acceptance-paradigm.md)。【2026-12-30 更正：去保真后】验收判据改为：**内容转换等价（`content-equivalence` gate）+ 现代语义规格与 60Hz 确定性功能脚本 + 人看录像 + 工程质量门禁 + 每步独立 verifier**；NES contract/trace/L4 像素矩阵/默认 NES 路径不变/`unported!` 完备性作为验收门随保真期退役（迁移期可保留旧新路径差分作安全网） |
 
 ## 1. 哲学（决策优先级）
 
 **逻辑一致性 > 代码优雅 > 工具便利 > 个人偏好。**
+
+> 【2026-12-30 更正：用户 m46965/m47143/m47164】「去 NES 保真语义、只保留现代化语义」：以下保真期哲学条目作为 2026-12-30 前的历史结论保留；现行裁判是**内容转换字段级等价（`content-equivalence`）+ 现代语义规格/60Hz 确定性功能测试 + 人看录像 + 工程质量门禁 + 每步独立 verifier**。旧新路径差分仅作迁移期安全网；保真期行为与 quirk 不再作为运行时/验收要求（legacy 基线 tag `legacy-nes-semantics`）。详见 [docs/superpowers/plans/2026-12-30-de-nes-fidelity.md](docs/superpowers/plans/2026-12-30-de-nes-fidelity.md) §1.1。
 
 - **裁判是差分测试，不是"看起来对"**。6502→Rust 搬运的正确性由 trace/状态快照/截图 diff 判定；
   人肉 review 只能发现风格问题，不能证明等价。
@@ -108,6 +110,13 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 
 ## 5. 强制检查点（门禁表）
 
+> 【2026-12-30 更正：用户 m46965/m47143/m47164 去 NES 保真】现行验收/门禁（细节见 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md`）：
+> - **内容转换等价**：`content-equivalence` 门禁（Task 4 建设，NES 数据→ContentPack 字段级 exhaustive 等价；无 ROM/pack 时显式 SKIP 并打印生成命令）。
+> - **规则正确性**：现代语义规格（`docs/spec/`）+ 60Hz 确定性功能脚本（语义状态/事件断言）+ 人看录像。
+> - **工程门禁**：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、依赖/分层边界（`dependency-direction`）、`no-env-hooks`、`core-shape`（report-only）、`docs-links`、`rom-integrity`/`seed-integrity`（仅数据源/投影完整性）、每步独立 verifier。
+> - **随保真期退役/降级**：NES contract/trace/L4 像素矩阵、`visual`/`l4` 作为验收门（保留作调试/迁移期安全网）、`unported!` 完备性计数、`bug-ledger` TOLERATED 机制、默认 NES 路径零变化。
+> - `tools/contract/run.py check`（D8 功能用例）、`python3 gates/cli.py l4`、`visual` 属于历史/过渡项，在 Task 5/6 完成前暂留，之后按方案移除。
+
 先跑只读预检 `python3 gates/cli.py status`。**SKIP 与 TOLERATED 必须显式打印，绝不静默通过。**
 
 | 时机 | 门禁 | 命令 | 失败处理 |
@@ -116,16 +125,17 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | **任何 commit** | 总闸（pre-commit 自动） | `python3 gates/cli.py check` | 任一 FAIL ⇒ 不提交 |
 | 改 `data/naming/` `data/status/` `reference/` `rom/` | 证据门禁（commit-msg 自动） | commit message 含 `Evidence`/`证据` | 缺证据字段 ⇒ 拒绝 commit |
 | **任何步骤完成后** | **独立对抗复核**（用户裁定，继承自 gunnac_remake） | 审核 agent（verifier 角色，**不得为实施方**）以**证伪立场**独立重导证据 | **复核 verdict=pass 才算步骤完成** |
-| 改参考投影/轨道后 | 投影回归 | `python3 gates/cli.py seed` | seed sha 不变；src 轨道 trace 不变 |
-| 改 game-data/game-core/game-app 后 | 测试 + 契约差分（D8 功能用例） | `cargo test --workspace --locked` + `python3 tools/contract/run.py check`（`run.py run <id>`） | 任何回退 ⇒ 停止，先定位层（§4）；旧 trace-diff/visual-diff 门禁已随 Task 8 退役 |
-| 改渲染后 | 视觉（L4） | `python3 gates/cli.py visual` | 白名单外像素必须一致 |
-| 里程碑/对拍收尾 | L4 对拍矩阵 | `python3 gates/cli.py l4` | 逐采集点 ratchet 回退 ⇒ 停止 |
-| 里程碑收尾 | 全量 | `python3 gates/cli.py all` | 对照管线文档阶段 Gate |
+| 改内容模型/转换器/规则/应用后 | 测试 + 内容等价 + 功能脚本 | `cargo test --workspace --locked` + `content-equivalence`（Task 4 起）+ 场景脚本 | 任何回退 ⇒ 停止，先定位层（§4）；过渡期的 `tools/contract/run.py check` 暂留作安全网 |
+| 改参考投影/轨道后（历史/取证） | 投影回归 | `python3 gates/cli.py seed` | seed sha 不变；src 轨道 trace 不变 |
+| 改渲染后（调试/迁移期） | 视觉（L4，历史门） | `python3 gates/cli.py visual` | 白名单外像素必须一致（去保真后为调试工具，非验收门） |
+| 里程碑收尾 | 全量（现行工程门禁） | `python3 gates/cli.py all` | 对照管线文档阶段 Gate |
 
 - **门禁失败不是"多跑几次"能解决的**：按 §4 定位层，修复根因，不许调阈值/加白名单掩盖。
 - 视觉白名单（字体/调色板映射等）是**唯一**允许的例外清单，变更需用户确认并记录。
 
 ## 6. Bug 台账纪律（D4 的执行细则）
+
+> 【2026-12-30 更正：去 NES 保真】保真期结束：运行时不再为 NES quirk/bug 保留行为；`docs/bug-ledger.md` 保留为历史记录与现代修复清单。以下保真期细则仅作历史；现代化修复按显式设计决策与规格执行，不再用「顺手修 bug」禁令约束现代行为。
 
 - 运行/差分中发现原版可疑行为 ⇒ 记入 `docs/bug-ledger.md`（现象/复现/影响/trace id），
   代码侧以 `BUG-xxx` 注释引用，**Stage A 不修**。
