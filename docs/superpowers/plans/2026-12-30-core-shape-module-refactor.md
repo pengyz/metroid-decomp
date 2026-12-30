@@ -48,6 +48,8 @@
 
 **Commit (1):** `refactor(core): 解环 scroll↔world（world_room_number 移入 map 模块）`
 
+**落地记录（2026-12-30）**：提交 `09c15ef3`；新建 `crates/game-core/src/map.rs`（`WORLD_MAP_COLUMNS`/`WORLD_MAP_ROWS`/`EMPTY_ROOM_CELL`/`world_room_number`），`crates/game-core/src/world.rs` 删除原定义并 `pub use crate::map::{...}`（原路径兼容），`crates/game-core/src/scroll.rs`（含测试）改 import `crate::map::world_room_number`，`crates/game-core/src/lib.rs` 加 `pub mod map;`；core-shape `module_scc 2→1`；`cargo test --workspace --locked` 1098 passed/0 failed，contract/gates 通过。注：core-shape 扫描注释中的 `crate::world` 会成伪边，`map.rs` 注释写成 `` `world` 模块 `` 规避。
+
 ## Task 2: 解环 `elevator ↔ player`（移动电梯实体几何到中性模块）
 
 **Files (2):**
@@ -63,6 +65,8 @@
 2. 全量四命令 + core-shape report（`module_scc=0`；`max_file` 仍 `player.rs:7658`，M4 仍 RED）。
 
 **Commit (2):** `refactor(core): 解环 elevator↔player（ElevatorSolid 移入 solid 模块）`
+
+**落地记录（2026-12-30）**：提交 `325729d5`；新建 `crates/game-core/src/solid.rs`（`ElevatorSolid` 与 `ELEVATOR_HALF_HEIGHT`/`ELEVATOR_HALF_WIDTH` 原样搬运），`crates/game-core/src/elevator.rs` 删除原定义并 `pub use crate::solid::{...}`，`crates/game-core/src/player.rs` 改 import `crate::solid::{...}`，`crates/game-core/src/lib.rs` 加 `pub mod solid;`；core-shape `module_scc 1→0`（无模块循环）；1098 passed/0 failed，contract/gates 通过。
 
 ## Task 3: 拆分 `player.rs`（7658 行 → 每文件 ≤3000）
 
@@ -80,6 +84,8 @@
 3. `cargo fmt --all -- --check`、`cargo test --workspace --locked`（1098 passed，测试名集合不变）、contract check、gates check、core-shape report（`max_file` 应降为 `sim.rs:6954`）。
 
 **Commit (3):** `refactor(core): 拆分 player.rs 为 player/ 模块（fixed/modern/tests）`
+
+**落地记录（2026-12-30）**：删除 `crates/game-core/src/player.rs`，新建 `crates/game-core/src/player/mod.rs`（2994 行）、`fixed.rs`（58）、`modern.rs`（112）、`tests/mod.rs`（208，18 个 helper/import 项）、`tests/part1.rs`（1442，30 tests）、`tests/part2.rs`（1479，40 tests）、`tests/part3.rs`（1394，42 tests）；112 个 `#[test]` 按原顺序切分；`Fixed` 字段 `int`/`frac` 与私有方法（`clear`/`is_negative`/`int_byte`/`frac_byte`/`set_int`）改 `pub(super)`；`crate::player::*` 公开路径经 `pub use` 不变；1098 passed/0 failed，contract/gates 通过；core-shape `module_scc=0`、`max_file` 降为 `sim.rs:6954/3000`（仅剩 M4 sim.rs）。
 
 ## Task 4: 拆分 `sim.rs`（6954 行 → 每文件 ≤3000）
 
