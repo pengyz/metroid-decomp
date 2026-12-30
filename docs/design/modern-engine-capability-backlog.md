@@ -1,5 +1,7 @@
 # 现代引擎底层能力缺口清单（MZM 现代化参考）
 
+> 【2026-12-30 更正：用户 m46965】中心转向「去 NES 保真语义、只保留现代化语义」；现代化地图记录为**待实现项（暂缓）**（见 §10；方案 [2026-12-30-modern-map-16px.md](../superpowers/plans/2026-12-30-modern-map-16px.md)）；去保真迁移方案见 [2026-12-30-de-nes-fidelity.md](../superpowers/plans/2026-12-30-de-nes-fidelity.md)。
+>
 > 状态：**设计评估（C 级）+ Phase 0 部分扩展缝实现**。> 【2026-12-29 更正】按用户 m40788 裁定，地图模型简化为每区 32×32 `Minimap` 位图 + 当前屏幕格；本文多处提及的 `RoomGraph`/`RoomMetadata`/`project_area_map`/`Progress.explored` 已从代码删除（当前实现见 `docs/spec/mzm-concept-alignment.md` §3.1/3.2/3.7），相关描述为历史记录。日期 2026-12-29（2026-12-29 更新：P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff` 已提交推送）。来源：用户 m36543 范围（只做底层能力支持；美术资源、关卡数据、玩法逻辑由后续填充；目前尚未开发过任何游戏逻辑功能）。
 > 参考：[适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)、[MZM 资源/房间/渲染分析](../findings/mzm-resource-room-rendering-analysis.md)、[现代架构基础](modern-architecture-foundation.md)、[阶段 B 路线图](stage-b-roadmap.md)。
 > 本文件不含美术/关卡内容，不含 MZM 数据/代码复制（D5/§9）。本文件是**能力缺口清单**（后续要做什么）；其中部分 Phase 0 扩展缝已实现并提交推送（P0-1/P0-2；P0-3 视口参数化/宽屏/相机、P0-4 版本化快照 + SaveStorage + F5/F9 存读档、P0-5 地图投影 + HUD 小地图/暂停大地图叠加（默认关闭）、P0-6 Activity Explore/Paused/Map/DoorTransition + SaveFeedback + 输入路由）；各节「需要增加」保留未完成能力，已实现项在对应节标注。
@@ -85,3 +87,7 @@
 - 不填充美术资源、关卡/地图数据、剧情、音乐；不复制 MZM 的数据/代码/美术/音乐（D5/§9）。
 - 不设计具体玩法逻辑（新动作手感、敌人 AI 等）；只为它们提供数据格式、状态机与接口。
 - 不改 NES 保真默认路径与既有关卡地形；不做存档室/地图室房间布局（本批）。
+
+## 10. 待实现项（暂缓）
+
+- **现代化地图（16px/格 房间语义、三态配色、区域名/道具/地图房/Boss 房/电梯房/存档房/恢复房标记、HUD/暂停地图）**：方案见 [2026-12-30-modern-map-16px.md](../superpowers/plans/2026-12-30-modern-map-16px.md)。2026-12-30 用户 m46965 裁定先记录为待实现项；待去 NES 保真语义迁移（[2026-12-30-de-nes-fidelity.md](../superpowers/plans/2026-12-30-de-nes-fidelity.md)）完成后再排期实施。
