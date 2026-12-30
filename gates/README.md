@@ -51,7 +51,7 @@
 > `metrics` 快照 + `baseline_sha256` 链）。**历史文件是下界锚，禁止删除/清空**；新仓库 bootstrap
 > 需先落 genesis 记录（带 reason + metrics 快照），否则 baseline-integrity 按『历史缺失』FAIL。
 >
-> 覆盖台账 ratchet 锚 = `data/status/coverage_ledger.baseline.json`（`coverage-ratchet` 消费；
+> 覆盖台账 ratchet 锚 = `data/status/coverage_ledger.baseline.json`（`scenario-coverage-ledger` 消费；
 > 唯一写入口 = `tools/coverage_ledger.py --init`（仅首次建锚）/ `--update --reason TEXT`（只升不降），
 > 不进入中央 baseline metrics 键集。删除台账不算停用：基线存在而台账缺失 ⇒ 门禁 FAIL。
 >
@@ -65,13 +65,13 @@
 |---|---|---|
 | `rom-integrity` | `rom/` sha256 对照 SHA256SUMS | 启用（P0） |
 | `seed-integrity` | `reference/seed/` 反汇编投影 sha+行数对照 baseline | S1 交付后启用 |
-| `assets-manifest` | CHR/PRG 资产清单 ratchet（对照 baseline.json） | 启用 |
+| `assets-manifest` | ContentPack/资产清单 ratchet（baseline.json `assets` 非空时比对 sha256/size；为空时校验 `data/content/manifest.json` 作者资产路径） | 启用 |
 | `naming-ledger` | 每条 rename 带 evidence 可复现指针 | 台账创建后自动启用 |
 | `knowledge-format` | 知识库 frontmatter/type/文件名前缀 | 启用 |
 | `docs-links` | 文档相对链接有效性 | 启用 |
 | `rust-tests` | `cargo test --workspace` + 测试数 ratchet | crates/ 创建后自动启用 |
 | `rust-fmt` | 全库 `cargo fmt --all -- --check`（rustfmt.toml max_width=120，pre-commit 强制格式） | 启用（2026-12-27） |
-| `coverage-ratchet` | 覆盖台账**累计计数**（rank≥state 的条目数）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在、基线须带 CLI 留痕 | 台账建立后启用 |
+| `scenario-coverage-ledger` | 现代场景覆盖台账**累计计数**（rank≥state 的条目数）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在、基线须带 CLI 留痕（Task 6 口径适配/更名，2026-12-31） | 台账建立后启用 |
 | `staged-surface` | 暂存面≡工作树（提交面一致性：门禁结论必须描述被提交的树） | 启用（W5） |
 | `tree-coherence` | Rust mod 引用⊆提交树（未跟踪件掩盖破树侦测） | 启用 |
 | `doc-sync` | 双写片段逐字同文（pipeline↔design，F3 类漂移拦截） | 启用 |
@@ -79,7 +79,7 @@
 | `arch-contract` | analysis/ 不入库红线（G11 依赖方向判据已按 m21400 移除，重构期放开；拆分完成后再立新门禁） | 启用（r19→m21400 裁剪） |
 | `data-boundary` | 数据边界 v2：三分母（`data` 只减不增 / `fixture` 禁进包 / `symbol` 免检，账本 `data/status/data_boundary_allowlist.json`）+ 全字面量形识别（十进制/元组/结构体）+ `assets/*.pack` 不入库 | 启用（W1/v2） |
 | `tools-boundary` | 工具边界：`rom: &[u8]` 只允许出现在 `extract.rs` / `pack-tool`（运行期不读 ROM） | 启用（W1） |
-| `asset-pack` | 资产包自证：包内每段 == 从 ROM 重算（`pack-tool verify`；缺 rom/pack 显式 SKIP） | 启用（W4） |
+| `asset-pack` | 内容包/资产包自证：有 `data/content/manifest.json`+`target/seed/content.json` 时跑 ContentPack release MDPK 构建校验（`pack-tool build`）；否则保留历史 pack 流程 `pack-tool verify`（缺 rom/pack 显式 SKIP） | 启用（W4；Task 6 适配 ContentPack） |
 | `no-env-hooks` | 禁逻辑层环境变量测试钩子：诊断只能走独立测试用例或 `--trace` 启动参数（用户裁定 2026-11-15） | 启用（2026-11-15） |
 | `dependency-direction` | crate 依赖方向：禁止方向/反向依赖 oracle/未登记 crate/清单不可解析 ⇒ FAIL | 启用（#372 阻断） |
 | `architecture-boundary` | 新 crate 零命中（禁用标识符/地址区间字面量）+ 存量迁移目录基线只减不增/白名单（`gates/architecture_boundary.py`） | 启用（阶段 1） |

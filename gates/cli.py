@@ -656,7 +656,32 @@ def gate_assets_manifest() -> tuple[str, str]:
     baseline = load_baseline()
     assets = baseline.get("assets", {})
     if not assets:
-        return PASS, "0 条目（CHR/PRG 资产清单为空：S1 提取后经 baseline 机制登记；ratchet 骨架已生效）"
+        manifest_p = ROOT / "data" / "content" / "manifest.json"
+        if not manifest_p.is_file():
+            return PASS, "0 条目（ContentPack 作者清单 data/content/manifest.json 尚未建立；ratchet 骨架生效）"
+        try:
+            manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return FAIL, f"data/content/manifest.json 无法解析: {exc}"
+        if manifest.get("schema_version") != 2:
+            return FAIL, f"data/content/manifest.json schema_version={manifest.get('schema_version')!r} != 2"
+        entries = manifest.get("assets", [])
+        problems = []
+        checked = 0
+        for entry in entries:
+            if not isinstance(entry, dict):
+                problems.append("assets 条目不是对象")
+                continue
+            path = entry.get("path")
+            if not isinstance(path, str) or not path or path.startswith("/") or ".." in Path(path).parts:
+                problems.append(f"assets 条目 path 非法: {path!r}")
+                continue
+            if not (ROOT / "data" / "content" / path).is_file():
+                problems.append(f"{path}: 作者资产文件缺失")
+            checked += 1
+        if problems:
+            return FAIL, "; ".join(problems)
+        return PASS, f"baseline assets 0 条；data/content 作者清单 {checked} 条路径存在（ContentPack 资产口径）"
     problems = []
     for rpath, meta in sorted(assets.items()):
         p = ROOT / rpath
@@ -1687,9 +1712,32 @@ def gate_asset_pack() -> tuple[str, str]:
     """
     rom_ok = (ROOT / PROOF_ROM_REL).is_file()
     pack_ok = (ROOT / PACK_REL).is_file()
+    manifest_ok = (ROOT / "data" / "content" / "manifest.json").is_file()
+    seed_ok = (ROOT / "target" / "seed" / "content.json").is_file()
     skip = asset_pack_skip_detail(rom_ok, pack_ok)
     if skip:
         return SKIP, skip
+    if manifest_ok and seed_ok:
+        cmd = ["cargo", "run", "-q", "-p", "pack-tool", "--", "build",
+               "--profile", "release", "--content", "data/content",
+               "--seed", "target/seed/content.json",
+               "--out", "target/content-gate", "--force"]
+        if rom_ok:
+            cmd += ["--rom", PROOF_ROM_REL.as_posix()]
+        try:
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", env=_child_env(),
+                                  timeout=ASSET_PACK_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return FAIL, f"ContentPack 构建校验超时（>{ASSET_PACK_TIMEOUT_S}s）"
+        except OSError as exc:
+            return FAIL, f"cargo 不可达（fail-loud）: {exc}"
+        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        if proc.returncode != 0:
+            tail = out.splitlines()[-12:]
+            return FAIL, ("ContentPack 构建校验失败（data/content + target/seed → release MDPK）：\n  - "
+                          + "\n  - ".join(tail))
+        return PASS, "ContentPack 构建校验通过（release MDPK；data/content + target/seed）"
     try:
         proc = subprocess.run(
             ["cargo", "run", "-q", "-p", "pack-tool", "--", "verify",
@@ -1707,7 +1755,7 @@ def gate_asset_pack() -> tuple[str, str]:
         return FAIL, ("资产包自证失败（段内容 != ROM 重算——提取器/包/ROM 三者已漂移）：\n  - "
                       + "\n  - ".join(tail))
     ok_lines = [ln for ln in out.splitlines() if " OK " in ln]
-    return PASS, f"{len(ok_lines)} 段逐段 == ROM 重算（pack-tool verify）"
+    return PASS, f"{len(ok_lines)} 段逐段 == ROM 重算（pack-tool verify；历史 pack 流程）"
 
 
 CONTENT_EQUIV_BASELINE_REL = Path("data") / "status" / "baselines" / "content_equivalence.json"
@@ -2939,14 +2987,14 @@ GATES: list[tuple[str, str, str, str, object]] = [
     # (name, readme_state, 所属命令, 一句话内容, runner)
     ("rom-integrity", "启用（P0）", "rom", "rom/ sha256 对照 SHA256SUMS", gate_rom_integrity),
     ("seed-integrity", "S1 交付后启用", "seed", "reference/seed/ 反汇编投影 sha+行数对照 baseline", gate_seed_integrity),
-    ("assets-manifest", "启用", "check", "CHR/PRG 资产清单 ratchet（对照 baseline.json）", gate_assets_manifest),
+    ("assets-manifest", "启用", "check", "ContentPack/资产清单 ratchet（baseline assets 或 data/content/manifest.json）", gate_assets_manifest),
     ("naming-ledger", "台账创建后自动启用", "naming", "每条 rename 带 evidence 可复现指针", gate_naming_ledger),
     ("knowledge-format", "启用", "check", "知识库 frontmatter/type/文件名前缀", gate_knowledge_format),
     ("docs-links", "启用", "check", "文档相对链接有效性", gate_docs_links),
     ("rust-tests", "crates/ 创建后自动启用", "check", "cargo test --workspace + 测试数 ratchet", gate_rust_tests),
     ("rust-fmt", "启用（2026-12-27）", "check", "全库 rustfmt 一致性（cargo fmt --all -- --check）", gate_rust_fmt),
-    ("coverage-ratchet", "台账建立后启用", "check",
-     "覆盖台账累计计数（rank≥state）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在",
+    ("scenario-coverage-ledger", "台账建立后启用", "check",
+     "现代场景覆盖台账累计计数（rank≥state）只增不降、条目 id 不减、逐条 rank 不回退、evidence 路径须存在",
      gate_coverage_ratchet),
     ("staged-surface", "启用（W5）", "check",
      "暂存面≡工作树（提交面一致性：门禁结论必须描述被提交的树）", gate_staged_surface),
@@ -2963,8 +3011,8 @@ GATES: list[tuple[str, str, str, str, object]] = [
      gate_data_boundary),
     ("tools-boundary", "启用（W1）", "check",
      "工具边界：rom: &[u8] 只允许出现在 extract.rs / pack-tool（运行期不读 ROM）", gate_tools_boundary),
-    ("asset-pack", "启用（W4）", "check",
-     "资产包自证：每段 == 从 ROM 重算（pack-tool verify；缺 rom/pack 显式 SKIP）", gate_asset_pack),
+    ("asset-pack", "启用（W4；Task 6 适配 ContentPack）", "check",
+     "内容包/资产包自证：ContentPack 构建校验优先，回退历史 pack verify（缺 rom/pack 显式 SKIP）", gate_asset_pack),
     ("no-env-hooks", "启用（2026-11-15）", "check",
      "禁逻辑层环境变量测试钩子：诊断只能走独立测试用例或 --trace 启动参数（用户裁定）",
      gate_no_env_hooks),
