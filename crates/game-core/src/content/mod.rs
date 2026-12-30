@@ -5,10 +5,13 @@
 //! 由 `RoomLayout::columns/rows` 决定，叠加结构时按传入尺寸裁剪）。
 
 pub mod format;
+pub mod pack_format;
+pub mod runtime;
 
 pub use format::*;
+pub use runtime::{install_content_pack, installed_content_pack, is_content_pack_installed};
 
-use crate::{RoomCell, RoomLayout, TileRef};
+use crate::{AreaId, RoomCell, RoomKey, RoomLayout, TileRef};
 
 /// 起始区（Brinstar）。
 pub const START_AREA: u8 = 0;
@@ -299,8 +302,58 @@ pub fn load_window_pre_freeze_ticks(area: u8, room: u8, room_data_base: u16) -> 
     Some(dropped.saturating_sub(1) as u8)
 }
 
+/// 由房间定义构造运行时语义房间格（尺寸/格数不一致返回 `None`）。
+pub(crate) fn layout_from_definition(def: &RoomDefinition) -> Option<RoomLayout> {
+    let columns = def.width_tiles;
+    let rows = def.height_tiles;
+    if columns == 0 || rows == 0 {
+        return None;
+    }
+    let expected = usize::from(columns) * usize::from(rows);
+    if def.tiles.len() != expected {
+        return None;
+    }
+    let cells = def
+        .tiles
+        .iter()
+        .map(|t| RoomCell {
+            tile: TileRef {
+                tile: t.tile_id,
+                palette: t.palette,
+            },
+            passable: t.passable,
+        })
+        .collect();
+    Some(RoomLayout {
+        columns,
+        rows,
+        cells,
+        palette: def.base_palette,
+    })
+}
+
+/// 运行中已安装内容包的指定区域定义（未安装/该区不存在返回 `None`）。
+#[must_use]
+pub fn installed_area_definition(area: u8) -> Option<AreaDefinition> {
+    let pack = installed_content_pack()?;
+    let area_id = AreaId::from_raw(area);
+    pack.areas.iter().find(|definition| definition.area == area_id).cloned()
+}
+
+/// 运行中已安装内容包的房间格（不触碰旧 `game-data` 资产）。
+pub(crate) fn load_room_layout_from_pack(pack: &ContentPack, area: u8, room: u8) -> Option<RoomLayout> {
+    let key = RoomKey::new(AreaId::from_raw(area), room);
+    pack.room(key).and_then(layout_from_definition)
+}
+
 /// 加载指定区/房号的语义房间格；资源未就绪、索引不存在或解析失败返回 `None`。
+///
+/// 已安装运行时内容包（`install_content_pack`）时只从内容包读取；否则走旧
+/// `game-data` 资产路径（迁移期安全网）。
 pub fn load_room_layout(area: u8, room: u8) -> Option<RoomLayout> {
+    if let Some(pack) = installed_content_pack() {
+        return load_room_layout_from_pack(&pack, area, room);
+    }
     if !game_data::assets::ensure_ready() {
         return None;
     }

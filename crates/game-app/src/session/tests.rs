@@ -344,7 +344,7 @@ fn minimap_for(area: AreaId, rooms: &[RoomKey], map_x: u8, map_y: u8) -> game_co
         }
         for y in 0..game_core::world::WORLD_MAP_ROWS {
             for x in 0..game_core::world::WORLD_MAP_COLUMNS {
-                if game_core::world::world_room_number(x, y) == Some(room.index) {
+                if game_core::world::world_room_number_in(area.raw(), x, y) == Some(room.index) {
                     minimap.mark(area, MapCell::new(u16::from(x), u16::from(y)));
                 }
             }
@@ -610,7 +610,7 @@ fn session_migrates_legacy_explored_rooms_of_other_areas() {
     let mut expected = Vec::new();
     for y in 0..game_core::world::WORLD_MAP_ROWS {
         for x in 0..game_core::world::WORLD_MAP_COLUMNS {
-            if game_core::world::world_room_number(x, y) == Some(0) {
+            if game_core::world::world_room_number_in(1, x, y) == Some(0) {
                 expected.push(MapCell::new(u16::from(x), u16::from(y)));
             }
         }

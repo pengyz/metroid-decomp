@@ -65,7 +65,7 @@ impl SimSession {
             }
             for map_y in 0..game_core::world::WORLD_MAP_ROWS {
                 for map_x in 0..game_core::world::WORLD_MAP_COLUMNS {
-                    if game_core::world::world_room_number(map_x, map_y) == Some(room.index) {
+                    if game_core::world::world_room_number_in(room.area.raw(), map_x, map_y) == Some(room.index) {
                         self.progress
                             .minimap_mut()
                             .mark(room.area, MapCell::new(u16::from(map_x), u16::from(map_y)));

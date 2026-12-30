@@ -312,13 +312,13 @@ fn vertical_scroll_preload_layouts(
     let map_x = state.viewport.map_x;
     let map_y = state.viewport.map_y;
     let up = if scr_y < SCROLL_UP_EDGE.saturating_add(SCROLL_PRELOAD_MARGIN) {
-        crate::world::world_room_number(map_x, map_y.wrapping_sub(1))
+        crate::world::world_room_number_in(area, map_x, map_y.wrapping_sub(1))
             .and_then(|room| crate::content::load_room_layout(area, room))
     } else {
         None
     };
     let down = if scr_y >= SCROLL_DOWN_EDGE.saturating_sub(SCROLL_PRELOAD_MARGIN) {
-        crate::world::world_room_number(map_x, map_y.wrapping_add(1))
+        crate::world::world_room_number_in(area, map_x, map_y.wrapping_add(1))
             .and_then(|room| crate::content::load_room_layout(area, room))
     } else {
         None
@@ -985,7 +985,7 @@ impl Sim {
                 x: x.rem_euclid(256) + i32::from(x_page) * 256,
                 y,
             };
-            player.set_scroll_state(ScrollState::from_parts(viewport, runtime));
+            player.set_scroll_state(ScrollState::from_parts_in_area(area_id, viewport, runtime));
         }
         // `$0056=1`：`ScrollDoor 07:E1F1` 据此推进 pan（2px/帧 → 回绕结束）。
         self.doors.set_entry_status(1);
@@ -1112,7 +1112,9 @@ impl Sim {
             self.power_ups.set_item_room_music(129);
             MusicId::ItemRoom
         } else {
-            let flag = if game_data::assets::ensure_ready() {
+            let flag = if let Some(area_def) = crate::content::installed_area_definition(self.world.area.raw()) {
+                area_def.music_flag
+            } else if game_data::assets::ensure_ready() {
                 game_data::assets::area_header(self.world.area.raw()).music_flag
             } else {
                 match self.world.area.raw() {
@@ -1136,7 +1138,9 @@ impl Sim {
         if room_no == 255 {
             return;
         }
-        let in_item_room = if game_data::assets::ensure_ready() {
+        let in_item_room = if let Some(area_def) = crate::content::installed_area_definition(self.world.area.raw()) {
+            area_def.item_rooms.contains(&room_no)
+        } else if game_data::assets::ensure_ready() {
             game_data::assets::area_header(self.world.area.raw())
                 .item_rooms
                 .contains(&room_no)
@@ -1310,7 +1314,11 @@ impl Sim {
                     // 触发拍只执行第一次调用，完成拍执行挂起的第二次调用，随后末冻拍后恢复。
                     // 以世界滚动状态为基准（其 pending 房间已在本窗开始拍消费），
                     // 避免沿用玩家缓存里残留的 pending 房间再次建窗。
-                    let mut scroll = ScrollState::from_parts(self.world.viewport, self.world.scroll.clone());
+                    let mut scroll = ScrollState::from_parts_in_area(
+                        self.world.area,
+                        self.world.viewport,
+                        self.world.scroll.clone(),
+                    );
                     if let Some(player) = self.player.as_ref() {
                         let screen_x = (player.position.x & 255) as u8;
                         self.doors.scroll_door(&mut scroll, screen_x);
@@ -1662,7 +1670,9 @@ impl Sim {
                 if let Some(restore) = self.restored_player.take() {
                     let mut player = Player::new_ready();
                     let area = self.world.area.raw();
-                    let y = if game_data::assets::ensure_ready() {
+                    let y = if let Some(area_def) = crate::content::installed_area_definition(area) {
+                        area_def.samus_y
+                    } else if game_data::assets::ensure_ready() {
                         game_data::assets::area_header(area).samus_y
                     } else {
                         176
@@ -2450,7 +2460,7 @@ impl Sim {
                 128,
                 176,
                 0,
-                ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
+                ScrollState::from_parts_in_area(self.world.area, self.world.viewport, self.world.scroll.clone()),
             )
         };
         let area = self.world.area.raw();
@@ -2515,7 +2525,7 @@ impl Sim {
                 128,
                 176,
                 0,
-                ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()),
+                ScrollState::from_parts_in_area(self.world.area, self.world.viewport, self.world.scroll.clone()),
             )
         };
         let mut ctx = EnemyFrameContext {
@@ -2590,7 +2600,11 @@ impl Sim {
         let Some(player) = self.player.as_mut() else {
             return (false, false);
         };
-        player.set_scroll_state(ScrollState::from_parts(self.world.viewport, self.world.scroll.clone()));
+        player.set_scroll_state(ScrollState::from_parts_in_area(
+            self.world.area,
+            self.world.viewport,
+            self.world.scroll.clone(),
+        ));
         // 门挡字（`$6C/$6D`）是装载/门出生路径维护的状态量（`LoadDoor 07:EB8C` 置位、
         // `DeleteOffscreenRoomSprites 07:EC9B` 掩码/清页），不在每拍按活动页门重算——
         // 旧实现「本房间有侧门就整面挡死」与 NES 按名表页判定不符（room 43 左门

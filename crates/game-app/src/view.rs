@@ -6,7 +6,7 @@ use game_core::content::load_room_layout;
 use game_core::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_core::flow::TitlePhase;
 use game_core::sim::Sim;
-use game_core::world::world_room_number;
+use game_core::world::world_room_number_in;
 use game_core::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
 use game_render::{
     CameraOffset, DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
@@ -426,7 +426,7 @@ pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8
                 if let Some(cached) = cache.get(&key) {
                     cached.clone()
                 } else {
-                    let grid = world_room_number(cell_x, cell_y)
+                    let grid = world_room_number_in(area, cell_x, cell_y)
                         .and_then(|number| load_room_layout(area, number))
                         .map(|layout| page_grid(&layout));
                     cache.insert(key, grid.clone());

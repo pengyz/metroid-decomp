@@ -8,7 +8,8 @@
 //! 约定：`Viewport.scroll_x`/`scroll_y` 是视野像素偏移，`map_x`/`map_y` 是世界图格坐标；
 //! 二者由本模块的滚动规则同步维护。到世界图边界或空房（`0xFF`）时回滚并不滚动。
 
-use crate::map::world_room_number;
+use crate::map::world_room_number_in;
+use crate::AreaId;
 
 /// 横向左滚动触发阈值：玩家屏幕 x 小于该值（旧 `SamusScrX < 0x71`）。
 pub const SCROLL_LEFT_TRIGGER: u8 = 113;
@@ -67,6 +68,8 @@ impl Default for ScrollRuntime {
 /// 滚屏状态：视口 + 运行态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScrollState {
+    /// 所属区域（地图格房号查询按本区域网格；默认起始区）。
+    pub area: AreaId,
     /// 当前视口语义。
     pub viewport: Viewport,
     /// 相机运行态。
@@ -76,6 +79,7 @@ pub struct ScrollState {
 impl Default for ScrollState {
     fn default() -> Self {
         Self {
+            area: AreaId::start(),
             viewport: Viewport::default(),
             runtime: ScrollRuntime::default(),
         }
@@ -113,19 +117,36 @@ impl ScrollState {
         self.active_scroll_blocks() & SCROLL_BLOCK_RIGHT != 0
     }
 
-    /// 以给定视口创建滚屏状态；初始 `temp_direction` 取视口方向。
+    /// 以给定视口创建滚屏状态（起始区）；初始 `temp_direction` 取视口方向。
     #[must_use]
     pub fn new(viewport: Viewport) -> Self {
+        Self::new_in_area(AreaId::start(), viewport)
+    }
+
+    /// 以指定区域和视口创建滚屏状态。
+    #[must_use]
+    pub fn new_in_area(area: AreaId, viewport: Viewport) -> Self {
         Self {
+            area,
             runtime: ScrollRuntime::new(viewport.direction),
             viewport,
         }
     }
 
-    /// 由视口与既有运行态组合（`Sim` 每 tick 同步用）。
+    /// 由视口与既有运行态组合（起始区；历史签名）。
     #[must_use]
     pub fn from_parts(viewport: Viewport, runtime: ScrollRuntime) -> Self {
-        Self { viewport, runtime }
+        Self::from_parts_in_area(AreaId::start(), viewport, runtime)
+    }
+
+    /// 由区域、视口与既有运行态组合（`Sim` 每 tick 同步用）。
+    #[must_use]
+    pub fn from_parts_in_area(area: AreaId, viewport: Viewport, runtime: ScrollRuntime) -> Self {
+        Self {
+            area,
+            viewport,
+            runtime,
+        }
     }
 
     /// 取走本 tick 的邻房加载请求。
@@ -185,7 +206,7 @@ impl ScrollState {
                 return false;
             }
             let next_map_x = self.viewport.map_x.wrapping_add(1);
-            let Some(room) = world_room_number(next_map_x, self.viewport.map_y) else {
+            let Some(room) = world_room_number_in(self.area.raw(), next_map_x, self.viewport.map_y) else {
                 return false;
             };
             self.viewport.map_x = next_map_x;
@@ -219,7 +240,7 @@ impl ScrollState {
                 return false;
             }
             let next_map_x = self.viewport.map_x.wrapping_sub(1);
-            let Some(room) = world_room_number(next_map_x, self.viewport.map_y) else {
+            let Some(room) = world_room_number_in(self.area.raw(), next_map_x, self.viewport.map_y) else {
                 return false;
             };
             self.viewport.map_x = next_map_x;
@@ -246,7 +267,7 @@ impl ScrollState {
         }
         if self.viewport.scroll_y == 0 {
             let next_map_y = self.viewport.map_y.wrapping_sub(1);
-            let Some(room) = world_room_number(self.viewport.map_x, next_map_y) else {
+            let Some(room) = world_room_number_in(self.area.raw(), self.viewport.map_x, next_map_y) else {
                 return false;
             };
             self.viewport.map_y = next_map_y;
@@ -275,7 +296,7 @@ impl ScrollState {
         }
         if self.viewport.scroll_y == 0 {
             let next_map_y = self.viewport.map_y.wrapping_add(1);
-            let Some(room) = world_room_number(self.viewport.map_x, next_map_y) else {
+            let Some(room) = world_room_number_in(self.area.raw(), self.viewport.map_x, next_map_y) else {
                 return false;
             };
             self.viewport.map_y = next_map_y;

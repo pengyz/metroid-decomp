@@ -117,7 +117,11 @@ pub fn resolve_collisions(
     let area = ctx.area;
     let scroll_dir = ctx.scroll_direction.code();
     let samus = samus_slot(ctx);
-    let area_damage = assets::area_header(area).enemy_damage;
+    let area_damage = if let Some(area_def) = crate::content::installed_area_definition(area) {
+        area_def.enemy_damage
+    } else {
+        assets::area_header(area).enemy_damage
+    };
     let frame_invincible = player.invulnerable_frames != 0;
     // 旧 `IsSamusDead 07:CE84`：Z 置位 = `status` 为 `sa_Dead`/`sa_Dead2`/`sa_Begin(0xFF)`。
     // 现代 `Begin` 初态由 `Player::physics_active == false` 表示（`new_ready`/`reset_to_new_life`）。

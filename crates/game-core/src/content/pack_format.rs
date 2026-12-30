@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use game_core::content::{AssetKind, ContentPack, CONTENT_SCHEMA_VERSION};
-use game_core::hash::sha256_hex;
+use super::{AssetKind, ContentPack, CONTENT_SCHEMA_VERSION};
+use crate::hash::sha256_hex;
 
 /// 包魔数。
 pub const PACK_MAGIC: [u8; 4] = *b"MDPK";
@@ -350,7 +350,7 @@ pub fn decode_pack(bytes: &[u8]) -> Result<(ContentPack, Vec<Blob>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::content::{AssetRef, AssetSource, ContentPack, RoomGraph};
+    use crate::content::{AssetRef, AssetSource, ContentPack, RoomGraph};
 
     fn test_pack(bytes: &[u8]) -> ContentPack {
         let sha = sha256_hex(bytes);
@@ -419,12 +419,12 @@ mod tests {
         let mut bad = encoded.clone();
         let index_len = u32::from_le_bytes([bad[8], bad[9], bad[10], bad[11]]) as usize;
         let base = align8(PACK_HEADER_LEN + index_len);
-        bad[base] ^= 0x01;
+        bad[base] ^= 1;
         assert!(decode_pack(&bad).is_err());
         // 只改尾部摘要
         let mut bad_trailer = encoded.clone();
         let last = bad_trailer.len() - 1;
-        bad_trailer[last] ^= 0x01;
+        bad_trailer[last] ^= 1;
         assert!(decode_pack(&bad_trailer).is_err());
         // 魔数
         let mut bad_magic = encoded.clone();

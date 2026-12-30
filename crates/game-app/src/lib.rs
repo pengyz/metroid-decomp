@@ -4,12 +4,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod content;
 pub mod driver;
 pub mod script;
 pub mod session;
 pub mod ui;
 pub mod view;
 
+pub use content::{install_content_pack_from_path, load_content_pack};
 pub use driver::ModernDriver;
 pub use game_core::save::{
     check_slot, RunState, SaveError, SaveSnapshotV3, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,

@@ -1,8 +1,10 @@
 //! game-pc —— 现代（Stage B）产品入口：窗口或 headless 运行现代内核。
 //!
-//! 用法：`game-pc [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]`
-//!       `game-pc --headless [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
+//! 用法：`game-pc [--content PATH] [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]`
+//!       `game-pc --headless [--content PATH] [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
+//!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
+//!       不传则保持旧资产路径（迁移期安全网，Task 5 后续切片收敛为必填）。
 //!
 //! 本入口不接受旧 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
 //! --lag-oracle/--room-draw-mode/--shot-* 等；旧 game-oracle 宿主已随 Task 8 退役）；
@@ -93,6 +95,7 @@ struct CliArgs {
     viewport: ViewportGeometry,
     map_overlay: MapOverlay,
     modern_actions: bool,
+    content: Option<std::path::PathBuf>,
     save_dir: std::path::PathBuf,
     save_slot: u8,
 }
@@ -112,6 +115,7 @@ fn parse_args() -> CliArgs {
     let mut widescreen = false;
     let mut map_overlay = MapOverlay::default();
     let mut modern_actions = false;
+    let mut content: Option<std::path::PathBuf> = None;
     let mut save_dir = std::path::PathBuf::from("saves");
     let mut save_slot: u8 = 0;
     let mut args = std::env::args().skip(1);
@@ -167,6 +171,12 @@ fn parse_args() -> CliArgs {
             }
             "--modern-actions" => {
                 modern_actions = true;
+            }
+            "--content" => {
+                content = Some(std::path::PathBuf::from(
+                    args.next()
+                        .unwrap_or_else(|| fail("--content 需要一个目录或 .pak 文件")),
+                ));
             }
             "--save-dir" => {
                 save_dir = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--save-dir 需要一个目录")));
@@ -237,6 +247,7 @@ fn parse_args() -> CliArgs {
         viewport,
         map_overlay,
         modern_actions,
+        content,
         save_dir,
         save_slot,
     }
@@ -602,6 +613,20 @@ fn run_window(
 
 fn main() {
     let args = parse_args();
+    if let Some(path) = &args.content {
+        match game_app::install_content_pack_from_path(path) {
+            Ok(pack) => println!(
+                "game-pc: 已安装内容包 {} (rooms={}, schema={})",
+                path.display(),
+                pack.rooms.len(),
+                pack.schema_version
+            ),
+            Err(e) => {
+                eprintln!("game-pc: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     let r = if args.headless {
         run_headless(
             args.frames,

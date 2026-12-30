@@ -8,20 +8,26 @@ use crate::{DoorState, ElevatorDestination, ElevatorState, Hud, RoomKey, ScrollD
 use crate::content::{START_AREA, START_ROOM};
 use crate::scroll::ScrollRuntime;
 
-pub use crate::map::{world_room_number, EMPTY_ROOM_CELL, WORLD_MAP_COLUMNS, WORLD_MAP_ROWS};
+pub use crate::map::{world_room_number, world_room_number_in, EMPTY_ROOM_CELL, WORLD_MAP_COLUMNS, WORLD_MAP_ROWS};
 
-/// 从 `(map_x, map_y)` 沿滚动方向移动到相邻世界图格并查房号。
+/// 从指定区域的 `(map_x, map_y)` 沿滚动方向移动到相邻地图格并查房号。
 ///
 /// 方向语义：Left/Right 改列，Up/Down 改行；越界或空房返回 `None`。
 #[must_use]
-pub fn neighbor_room(map_x: u8, map_y: u8, direction: ScrollDirection) -> Option<u8> {
+pub fn neighbor_room_in(area: u8, map_x: u8, map_y: u8, direction: ScrollDirection) -> Option<u8> {
     let (next_x, next_y) = match direction {
         ScrollDirection::Left => (map_x.checked_sub(1)?, map_y),
         ScrollDirection::Right => (map_x.checked_add(1)?, map_y),
         ScrollDirection::Up => (map_x, map_y.checked_sub(1)?),
         ScrollDirection::Down => (map_x, map_y.checked_add(1)?),
     };
-    world_room_number(next_x, next_y)
+    world_room_number_in(area, next_x, next_y)
+}
+
+/// 相邻世界图格房号（历史签名；新代码请用 [`neighbor_room_in`]）。
+#[must_use]
+pub fn neighbor_room(map_x: u8, map_y: u8, direction: ScrollDirection) -> Option<u8> {
+    neighbor_room_in(0, map_x, map_y, direction)
 }
 
 fn start_viewport() -> Viewport {
@@ -31,7 +37,16 @@ fn start_viewport() -> Viewport {
 /// 指定区域的进入视口：地图起点坐标取区域头，方向默认向左、滚动 0。
 #[must_use]
 pub fn start_viewport_for(area: u8) -> Viewport {
-    let (map_x, map_y) = if game_data::assets::ensure_ready() {
+    let pack_start = crate::content::installed_content_pack().and_then(|pack| {
+        let area_id = AreaId::from_raw(area);
+        pack.areas
+            .iter()
+            .find(|definition| definition.area == area_id)
+            .map(|definition| definition.start_cell)
+    });
+    let (map_x, map_y) = if let Some(start) = pack_start {
+        start
+    } else if game_data::assets::ensure_ready() {
         let header = game_data::assets::area_header(area);
         (header.map_x, header.map_y)
     } else {

@@ -197,6 +197,164 @@ impl RoomState {
     /// `map_x`/`map_y` 为世界图坐标，`direction` 为当前滚动方向（用于特殊物品
     /// 10 调色板切换记录）。资源未就绪、区域/房间不存在或解析失败时返回 `None`。
     pub fn load(area: u8, room: u8, map_x: u8, map_y: u8, direction: ScrollDirection) -> Option<Self> {
+        if let Some(pack) = content::installed_content_pack() {
+            return Self::load_from_content_pack(&pack, area, room, map_x, map_y, direction);
+        }
+        Self::load_from_assets(area, room, map_x, map_y, direction)
+    }
+
+    /// 从已编译内容包构造房间状态（Task 5 运行时唯一内容源）。
+    ///
+    /// 逐格特项按地图格实例读取；同一房间定义在不同地图格可有不同特项。
+    pub(crate) fn load_from_content_pack(
+        pack: &content::ContentPack,
+        area: u8,
+        room: u8,
+        map_x: u8,
+        map_y: u8,
+        direction: ScrollDirection,
+    ) -> Option<Self> {
+        let key = RoomKey::new(AreaId::from_raw(area), room);
+        let def = pack.room(key)?;
+        let layout = content::layout_from_definition(def)?;
+        let specials = pack
+            .grid(AreaId::from_raw(area))
+            .and_then(|grid| grid.instance(map_x, map_y))
+            .filter(|instance| instance.room == key)
+            .map(|instance| instance.specials.clone())
+            .unwrap_or_default();
+        let mut doors = Vec::new();
+        let mut enemies = Vec::new();
+        let mut pipe_bug_holes = Vec::new();
+        let mut statues = Vec::new();
+        for object in &def.objects {
+            match object {
+                content::RoomObject::Door(door) => doors.push(RoomDoor {
+                    side: door.side,
+                    kind: door.lock_kind,
+                }),
+                content::RoomObject::Enemy(enemy) => enemies.push(RoomEnemyRecord {
+                    slot: enemy.slot,
+                    enemy_type: enemy.enemy_type,
+                    special_attributes: enemy.special_attributes,
+                    y: enemy.pixel_y as u8,
+                    x: enemy.pixel_x as u8,
+                }),
+                content::RoomObject::PipeBugHole(hole) => pipe_bug_holes.push(RoomPipeBugHoleRecord {
+                    enemy_slot: hole.enemy_slot,
+                    enemy_type: hole.enemy_type,
+                    y: hole.pixel_y as u8,
+                    x: hole.pixel_x as u8,
+                }),
+                content::RoomObject::Statue(statue) => statues.push(RoomStatueRecord { kind: statue.kind }),
+            }
+        }
+        for door in &specials.special_doors {
+            doors.push(RoomDoor {
+                side: door.side,
+                kind: door.lock_kind,
+            });
+        }
+        let mut elevators = Vec::with_capacity(specials.elevators.len());
+        let mut elevator_types = Vec::with_capacity(specials.elevators.len());
+        for elevator in &specials.elevators {
+            elevator_types.push(elevator.raw_type);
+            elevators.push(RoomElevator {
+                destination: elevator.destination,
+                upward: elevator.upward,
+            });
+        }
+        let special_items: Vec<RoomPowerUpRecord> = specials
+            .power_ups
+            .iter()
+            .map(|power_up| RoomPowerUpRecord {
+                kind: power_up.kind,
+                map_x,
+                map_y,
+                x: power_up.pixel_x as u8,
+                y: power_up.pixel_y as u8,
+            })
+            .collect();
+        let special_spawns: Vec<RoomSpecialSpawn> = specials
+            .special_spawns
+            .iter()
+            .map(|spawn| match spawn {
+                content::SpecialSpawn::MapEnemy {
+                    slot,
+                    enemy_type,
+                    position,
+                } => RoomSpecialSpawn::MapEnemy {
+                    slot: *slot,
+                    enemy_type: *enemy_type,
+                    position: *position,
+                },
+                content::SpecialSpawn::Mellows => RoomSpecialSpawn::Mellows,
+            })
+            .collect();
+        let tourian_items: Vec<RoomTourianItem> = specials
+            .tourian
+            .iter()
+            .map(|item| match item {
+                content::TourianSpawn::Cannon {
+                    instruction_list,
+                    pixel_x,
+                    pixel_y,
+                } => RoomTourianItem::Cannon {
+                    instruction_list: *instruction_list,
+                    y: *pixel_y as u8,
+                    x: *pixel_x as u8,
+                    map_x,
+                    map_y,
+                },
+                content::TourianSpawn::MotherBrain => RoomTourianItem::MotherBrain { map_x, map_y },
+                content::TourianSpawn::Zebetite { slot } => RoomTourianItem::Zebetite {
+                    slot: *slot,
+                    map_x,
+                    map_y,
+                },
+                content::TourianSpawn::RinkaSpawner { spawner } => RoomTourianItem::RinkaSpawner {
+                    spawner: *spawner,
+                    map_x,
+                    map_y,
+                },
+            })
+            .collect();
+        let palette_change = specials.palette_change.then_some(direction);
+        Some(Self {
+            area: AreaId::from_raw(area),
+            room,
+            layout,
+            doors,
+            elevators,
+            elevator_types,
+            enemies,
+            pipe_bug_holes,
+            special_items,
+            special_spawns,
+            tourian_items,
+            statues,
+            palette_change,
+            destroyed_tiles: Vec::new(),
+            other_layout: None,
+            other_doors: Vec::new(),
+            other_enemies: Vec::new(),
+            other_pipe_bug_holes: Vec::new(),
+            other_special_items: Vec::new(),
+            other_special_spawns: Vec::new(),
+            other_tourian_items: Vec::new(),
+            other_statues: Vec::new(),
+            other_elevators: Vec::new(),
+            other_elevator_types: Vec::new(),
+            other_palette_change: None,
+            other_destroyed_tiles: Vec::new(),
+            active_page: 0,
+            layout_cell: MapCell::new(u16::from(map_x), u16::from(map_y)),
+            other_layout_cell: None,
+        })
+    }
+
+    /// 从旧 `game-data` 资产包构造房间状态（迁移期安全网）。
+    fn load_from_assets(area: u8, room: u8, map_x: u8, map_y: u8, direction: ScrollDirection) -> Option<Self> {
         let layout = content::load_room_layout(area, room)?;
         if !assets::ensure_ready() {
             return None;
