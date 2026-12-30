@@ -22,8 +22,8 @@
 - **16×16 block 派生视图**：`BlockCell{passable_submask,collision_type,behavior_type}`，由 2×2 tile 派生，**不是独立真源**。
   `passable_submask` 的 bit0..bit3 依次为左上、右上、左下、右下；奇数尺寸缺 tile 视为不可通行且类型聚合为 `None`。
 - **对象坐标 canonical 为像素**：门固定左 `x=16`、右 `x=240`、`y=104`（`DOOR_PIXEL_Y` 等常量）；
-  敌人 `x=((b2<<4)|12) & 0xFF`、`y=(b2&0xF0)|8`；管道虫 `x=(b2<<4)&0xFF`、`y=(b2&0xF0)|8`（b2 为对象段第三字节）；PowerUp `x=((b1<<4)&0xF0)|8`、`y=(b0&0xF0)|8`；
-  Tourian 炮台 `x=((b0<<4)&0xFF)|7`、`y=b1`。像素值不得压缩成 block 坐标。
+  敌人 `x=((b2<<4)|12) & 0xFF`、`y=(b2&0xF0)|8`；管道虫 `x=(b2<<4)&0xFF`、`y=(b2&0xF0)|8`（b2 为对象段第三字节）；PowerUp `p=args[1]`：`x=((p<<4)&0xF0)|8`、`y=(p&0xF0)|8`；
+  Tourian 炮台 `p=args[0]`：`x=((p<<4)&0xFF)|7`、`y=(p&0xF0)|7`。像素值不得压缩成 block 坐标。
 - **地图格坐标**：每区一张 `AreaMapGrid`（默认 32×32，参数化），`(map_x, map_y)` 为世界图屏幕格。
   区域间不共享同一张网格；NES 的 5 区共用 WorldMap 由转换器拆为每区独立网格。
 - **身份**：房间定义身份 = `RoomKey{area, index}`（复用现有类型）；地图格实例身份 = `RoomCellRef{area, map_x, map_y}`
