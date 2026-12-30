@@ -1,0 +1,967 @@
+//! MZM 对齐的房间内容格式（Task 2：规范类型与查询/投影；尚未接入运行时）。
+//!
+//! 规范（canonical）单位：房间几何为 8×8 tile 网格，对象位置为像素坐标，
+//! 地图格为 32×32 网格的 `(map_x, map_y)`。16×16 block 视图（`BlockCell`）由
+//! 2×2 tile 派生，不作独立真源。房间身份复用现有 `RoomKey`（`AreaId` + 房号），
+//! 地图格实例身份为 `RoomCellRef`（area + 地图格）。
+//!
+//! 本模块为纯值对象/查询/投影，不读 ROM、不依赖 `game-data`、不改运行时行为。
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{AreaId, DoorKind, DoorSide, ElevatorDestination, ItemKind, MusicId, RoomKey, ScrollDirection, StatueKind};
+
+/// 内容包 schema 版本。
+pub const CONTENT_SCHEMA_VERSION: u32 = 1;
+/// 地图网格默认列数（NES 内容与 MZM 地图均为 32 列屏幕格）。
+pub const MAP_GRID_WIDTH: u8 = 32;
+/// 地图网格默认行数。
+pub const MAP_GRID_HEIGHT: u8 = 32;
+/// 门在房间内的固定像素纵坐标（`$68`）。
+pub const DOOR_PIXEL_Y: i32 = 104;
+/// 左门固定像素横坐标（`$10`）。
+pub const DOOR_LEFT_PIXEL_X: i32 = 16;
+/// 右门固定像素横坐标（`$F0`）。
+pub const DOOR_RIGHT_PIXEL_X: i32 = 240;
+
+/// 规范 8×8 tile 单元。
+///
+/// `passable` 保留迁移期旧 `tile_passable` 的逐 tile 值（转换器派生），
+/// 运行时直接读取此字段而不是 tile id 魔法数；`collision_type`/`behavior_type`
+/// 为 NES 迁移期的 `None`（authored 字段）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TileCell {
+    /// tile 索引（NES 迁移中保持原 u16 值，不重编号）。
+    pub tile_id: u16,
+    /// tile 的调色板行。
+    pub palette: u8,
+    /// 该 8×8 tile 是否可通行（canonical 字段，逐 tile 保留）。
+    pub passable: bool,
+    /// 可选碰撞类型（authored；NES 迁移为 `None`）。
+    pub collision_type: Option<u8>,
+    /// 可选行为类型（authored；NES 迁移为 `None`）。
+    pub behavior_type: Option<u8>,
+}
+
+impl TileCell {
+    /// 构造一个只有 NES 迁移字段的 tile 单元。
+    #[must_use]
+    pub const fn new(tile_id: u16, palette: u8, passable: bool) -> Self {
+        Self {
+            tile_id,
+            palette,
+            passable,
+            collision_type: None,
+            behavior_type: None,
+        }
+    }
+}
+
+/// 16×16 block 派生视图。
+///
+/// `passable_submask` 的 bit0..bit3 依次对应 2×2 tile 的左上、右上、左下、右下。
+/// 房间宽/高为奇数时缺失的 tile 视为不可通行且使类型聚合失败。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlockCell {
+    /// 2×2 子 tile 的可通行掩码（bit0 左上、bit1 右上、bit2 左下、bit3 右下）。
+    pub passable_submask: u8,
+    /// 4 个 tile 的 `collision_type` 一致时为该值，否则为 `None`。
+    pub collision_type: Option<u8>,
+    /// 4 个 tile 的 `behavior_type` 一致时为该值，否则为 `None`。
+    pub behavior_type: Option<u8>,
+}
+
+/// 地图格实例身份：区域 + 地图格坐标。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RoomCellRef {
+    /// 所属区域。
+    pub area: AreaId,
+    /// 地图格横坐标。
+    pub map_x: u8,
+    /// 地图格纵坐标。
+    pub map_y: u8,
+}
+
+impl RoomCellRef {
+    /// 构造地图格实例引用。
+    #[must_use]
+    pub const fn new(area: AreaId, map_x: u8, map_y: u8) -> Self {
+        Self { area, map_x, map_y }
+    }
+}
+
+/// 房间类型（NES 无该字段，由 AreaHeader/特项表/门/雕像等来源派生或 authored）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RoomType {
+    /// 普通房间。
+    Normal,
+    /// 区域起始房。
+    Start,
+    /// 电梯房。
+    Elevator,
+    /// Boss 房。
+    Boss,
+    /// 存档房。
+    Save,
+    /// 地图房。
+    Map,
+}
+
+/// 房间流对象段中的敌人记录（canonical 像素坐标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct EnemySpawn {
+    /// 目标槽号（b0 高 4 位）。
+    pub slot: u8,
+    /// 敌型（b1 低 6 位）。
+    pub enemy_type: u8,
+    /// 特殊属性覆盖（b1 高 2 位）。
+    pub special_attributes: u8,
+    /// 像素横坐标。
+    pub pixel_x: i32,
+    /// 像素纵坐标。
+    pub pixel_y: i32,
+}
+
+/// 房间流对象段中的管道虫重生点（canonical 像素坐标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PipeBugHoleSpawn {
+    /// 目标敌槽字节偏移。
+    pub enemy_slot: u8,
+    /// 待生成敌型。
+    pub enemy_type: u8,
+    /// 像素横坐标。
+    pub pixel_x: i32,
+    /// 像素纵坐标。
+    pub pixel_y: i32,
+}
+
+/// 房间流对象段中的雕像记录（无坐标，出现即两座像）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatueSpawn {
+    /// 雕像类型。
+    pub kind: StatueKind,
+}
+
+/// 门模板（房间流对象段或特项表类型 9）。
+///
+/// 位置固定：左门 `x=$10`、右门 `x=$F0`、`y=$68`；不含目标房间（由地图格与滚屏语义解析）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DoorTemplate {
+    /// 门在房间哪侧。
+    pub side: DoorSide,
+    /// 门锁型。
+    pub lock_kind: DoorKind,
+    /// 像素横坐标（Left=16、Right=240）。
+    pub pixel_x: i32,
+    /// 像素纵坐标（固定 104）。
+    pub pixel_y: i32,
+    /// 在所属记录序列中的下标（对象段或特项表）。
+    pub raw_record_index: u32,
+}
+
+/// 房间定义中的对象记录（保持房间流出现顺序）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoomObject {
+    /// 敌人实体。
+    Enemy(EnemySpawn),
+    /// 管道虫重生点。
+    PipeBugHole(PipeBugHoleSpawn),
+    /// 雕像。
+    Statue(StatueSpawn),
+    /// 房间流对象段门模板。
+    Door(DoorTemplate),
+}
+
+/// 当前地图格上的 PowerUp 特项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PowerUpSpawn {
+    /// 道具类型。
+    pub kind: ItemKind,
+    /// 像素横坐标。
+    pub pixel_x: i32,
+    /// 像素纵坐标。
+    pub pixel_y: i32,
+}
+
+/// 当前地图格上的 Tourian 特项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TourianSpawn {
+    /// 炮台（instruction list + 像素位置）。
+    Cannon {
+        /// 指令列表编号。
+        instruction_list: u8,
+        /// 像素横坐标。
+        pixel_x: i32,
+        /// 像素纵坐标。
+        pixel_y: i32,
+    },
+    /// Mother Brain。
+    MotherBrain,
+    /// Zebetite。
+    Zebetite {
+        /// 槽号。
+        slot: u8,
+    },
+    /// Rinka 生成器。
+    RinkaSpawner {
+        /// 生成器编号。
+        spawner: u8,
+    },
+}
+
+/// 当前地图格上的敌人池特项（handler 1/3）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SpecialSpawn {
+    /// `SpawnMapEnemy 07:EDF8`（Squeept 记录；`position` 保留原始位置字节）。
+    MapEnemy {
+        /// 目标槽号。
+        slot: u8,
+        /// 原始敌型字节。
+        enemy_type: u8,
+        /// 原始位置字节（像素编码）。
+        position: u8,
+    },
+    /// `SpawnMellows 07:EE63`。
+    Mellows,
+}
+
+/// 特项表中的一条电梯记录（原始类型字节 + 解码语义）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ElevatorRecord {
+    /// 原始 `ElevatorType` 字节（`$8F` 结局、bit7 上行、低半字节区号）。
+    pub raw_type: u8,
+    /// 是否上行（bit7）。
+    pub upward: bool,
+    /// 解码后的目的区或结局。
+    pub destination: ElevatorDestination,
+    /// 在特项表中的下标。
+    pub raw_record_index: u32,
+}
+
+/// 地图格特有的特项（来自逐格特项表；同一 `RoomDefinition` 在不同格可有不同特项）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CellSpecials {
+    /// 特项表类型 9 的门记录（按特项表顺序）。
+    pub special_doors: Vec<DoorTemplate>,
+    /// 特项表类型 2 的 PowerUp 记录。
+    pub power_ups: Vec<PowerUpSpawn>,
+    /// 特项表 handler 1/3 的敌人池特项。
+    pub special_spawns: Vec<SpecialSpawn>,
+    /// 特项表类型 4 的电梯记录（全量保留，含 legacy_quirk）。
+    pub elevators: Vec<ElevatorRecord>,
+    /// 特项表类型 5..=8 的 Tourian 记录。
+    pub tourian: Vec<TourianSpawn>,
+    /// 特项表类型 10 的调色板切换触发（存在即记录；方向由进入方向决定）。
+    pub palette_change: bool,
+}
+
+/// 房间静态定义（唯一房间模板；由 `RoomKey` 标识）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomDefinition {
+    /// 房间身份（区域 + 房号）。
+    pub key: RoomKey,
+    /// 房间宽（8px tile 数；NES 内容默认 32）。
+    pub width_tiles: u16,
+    /// 房间高（8px tile 数；NES 内容默认 30）。
+    pub height_tiles: u16,
+    /// 规范 8×8 tile 网格（行优先，长度 = width_tiles × height_tiles）。
+    pub tiles: Vec<TileCell>,
+    /// 房间基础调色板索引（NES 房间流首字节）。
+    pub base_palette: u8,
+    /// tileset 资产引用（资产表下标；Task 3 定义具体资产）。
+    pub tileset: Option<u16>,
+    /// 房间类型（派生/authored，NES 无字段）。
+    pub room_type: RoomType,
+    /// 背景音乐（派生/authored）。
+    pub music: Option<MusicId>,
+    /// 环境/视觉效果（派生/authored，NES 无字段）。
+    pub effect: Option<u8>,
+    /// 房间流对象段记录（保持出现顺序）。
+    pub objects: Vec<RoomObject>,
+}
+
+impl RoomDefinition {
+    /// tile 指针访问（越界返回 `None`）。
+    #[must_use]
+    pub fn tile(&self, x: u16, y: u16) -> Option<&TileCell> {
+        if x >= self.width_tiles || y >= self.height_tiles {
+            return None;
+        }
+        self.tiles
+            .get(usize::from(y) * usize::from(self.width_tiles) + usize::from(x))
+    }
+
+    /// 派生 16×16 block 视图（行优先，`ceil(width/2) × ceil(height/2)`）。
+    #[must_use]
+    pub fn blocks(&self) -> Vec<BlockCell> {
+        let block_width = self.width_tiles.div_ceil(2) as usize;
+        let block_height = self.height_tiles.div_ceil(2) as usize;
+        let mut blocks = Vec::with_capacity(block_width * block_height);
+        for block_y in 0..block_height {
+            for block_x in 0..block_width {
+                blocks.push(self.block(block_x as u16, block_y as u16).expect("block in range"));
+            }
+        }
+        blocks
+    }
+
+    /// 单个 16×16 block 派生。
+    #[must_use]
+    pub fn block(&self, block_x: u16, block_y: u16) -> Option<BlockCell> {
+        if block_x >= self.width_tiles.div_ceil(2) || block_y >= self.height_tiles.div_ceil(2) {
+            return None;
+        }
+        let base_x = block_x * 2;
+        let base_y = block_y * 2;
+        let mut cells = [None; 4];
+        for (offset, dx, dy) in [(0usize, 0u16, 0u16), (1, 1, 0), (2, 0, 1), (3, 1, 1)] {
+            let x = base_x + dx;
+            let y = base_y + dy;
+            if x < self.width_tiles && y < self.height_tiles {
+                cells[offset] = self
+                    .tiles
+                    .get(usize::from(y) * usize::from(self.width_tiles) + usize::from(x));
+            }
+        }
+        let mut passable_submask = 0u8;
+        for (offset, cell) in cells.iter().enumerate() {
+            if let Some(cell) = cell {
+                if cell.passable {
+                    passable_submask |= 1 << offset;
+                }
+            }
+        }
+        let (collision_type, behavior_type) = if cells.iter().all(Option::is_some) {
+            let first = cells[0].expect("all present");
+            let collision = if cells
+                .iter()
+                .all(|cell| cell.expect("present").collision_type == first.collision_type)
+            {
+                first.collision_type
+            } else {
+                None
+            };
+            let behavior = if cells
+                .iter()
+                .all(|cell| cell.expect("present").behavior_type == first.behavior_type)
+            {
+                first.behavior_type
+            } else {
+                None
+            };
+            (collision, behavior)
+        } else {
+            (None, None)
+        };
+        Some(BlockCell {
+            passable_submask,
+            collision_type,
+            behavior_type,
+        })
+    }
+}
+
+/// 地图格上的房间实例（同一 `RoomDefinition` 可在多格复用）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomInstance {
+    /// 实例所在区域与地图格。
+    pub cell: RoomCellRef,
+    /// 引用的房间定义。
+    pub room: RoomKey,
+    /// 该地图格特有的特项（逐格特项表，不归 `RoomDefinition`）。
+    pub specials: CellSpecials,
+}
+
+/// 区域地图格条目：保留原始房号字节与可选的实例。
+///
+/// `raw_room_number` 永远保留（含 `$FF` 空房与越界房号）；只有房号在区域
+/// 房表存在时才为 `Some(RoomInstance)`。越界格不算空房，不得静默丢弃。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AreaMapCell {
+    /// 原始房号字节（`$FF` = 空）。
+    pub raw_room_number: u8,
+    /// 该格实例（None = 空房或越界房号）。
+    pub instance: Option<RoomInstance>,
+}
+
+/// 每区独立的地图网格（默认 32×32，参数化）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AreaMapGrid {
+    /// 所属区域。
+    pub area: AreaId,
+    /// 列数。
+    pub width: u8,
+    /// 行数。
+    pub height: u8,
+    /// 行优先格数组，长度 = width × height。
+    pub cells: Vec<AreaMapCell>,
+}
+
+impl AreaMapGrid {
+    /// 创建空网格（所有格 raw=`$FF`、无实例）。
+    #[must_use]
+    pub fn empty(area: AreaId, width: u8, height: u8) -> Self {
+        Self {
+            area,
+            width,
+            height,
+            cells: (0..usize::from(width) * usize::from(height))
+                .map(|_| AreaMapCell {
+                    raw_room_number: 255,
+                    instance: None,
+                })
+                .collect(),
+        }
+    }
+
+    fn index(&self, x: u8, y: u8) -> Option<usize> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        Some(usize::from(y) * usize::from(self.width) + usize::from(x))
+    }
+
+    /// 读取一颗地图格。
+    #[must_use]
+    pub fn cell(&self, x: u8, y: u8) -> Option<&AreaMapCell> {
+        self.cells.get(self.index(x, y)?)
+    }
+
+    /// 写入一颗地图格（越界返回 `false`）。
+    pub fn set_cell(&mut self, x: u8, y: u8, raw_room_number: u8, instance: Option<RoomInstance>) -> bool {
+        let Some(index) = self.index(x, y) else { return false };
+        self.cells[index] = AreaMapCell {
+            raw_room_number,
+            instance,
+        };
+        true
+    }
+
+    /// 地图格实例（`None` = 越界/空房/越界房号）。
+    #[must_use]
+    pub fn instance(&self, x: u8, y: u8) -> Option<&RoomInstance> {
+        self.cell(x, y).and_then(|cell| cell.instance.as_ref())
+    }
+}
+
+/// 区域定义（`AreaHeader` 派生字段 + 起始格/名）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AreaDefinition {
+    /// 区域身份。
+    pub area: AreaId,
+    /// 区域名称（现代命名；NES 数据源无该字段时由转换器 authored）。
+    pub name: String,
+    /// 起始地图格 `(map_x, map_y)`。
+    pub start_cell: (u8, u8),
+    /// 起始房间（由起始格解析）。
+    pub start_room: RoomKey,
+    /// `AreaMusicFlag`。
+    pub music_flag: u8,
+    /// `AreaEnemyDamage`（word）。
+    pub enemy_damage: u16,
+    /// `AreaItemRoomNumbers`（7 字节）。
+    pub item_rooms: [u8; 7],
+    /// `AreaSamusY`。
+    pub samus_y: u8,
+}
+
+/// 边目标未解析原因。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnresolvedReason {
+    /// 目标格为空房（raw=`$FF`）。
+    EmptyCell,
+    /// 目标格越出地图边界。
+    OutOfBounds,
+    /// 目标格房号超出该区房表（raw 非 `$FF` 但无实例）。
+    OutOfRangeRoom,
+    /// 目标格未装载实例（其它原因）。
+    NoInstance,
+}
+
+/// 门边（含目标解析结果；未解析时保留原始记录索引与原因）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoorEdge {
+    /// 源地图格实例。
+    pub source: RoomCellRef,
+    /// 源侧。
+    pub side: DoorSide,
+    /// 门像素位置（Left x=16 / Right x=240，y=104）。
+    pub pixel_position: (i32, i32),
+    /// 门锁型。
+    pub lock_kind: DoorKind,
+    /// 目标地图格实例（None = 未解析）。
+    pub target: Option<RoomCellRef>,
+    /// 到达侧（Left 门 → 目标 Right；Right 门 → 目标 Left）。
+    pub target_side: Option<DoorSide>,
+    /// 到达像素位置（目标侧门位）。
+    pub arrival_pixel: Option<(i32, i32)>,
+    /// 原始门记录下标（对象段或特项表顺序）。
+    pub raw_record_index: u32,
+    /// 未解析原因。
+    pub unresolved: Option<UnresolvedReason>,
+}
+
+/// 电梯边（全 11 条特项保留；legacy_quirk 不进入正常连接）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElevatorEdge {
+    /// 源地图格实例。
+    pub source: RoomCellRef,
+    /// 解码后的目的区或结局。
+    pub destination: ElevatorDestination,
+    /// 目的区域（结局时 `None`）。
+    pub target_area: Option<AreaId>,
+    /// 目标地图格 `(map_x, map_y)`（结局时 `None`）。
+    pub target_cell: Option<(u8, u8)>,
+    /// 目标地图格实例（None = 未解析/结局/legacy_quirk）。
+    pub target: Option<RoomCellRef>,
+    /// 原始 `ElevatorType` bit7：上行。
+    pub upward: bool,
+    /// 是否结局电梯（`$8F`）。
+    pub ending: bool,
+    /// 行程（滚动屏数；NES 电梯为 2）。
+    pub travel_screens: u8,
+    /// `true` 表示历史遗留条目（Norfair(22,11)/Kraid(7,18) from Brinstar），
+    /// 保留原始特项与边记录，但不是正常可乘电梯（不进入现代默认连接）。
+    pub legacy_quirk: bool,
+    /// 原始特项记录下标。
+    pub raw_record_index: u32,
+    /// 未解析原因。
+    pub unresolved: Option<UnresolvedReason>,
+}
+
+/// 开放过渡边（无门邻格；由 `AreaMapGrid` + 房间边界规则静态派生）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenEdge {
+    /// 源地图格实例。
+    pub source: RoomCellRef,
+    /// 过渡方向。
+    pub direction: ScrollDirection,
+    /// 目标地图格实例（None = 边界不可通/未解析）。
+    pub target: Option<RoomCellRef>,
+    /// 目标地图格 `(map_x, map_y)`。
+    pub target_cell: Option<(u8, u8)>,
+    /// 未解析原因。
+    pub unresolved: Option<UnresolvedReason>,
+}
+
+/// 房间图（显式门/电梯/开放过渡边；规则无关查询）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RoomGraph {
+    /// 门边（含 unresolved 记录）。
+    pub door_edges: Vec<DoorEdge>,
+    /// 电梯边（全部原始特项）。
+    pub elevator_edges: Vec<ElevatorEdge>,
+    /// 开放过渡边（静态派生）。
+    pub open_edges: Vec<OpenEdge>,
+}
+
+/// 资产引用（Task 3 定义实际资产编码；Task 2 只定义容器）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetRef {
+    /// 资产编号。
+    pub id: u16,
+    /// 资产名（用于报告/查错）。
+    pub name: String,
+    /// 字节长度（校验用）。
+    pub byte_len: u32,
+}
+
+/// 内容包资产表。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ContentAssets {
+    /// tileset 资产。
+    pub tilesets: Vec<AssetRef>,
+    /// 调色板资产。
+    pub palettes: Vec<AssetRef>,
+    /// 精灵页资产。
+    pub sprite_pages: Vec<AssetRef>,
+}
+
+/// 转换报告（计数与异常清单摘要；详细字段级报告由 Task 4 产出）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ConversionReport {
+    /// 转换的房间定义数。
+    pub rooms_converted: usize,
+    /// 地图格实例数。
+    pub instances: usize,
+    /// 各区域越界房号格数（key = 区域原始编号；仅列出非 0 项）。
+    pub out_of_range_cells: BTreeMap<u8, usize>,
+    /// 未解析边数量。
+    pub unresolved_edges: usize,
+    /// legacy_quirk 电梯条目数量。
+    pub legacy_quirks: usize,
+    /// 转换器注意事项摘要（有序、可复现）。
+    pub notes: Vec<String>,
+}
+
+/// 版本化内容包：运行时唯一内容模型。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentPack {
+    /// schema 版本（`CONTENT_SCHEMA_VERSION`）。
+    pub schema_version: u32,
+    /// 区域定义。
+    pub areas: Vec<AreaDefinition>,
+    /// 每区地图网格。
+    pub grids: Vec<AreaMapGrid>,
+    /// 房间定义。
+    pub rooms: Vec<RoomDefinition>,
+    /// 房间图。
+    pub graph: RoomGraph,
+    /// 资产表。
+    pub assets: ContentAssets,
+    /// 转换报告。
+    pub conversion_report: ConversionReport,
+    /// 派生校验和（确定性构建；Task 3 计算）。
+    pub checksum: String,
+}
+
+impl ContentPack {
+    /// 查询房间定义。
+    #[must_use]
+    pub fn room(&self, key: RoomKey) -> Option<&RoomDefinition> {
+        self.rooms.iter().find(|room| room.key == key)
+    }
+
+    /// 查询区域网格。
+    #[must_use]
+    pub fn grid(&self, area: AreaId) -> Option<&AreaMapGrid> {
+        self.grids.iter().find(|grid| grid.area == area)
+    }
+
+    /// 校验内容包的基本引用完整性（不替代 Task 4 的字段级等价证明）。
+    ///
+    /// 检查：schema 版本；房间尺寸/格数一致与 key 唯一；网格宽高/长度一致；
+    /// 每个实例与其地图格一致且引用存在的房间定义；门/电梯/开放边引用的
+    /// `source`/`target` 均为已存在的实例；checksum 非空。返回确定性顺序的错误清单。
+    #[must_use]
+    pub fn validate(&self) -> Result<(), Vec<String>> {
+        let mut errors = Vec::new();
+        if self.schema_version != CONTENT_SCHEMA_VERSION {
+            errors.push(format!(
+                "schema_version={} != {CONTENT_SCHEMA_VERSION}",
+                self.schema_version
+            ));
+        }
+        if self.checksum.is_empty() {
+            errors.push("checksum is empty".to_string());
+        }
+        let mut room_keys = BTreeSet::new();
+        for room in &self.rooms {
+            if !room_keys.insert(room.key) {
+                errors.push(format!("duplicate room key {:?}", room.key));
+            }
+            if room.width_tiles == 0 || room.height_tiles == 0 {
+                errors.push(format!("room {:?} has zero dimension", room.key));
+            }
+            let expected = usize::from(room.width_tiles) * usize::from(room.height_tiles);
+            if room.tiles.len() != expected {
+                errors.push(format!(
+                    "room {:?} tiles {} != {}",
+                    room.key,
+                    room.tiles.len(),
+                    expected
+                ));
+            }
+            for object in &room.objects {
+                if let RoomObject::Door(door) = object {
+                    let expected_x = match door.side {
+                        DoorSide::Left => DOOR_LEFT_PIXEL_X,
+                        DoorSide::Right => DOOR_RIGHT_PIXEL_X,
+                    };
+                    if door.pixel_x != expected_x || door.pixel_y != DOOR_PIXEL_Y {
+                        errors.push(format!(
+                            "room {:?} door {} side/position mismatch ({}, {})",
+                            room.key, door.raw_record_index, door.pixel_x, door.pixel_y
+                        ));
+                    }
+                }
+            }
+        }
+        let mut instances = BTreeSet::new();
+        for grid in &self.grids {
+            let expected = usize::from(grid.width) * usize::from(grid.height);
+            if grid.cells.len() != expected {
+                errors.push(format!(
+                    "grid {:?} cells {} != {}",
+                    grid.area,
+                    grid.cells.len(),
+                    expected
+                ));
+            }
+            for (y, x) in (0..grid.height).flat_map(|y| (0..grid.width).map(move |x| (y, x))) {
+                if let Some(instance) = grid.instance(x, y) {
+                    let cell = RoomCellRef::new(grid.area, x, y);
+                    if instance.cell != cell {
+                        errors.push(format!("instance at {cell:?} has mismatched cell {:?}", instance.cell));
+                    }
+                    if !room_keys.contains(&instance.room) {
+                        errors.push(format!(
+                            "instance at {cell:?} references missing room {:?}",
+                            instance.room
+                        ));
+                    }
+                    if !instances.insert(cell) {
+                        errors.push(format!("duplicate instance at {cell:?}"));
+                    }
+                }
+            }
+        }
+        for edge in &self.graph.door_edges {
+            if !instances.contains(&edge.source) {
+                errors.push(format!("door edge source {:?} is not an instance", edge.source));
+            }
+            if let Some(target) = edge.target {
+                if !instances.contains(&target) {
+                    errors.push(format!("door edge target {target:?} is not an instance"));
+                }
+            } else if edge.unresolved.is_none() {
+                errors.push(format!(
+                    "door edge at {:?} has no target and no unresolved reason",
+                    edge.source
+                ));
+            }
+        }
+        for edge in &self.graph.elevator_edges {
+            if !instances.contains(&edge.source) {
+                errors.push(format!("elevator edge source {:?} is not an instance", edge.source));
+            }
+            if let Some(target) = edge.target {
+                if !instances.contains(&target) {
+                    errors.push(format!("elevator edge target {target:?} is not an instance"));
+                }
+            }
+        }
+        for edge in &self.graph.open_edges {
+            if !instances.contains(&edge.source) {
+                errors.push(format!("open edge source {:?} is not an instance", edge.source));
+            }
+            if let Some(target) = edge.target {
+                if !instances.contains(&target) {
+                    errors.push(format!("open edge target {target:?} is not an instance"));
+                }
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cell(tile_id: u16, palette: u8, passable: bool) -> TileCell {
+        TileCell::new(tile_id, palette, passable)
+    }
+
+    #[test]
+    fn block_view_packs_2x2_passable_submask_row_major() {
+        // 4×4 tiles；block (0,0) 只有右上可通；block (1,1) 全部可通。
+        let mut tiles = vec![cell(0, 0, false); 16];
+        tiles[1] = cell(10, 1, true);
+        for (x, y) in [(2, 2), (3, 2), (2, 3), (3, 3)] {
+            tiles[y * 4 + x] = cell(20, 2, true);
+        }
+        let room = RoomDefinition {
+            key: RoomKey::new(AreaId::from_raw(0), 9),
+            width_tiles: 4,
+            height_tiles: 4,
+            tiles,
+            base_palette: 1,
+            tileset: None,
+            room_type: RoomType::Normal,
+            music: None,
+            effect: None,
+            objects: Vec::new(),
+        };
+        let blocks = room.blocks();
+        assert_eq!(blocks.len(), 4);
+        // bit1 = 右上；bit3..0 均不可通。
+        assert_eq!(blocks[0].passable_submask, 0b0010);
+        assert_eq!(blocks[3].passable_submask, 0b1111);
+        assert_eq!(room.block(1, 1).unwrap().passable_submask, 0b1111);
+        assert!(room.block(2, 1).is_none());
+    }
+
+    #[test]
+    fn block_view_aggregates_uniform_types_and_rejects_odd_edges() {
+        let mut tiles = vec![cell(0, 0, true); 3 * 3];
+        for tile in &mut tiles {
+            tile.collision_type = Some(7);
+            tile.behavior_type = Some(9);
+        }
+        tiles[4].collision_type = Some(8);
+        let room = RoomDefinition {
+            key: RoomKey::new(AreaId::from_raw(0), 1),
+            width_tiles: 3,
+            height_tiles: 3,
+            tiles,
+            base_palette: 0,
+            tileset: None,
+            room_type: RoomType::Normal,
+            music: None,
+            effect: None,
+            objects: Vec::new(),
+        };
+        let block = room.block(0, 0).unwrap();
+        assert_eq!(block.collision_type, None); // 2x2 中 collision 不一致
+        assert_eq!(block.behavior_type, Some(9)); // behavior 一致
+                                                  // 右/下边界缺 tile 的 block：submask 只含存在的 tile，类型聚合为 None。
+                                                  // block (1,0) 覆盖 x=2 列、y=0..1，即左列两个 tile（bit0 与 bit2）。
+        let edge = room.block(1, 0).unwrap();
+        assert_eq!(edge.passable_submask, 0b0101);
+        assert_eq!(edge.collision_type, None);
+    }
+
+    #[test]
+    fn area_grid_keeps_raw_out_of_range_without_instance() {
+        let area = AreaId::from_raw(2);
+        let mut grid = AreaMapGrid::empty(area, 2, 2);
+        // (0,0) 空房 raw FF；(1,0) 越界房号 raw=200；
+        // (0,1) 正常实例；(1,1) 类型 4 越界房号 raw=44 无实例。
+        assert!(grid.set_cell(0, 0, 255, None));
+        assert!(grid.set_cell(1, 0, 200, None));
+        let instance = RoomInstance {
+            cell: RoomCellRef::new(area, 0, 1),
+            room: RoomKey::new(area, 28),
+            specials: CellSpecials::default(),
+        };
+        assert!(grid.set_cell(0, 1, 28, Some(instance)));
+        assert!(grid.set_cell(1, 1, 44, None));
+        assert!(!grid.set_cell(2, 0, 0, None));
+        assert_eq!(grid.cell(1, 0).unwrap().raw_room_number, 200);
+        assert!(grid.instance(1, 0).is_none());
+        assert_eq!(grid.cell(1, 1).unwrap().raw_room_number, 44);
+        assert!(grid.instance(1, 1).is_none());
+        assert_eq!(grid.instance(0, 1).unwrap().room.index, 28);
+    }
+
+    fn tiny_pack() -> ContentPack {
+        let area = AreaId::from_raw(0);
+        let key = RoomKey::new(area, 11);
+        let mut tiles = vec![TileCell::new(0, 0, false); 32 * 30];
+        tiles[0] = TileCell::new(160, 0, true);
+        let room = RoomDefinition {
+            key,
+            width_tiles: 32,
+            height_tiles: 30,
+            tiles,
+            base_palette: 0,
+            tileset: None,
+            room_type: RoomType::Elevator,
+            music: Some(MusicId::ItemRoom),
+            effect: None,
+            objects: vec![RoomObject::Door(DoorTemplate {
+                side: DoorSide::Right,
+                lock_kind: DoorKind::Blue,
+                pixel_x: DOOR_RIGHT_PIXEL_X,
+                pixel_y: DOOR_PIXEL_Y,
+                raw_record_index: 0,
+            })],
+        };
+        let mut grid = AreaMapGrid::empty(area, 32, 32);
+        let source = RoomCellRef::new(area, 22, 11);
+        let target = RoomCellRef::new(area, 23, 11);
+        assert!(grid.set_cell(
+            22,
+            11,
+            11,
+            Some(RoomInstance {
+                cell: source,
+                room: key,
+                specials: CellSpecials {
+                    elevators: vec![ElevatorRecord {
+                        raw_type: 1,
+                        upward: false,
+                        destination: ElevatorDestination::Area(AreaId::from_raw(1)),
+                        raw_record_index: 0,
+                    }],
+                    ..CellSpecials::default()
+                },
+            })
+        ));
+        assert!(grid.set_cell(
+            23,
+            11,
+            11,
+            Some(RoomInstance {
+                cell: target,
+                room: key,
+                specials: CellSpecials::default()
+            })
+        ));
+        let graph = RoomGraph {
+            door_edges: vec![DoorEdge {
+                source,
+                side: DoorSide::Right,
+                pixel_position: (DOOR_RIGHT_PIXEL_X, DOOR_PIXEL_Y),
+                lock_kind: DoorKind::Blue,
+                target: Some(target),
+                target_side: Some(DoorSide::Left),
+                arrival_pixel: Some((DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y)),
+                raw_record_index: 0,
+                unresolved: None,
+            }],
+            elevator_edges: vec![ElevatorEdge {
+                source,
+                destination: ElevatorDestination::Area(AreaId::from_raw(1)),
+                target_area: Some(AreaId::from_raw(1)),
+                target_cell: Some((22, 13)),
+                target: None,
+                upward: false,
+                ending: false,
+                travel_screens: 2,
+                legacy_quirk: false,
+                raw_record_index: 0,
+                unresolved: Some(UnresolvedReason::OutOfBounds),
+            }],
+            open_edges: Vec::new(),
+        };
+        ContentPack {
+            schema_version: CONTENT_SCHEMA_VERSION,
+            areas: vec![AreaDefinition {
+                area,
+                name: "Brinstar".to_string(),
+                start_cell: (3, 14),
+                start_room: RoomKey::new(area, 9),
+                music_flag: 0,
+                enemy_damage: 16,
+                item_rooms: [255; 7],
+                samus_y: 112,
+            }],
+            grids: vec![grid],
+            rooms: vec![room],
+            graph,
+            assets: ContentAssets::default(),
+            conversion_report: ConversionReport::default(),
+            checksum: "sha256:test".to_string(),
+        }
+    }
+
+    #[test]
+    fn content_pack_validate_accepts_consistent_fixture() {
+        let pack = tiny_pack();
+        assert!(pack.validate().is_ok(), "{:?}", pack.validate());
+        assert_eq!(
+            pack.room(RoomKey::new(AreaId::from_raw(0), 11)).unwrap().width_tiles,
+            32
+        );
+    }
+
+    #[test]
+    fn content_pack_validate_rejects_broken_references() {
+        let mut pack = tiny_pack();
+        pack.checksum.clear();
+        pack.rooms[0].tiles.pop();
+        pack.graph.door_edges[0].target = Some(RoomCellRef::new(AreaId::from_raw(0), 30, 30));
+        pack.graph.elevator_edges[0].source = RoomCellRef::new(AreaId::from_raw(0), 31, 31);
+        let errors = pack.validate().expect_err("must report errors");
+        assert!(errors.iter().any(|e| e.contains("checksum is empty")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("tiles")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("door edge target")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("elevator edge source")), "{errors:?}");
+    }
+}
