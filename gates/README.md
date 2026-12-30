@@ -16,7 +16,7 @@
 | `python3 gates/cli.py naming` | 命名台账证据完整性 | 改 `data/naming/` 后 |
 | `python3 gates/cli.py all` | 全量（所有门禁 + selftest） | 里程碑收尾 |
 | `python3 gates/cli.py report-only` | **report-only 门**（不参与 PASS/FAIL 计数）：`dependency-direction` 只读诊断入口；`core-shape` 按 #373 的 M1/M4 判 module SCC≤1、单文件≤3000、单模块≤16000；`layer-ledger` 判层是否获准存在。`--gate` 选门，`--root` 指定目录，`--json` 输出机器可读，`--selftest` 跑正/负 fixture；`l4-reference-provenance` 已随 l4 退役归档 | 重构依赖边界 / 复核结构 |
-| `python3 gates/cli.py selftest` | 工具链自证：ratchet 只升不降 / 基线↔历史完整性（历史下界·快照覆盖·sha 链·状态锚点）/ commit-msg 证据门禁/ SKIP·TOLERATED 显式打印 / 注册表↔本文件清单 + 命令面双向相等 L4 逐采集点 ratchet 反向打回（match 缩水·新增 blocked·9/10 换坏） | 改门禁后；`all` 内含 |
+| `python3 gates/cli.py selftest` | 工具链自证：ratchet 只升不降 / 基线↔历史完整性（历史下界·快照覆盖·sha 链·状态锚点）/ commit-msg 证据门禁/ SKIP·TOLERATED 显式打印 / 注册表↔本文件清单 + 命令面双向相等 / 依赖方向·架构边界·内容等价·内容边界正负 fixture（L4 逐采集点 ratchet 自检已随 Task 6 退役） | 改门禁后；`all` 内含 |
 | `python3 gates/cli.py sync-anchors` | 状态文件由 sanctioned CLI 写盘后，把 `STATE_ANCHOR_FILES` 的 sha256 重新登记进 `data/status/baselines/SHA256SUMS`（唯一实现 `sync_state_anchors`） | 改基线/台账基线写盘后（工具自动调用） |
 | `python3 gates/cli.py baseline show\|update\|tolerate` | 基线管理：show=基线+历史；update=只升不降+强制 `--reason` 留痕；tolerate=登记显式 TOLERATED（强制 `--bug` BUG-xxx） | 基线/tolerance 变更 |
 | `python3 gates/cli.py commit-msg <msgfile>` | commit-msg 钩子入口（证据门禁本体） | 钩子自动调用 |
@@ -27,7 +27,7 @@
 
 | 门 | 秒 | 占比 |
 |---|---|---|
-| `l4`（run-all 矩阵） | 440.03 | 97.3% |
+| `l4`（run-all 矩阵；**历史，Task 6 已退役**） | 440.03 | 97.3% |
 | `rust-tests` | 4.16 | 0.9% |
 | `docs-links` | 0.54 | 0.1% |
 | 其余 10 门合计 | 0.60 | 0.1% |
@@ -55,9 +55,9 @@
 > 唯一写入口 = `tools/coverage_ledger.py --init`（仅首次建锚）/ `--update --reason TEXT`（只升不降），
 > 不进入中央 baseline metrics 键集。删除台账不算停用：基线存在而台账缺失 ⇒ 门禁 FAIL。
 >
-> L4 逐采集点 ratchet 锚 = `data/status/l4_ratchet_baseline.json`（`l4` 门禁消费；match 集合
-> 只增不减 + blocked 只减不增——**非**一致率百分比），唯一写入口 = `tools/baseline_update.py l4`
-> （只升不降 + 强制 `--reason` 留痕，判定单源=gates/cli.py `l4_ratchet_violations`）。
+> L4 逐采集点 ratchet 锚（**历史，Task 6 已退役**）= `data/status/l4_ratchet_baseline.json`（原 `l4` 门禁消费；match 集合只增不减 + blocked 只减不增——**非**一致率百分比）；`gates/cli.py` 的 `l4` 子命令已从 GATES/CLI 移除，脚本与基线仅作历史证据，不再作为现行门禁执行。
+>
+> 历史完备性 metric（Task 6 注）：`completeness-ratchet` gate 已退役，但中央 `metrics.completeness_cells` 仍保留（基线 57）作为历史下界；**`data/status/completeness_matrix.json` 不得删除**，否则 `check` 的 ratchet 会 57→0 FAIL。
 
 ## 门禁清单（随阶段启用，SKIP 显式打印）
 
@@ -92,7 +92,7 @@
 
 - 形式化证明覆盖降级：`int-x`/`int-y` 证明仅覆盖旧 `legacy-core` 实现，modern（`game-core`）无等价证明，接受该风险（由功能覆盖 + 差分对拍承担）。
 - 例程清单分母退役：376 条 override / 147 条 candidate 绑定旧 `legacy-core` 例程，modern 内核无 1:1 例程映射；覆盖改由 `docs/findings/functional-coverage.md` 承担。
-- L4 活跃路径为 `gate_l4_fceux`（`tools/l4_fceux_judge.py` + `shots_fceux/gen4`）；旧 Mesen 矩阵回退与 `l4_touchlist` selftest（T1⑥）删除；`l4` 命令走 FCEUX。
+- L4 历史路径为 `gate_l4_fceux`（`tools/l4_fceux_judge.py` + `shots_fceux/gen4`）；旧 Mesen 矩阵回退与 `l4_touchlist` selftest（T1⑥）删除。**2026-12-31 Task 6 更正**：`l4` 门禁与 CLI 子命令已退役移除，脚本/基线保留为历史证据。
 
 ## 设计原则
 
@@ -143,7 +143,7 @@ baseline 更新本就强制 `--reason`，摩擦可接受。
 
 ### dependency-direction（#372 起为阻断门）
 
-判据（每次 `check` 跑，进入 `GATES` 与 SUMMARY；`PASS24` 口径随之 +1 条）：
+判据（每次 `check` 跑，进入 `GATES` 与 SUMMARY；`PASS/FAIL` 口径随之 +1 条）：
 
 | 情形 | 处置 |
 |---|---|

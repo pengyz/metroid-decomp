@@ -85,6 +85,9 @@ METRIC_KEYS = (
     "assets_manifest_entries",
     "knowledge_entries",
     "rust_test_count",
+    # 【2026-12-31 Task 6】completeness-ratchet gate 已退役，但该 metric 仍保留为历史下界（57）：
+    # `data/status/completeness_matrix.json` 不得删除，否则现值 0 < 57 会让 check FAIL；
+    # 矩阵/函数保留为 NES 完备性历史证据。
     "completeness_cells",
 )
 
@@ -658,7 +661,7 @@ def gate_assets_manifest() -> tuple[str, str]:
     if not assets:
         manifest_p = ROOT / "data" / "content" / "manifest.json"
         if not manifest_p.is_file():
-            return PASS, "0 条目（ContentPack 作者清单 data/content/manifest.json 尚未建立；ratchet 骨架生效）"
+            return FAIL, "data/content/manifest.json 缺失（ContentPack 作者清单必须存在；content-boundary 同判）"
         try:
             manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -1714,9 +1717,6 @@ def gate_asset_pack() -> tuple[str, str]:
     pack_ok = (ROOT / PACK_REL).is_file()
     manifest_ok = (ROOT / "data" / "content" / "manifest.json").is_file()
     seed_ok = (ROOT / "target" / "seed" / "content.json").is_file()
-    skip = asset_pack_skip_detail(rom_ok, pack_ok)
-    if skip:
-        return SKIP, skip
     if manifest_ok and seed_ok:
         cmd = ["cargo", "run", "-q", "-p", "pack-tool", "--", "build",
                "--profile", "release", "--content", "data/content",
@@ -1738,6 +1738,9 @@ def gate_asset_pack() -> tuple[str, str]:
             return FAIL, ("ContentPack 构建校验失败（data/content + target/seed → release MDPK）：\n  - "
                           + "\n  - ".join(tail))
         return PASS, "ContentPack 构建校验通过（release MDPK；data/content + target/seed）"
+    skip = asset_pack_skip_detail(rom_ok, pack_ok)
+    if skip:
+        return SKIP, skip
     try:
         proc = subprocess.run(
             ["cargo", "run", "-q", "-p", "pack-tool", "--", "verify",
@@ -1983,7 +1986,7 @@ def gate_content_boundary() -> tuple[str, str]:
 
 # ---------------------------------------------------------------- report-only 门（#369）
 # #367 迁移顺序第 1 条：l4-reference-provenance，先 report-only，不进入 GATES 计数，
-# 因此 check 仍 PASS24/FAIL0；但每次 check 都单独打印一行计数/状态，绝不静默。
+# 因此 report-only 不参与 check 的 PASS/FAIL 计数；但每次 check 都单独打印一行计数/状态，绝不静默。
 L4_REFERENCE_DIR = ROOT / "shots_fceux" / "gen1"
 REPORT_ONLY_GATE_NAME = "l4-reference-provenance"
 _REPORT_ONLY_REQUIRED = (
@@ -2873,7 +2876,7 @@ def format_dependency_direction(report: dict) -> str:
             f"crates={c.get('crates', 0)} edges={c.get('edges', 0)} "
             f"path_edges={c.get('path_edges', 0)} violations={c.get('violations', 0)} "
             f"unknown_crates={c.get('unknown_crates', 0)} manifest_errors={c.get('manifest_errors', 0)}"
-            f" —— report-only：不参与 PASS24/FAIL0 计数，RED 也不阻断 CHECK；"
+            f" —— report-only：不参与 PASS/FAIL 计数，RED 也不阻断 CHECK；"
             f"问题={len(report.get('problems', []))} 警告={len(report.get('warnings', []))}")
 
 
@@ -3793,6 +3796,33 @@ def cmd_selftest(_args) -> int:
     d = asset_pack_skip_detail(False, False)
     check("asset-pack 双缺 ⇒ 两件都点名（不许只说一半）",
           d is not None and "rom/Metroid (USA).nes" in d and "assets/metroid.pack" in d, d or "")
+    with tempfile.TemporaryDirectory(prefix="asset-pack-selftest-") as td:
+        root = Path(td)
+        (root / "data/content").mkdir(parents=True)
+        (root / "data/content/manifest.json").write_text("{}", encoding="utf-8")
+        (root / "target/seed").mkdir(parents=True)
+        (root / "target/seed/content.json").write_text("{}", encoding="utf-8")
+        calls = []
+
+        class _Proc:
+            returncode = 0
+            stdout = "ok"
+            stderr = ""
+
+        def _fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            return _Proc()
+
+        orig_root, orig_run = globals()["ROOT"], subprocess.run
+        try:
+            globals()["ROOT"] = root
+            subprocess.run = _fake_run
+            v, det = gate_asset_pack()
+        finally:
+            globals()["ROOT"] = orig_root
+            subprocess.run = orig_run
+        check("asset-pack ContentPack 分支优先于历史 pack SKIP（无 legacy pack 也进构建）",
+              v == PASS and calls and "build" in calls[0], f"{v}: {det}")
     v, det = gate_asset_pack()
     check("asset-pack 门禁实跑（本仓：verify 通过或显式 SKIP）",
           v in (PASS, SKIP), f"{v}: {det}")
@@ -3859,7 +3889,7 @@ def cmd_selftest(_args) -> int:
                                                       encoding="utf-8")
         check("v2 fixture 体量任意变化 ⇒ 绿（不 ratchet）", data_boundary_violations(root) == [])
 
-    # 19) coverage-ratchet：state 累计计数只增不降 + id 集合不减 + 逐条 rank 不回退
+    # 19) scenario-coverage-ledger：state 累计计数只增不降 + id 集合不减 + 逐条 rank 不回退
     cov_ev = "docs/findings/movie-6725m-f1031-unroll.md"
     cov_base = {"counts": {"unobserved": 1, "route-only": 2, "verified": 0},
                 "ids": ["a", "b", "c"],
@@ -3869,21 +3899,21 @@ def cmd_selftest(_args) -> int:
         {"id": "b", "kind": "mechanism", "state": "route-only", "evidence": [cov_ev]},
         {"id": "c", "kind": "mechanism", "state": "route-only", "evidence": [cov_ev]},
     ]}
-    check("coverage-ratchet 持平/新增条目 ⇒ 绿", coverage_ratchet_violations(good, cov_base) == [],
+    check("scenario-coverage-ledger 持平/新增条目 ⇒ 绿", coverage_ratchet_violations(good, cov_base) == [],
           str(coverage_ratchet_violations(good, cov_base)))
     promoted = {"items": [
         {"id": "a", "kind": "mechanism", "state": "unobserved", "evidence": [cov_ev]},
         {"id": "b", "kind": "mechanism", "state": "verified", "evidence": [cov_ev]},
         {"id": "c", "kind": "mechanism", "state": "route-only", "evidence": [cov_ev]},
     ]}
-    check("coverage-ratchet 合法升级 route-only→verified ⇒ 绿（累计口径不误杀）",
+    check("scenario-coverage-ledger 合法升级 route-only→verified ⇒ 绿（累计口径不误杀）",
           coverage_ratchet_violations(promoted, cov_base) == [],
           str(coverage_ratchet_violations(promoted, cov_base)))
     dropped = {"items": [
         {"id": "a", "kind": "mechanism", "state": "unobserved", "evidence": [cov_ev]},
         {"id": "c", "kind": "mechanism", "state": "route-only", "evidence": [cov_ev]},
     ]}
-    check("coverage-ratchet 删条目 id ⇒ 红",
+    check("scenario-coverage-ledger 删条目 id ⇒ 红",
           any("id 集合减少" in p for p in coverage_ratchet_violations(dropped, cov_base)),
           str(coverage_ratchet_violations(dropped, cov_base)))
     downgraded = {"items": [
@@ -3891,33 +3921,33 @@ def cmd_selftest(_args) -> int:
         {"id": "b", "kind": "mechanism", "state": "unobserved", "evidence": [cov_ev]},
         {"id": "c", "kind": "mechanism", "state": "route-only", "evidence": [cov_ev]},
     ]}
-    check("coverage-ratchet 条目 rank 回退 ⇒ 红",
+    check("scenario-coverage-ledger 条目 rank 回退 ⇒ 红",
           any("state 回退" in p for p in coverage_ratchet_violations(downgraded, cov_base)),
           str(coverage_ratchet_violations(downgraded, cov_base)))
     forged = {"items": [
         {"id": "a", "kind": "mechanism", "state": "verified",
          "evidence": ["docs/definitely-missing-coverage-evidence.md"]},
     ]}
-    check("coverage-ratchet evidence 路径不存在 ⇒ 红",
+    check("scenario-coverage-ledger evidence 路径不存在 ⇒ 红",
           any("evidence 不存在" in p for p in coverage_ratchet_violations(forged, cov_base)),
           str(coverage_ratchet_violations(forged, cov_base)))
     with tempfile.TemporaryDirectory() as td:
         bp = Path(td) / "coverage_ledger.baseline.json"
         bp.write_text(json.dumps(cov_base), encoding="utf-8")
         v, d = gate_coverage_ratchet(Path(td) / "missing-ledger.json", bp)
-        check("coverage-ratchet 台账缺失但基线存在 ⇒ 红（删台账不算停用）",
+        check("scenario-coverage-ledger 台账缺失但基线存在 ⇒ 红（删台账不算停用）",
               v == FAIL and "台账被删除" in d, f"{v}: {d}")
         v, d = gate_coverage_ratchet(Path(td) / "missing-ledger.json",
                                      Path(td) / "missing-baseline.json")
-        check("coverage-ratchet 台账与基线均缺失 ⇒ SKIP", v == SKIP, f"{v}: {d}")
+        check("scenario-coverage-ledger 台账与基线均缺失 ⇒ SKIP", v == SKIP, f"{v}: {d}")
         bare = {k: v for k, v in cov_base.items() if k not in ("reason", "updated_at")}
         bp.write_text(json.dumps(bare), encoding="utf-8")
         (Path(td) / "led.json").write_text(json.dumps(good), encoding="utf-8")
         v, d = gate_coverage_ratchet(Path(td) / "led.json", bp)
-        check("coverage-ratchet 基线缺 CLI 留痕（手编辑）⇒ 红",
+        check("scenario-coverage-ledger 基线缺 CLI 留痕（手编辑）⇒ 红",
               v == FAIL and "CLI 留痕" in d, f"{v}: {d}")
     v, d = gate_coverage_ratchet()
-    check("coverage-ratchet 门禁实跑（本仓台账 vs 基线）", v == PASS, d)
+    check("scenario-coverage-ledger 门禁实跑（本仓台账 vs 基线）", v == PASS, d)
 
     with tempfile.TemporaryDirectory(prefix="content-boundary-selftest-") as td:
         root = Path(td)
@@ -3989,10 +4019,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="只读预检：门禁清单 + 启用/SKIP 状态 + 基线对照").set_defaults(func=cmd_status)
     p_chk = sub.add_parser("check", help="总闸（pre-commit 调用快层 ≤10s；--full 为兼容参数，慢层门禁已退役）")
     p_chk.add_argument("--full", action="store_true",
-                       help="含慢层（l4 run-all 440s + visual-diff）——里程碑/CI 显式调用，不进 hook")
+                       help="兼容参数：历史慢层门禁（l4 run-all / visual-diff）已退役，当前与快层相同")
     p_chk.set_defaults(func=cmd_check)
     # 单门禁命令只有 README 命令表所列的 6 个（t10 R2：CLI 子命令面与 README 双向一致，
-    # 不再注册门禁名别名；l4=Task 6 自动对拍门禁）。
+    # 不再注册门禁名别名；l4/completeness-ratchet/bankvars 已于 Task 6 退役）。
     for cmd_name, gate_name in (("rom", "rom-integrity"), ("seed", "seed-integrity"),
                                 ("naming", "naming-ledger")):
         p = sub.add_parser(cmd_name, help=f"单门禁 {gate_name}")
@@ -4000,7 +4030,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("all", help="全量：所有门禁 + selftest").set_defaults(func=cmd_all)
     p_ro = sub.add_parser(
         "report-only",
-        help="report-only 门（不参与 PASS/FAIL 计数）：L4 FCEUX 参考图 provenance 自证",
+        help="report-only 门（不参与 PASS/FAIL 计数）：dependency-direction / core-shape / layer-ledger",
     )
     p_ro.add_argument("--gate", choices=("all", "dependency-direction", "core-shape", "layer-ledger"),
                       default="all", help="选择 report-only 门（默认全部；l4-reference-provenance 已随 l4 退役归档）")
