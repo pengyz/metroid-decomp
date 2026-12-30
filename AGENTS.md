@@ -12,6 +12,7 @@
 PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编与 ROM 取证为证据基础** →
 理解 → **Rust 改写为 PC 原生游戏** → 差分验证。
 两阶段：**Stage A 行为一致** → **Stage B 现代化**。
+> 【2026-12-30 更正：用户 m46965/m47143/m47164】去 NES 保真后保真期（Stage A）已结束；现行阶段为现代化语义迁移与验证（见 D2 更正）。
 
 **ROM 身份锚点**（`rom/Metroid (USA).nes`，BYO-ROM，仓库不含版权数据）：
 
@@ -54,7 +55,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | `reference/seed/` | 冻结投影：规范化 6502 反汇编 listing | 不可变基准，重生成需 commit 说明 |
 | `reference/src/` | 命名/注释后的参考汇编轨道（可汇编、可比对） | 只允许语义等价的改名/注释/拆分；行为变化必须差分证据不变 |
 | `refs/` | 社区参考源码（m1disasm / MetroidMMC3 / nmikstas / mzm——Metroid: Zero Mission 反编译，2026-12-29 作为现代化设计参考接入），**git submodule 钉死**（= 等价性验证所用版本，证据锚点机械化） | **只作线索**（D5 命名不背书的纪律不变）；版本 bump 须单独 commit 并注明证据影响；只读不修改；mzm 的 ROM 为 BYO（`refs/mzm` 的 `.gitignore` 递归忽略 `*.gba`，不入库） |
-| `oracle/` | 自动化宿主（活跃判定 oracle=FCEUX 2.2.3；Mesen2 历史宿主已退役，仅历史证据/显式交叉校验，见 #445）：输入回放、trace/RAM dump、截图 | 比对逻辑不得为"通过测试"放宽阈值 |
+| `oracle/` | 自动化宿主（活跃判定 oracle=FCEUX 2.2.3；Mesen2 历史宿主已退役，仅历史证据/显式交叉校验，见 #445）：输入回放、trace/RAM dump、截图 | 比对逻辑不得为"通过测试"放宽阈值【2026-12-30 更正：去 NES 保真后 oracle/FCEUX 仅作内容取证与历史证据，不再是运行时行为/验收裁判】 |
 | `analysis/` | 可再生工作区（IDA idb、Ghidra project、trace 导出） | 不入库；由 `rom/` + 工具可复现 |
 | `docs/spec/` | 规格书（S4 产物） | 每条结论必须带证据指针（汇编地址/字节偏移/trace id） |
 | `docs/findings/` | 考证记录 | **必须区分"已证实 / 假设"**，假设不得混入结论 |
@@ -115,7 +116,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 > - **规则正确性**：现代语义规格（`docs/spec/`）+ 60Hz 确定性功能脚本（语义状态/事件断言）+ 人看录像。
 > - **工程门禁**：`cargo fmt --all -- --check`、`cargo test --workspace --locked`、依赖/分层边界（`dependency-direction`）、`no-env-hooks`、`core-shape`（report-only）、`docs-links`、`rom-integrity`/`seed-integrity`（仅数据源/投影完整性）、每步独立 verifier。
 > - **随保真期退役/降级**：NES contract/trace/L4 像素矩阵、`visual`/`l4` 作为验收门（保留作调试/迁移期安全网）、`unported!` 完备性计数、`bug-ledger` TOLERATED 机制、默认 NES 路径零变化。
-> - `tools/contract/run.py check`（D8 功能用例）、`python3 gates/cli.py l4`、`visual` 属于历史/过渡项，在 Task 5/6 完成前暂留，之后按方案移除。
+> - `tools/contract/run.py check`（D8 功能用例）、`python3 gates/cli.py l4` 属于历史/过渡项，在 Task 5/6 完成前暂留，之后按方案移除；`visual` 门禁已从 `gates/cli.py` 移除（无此子命令）。
 
 先跑只读预检 `python3 gates/cli.py status`。**SKIP 与 TOLERATED 必须显式打印，绝不静默通过。**
 
@@ -127,7 +128,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | **任何步骤完成后** | **独立对抗复核**（用户裁定，继承自 gunnac_remake） | 审核 agent（verifier 角色，**不得为实施方**）以**证伪立场**独立重导证据 | **复核 verdict=pass 才算步骤完成** |
 | 改内容模型/转换器/规则/应用后 | 测试 + 内容等价 + 功能脚本 | `cargo test --workspace --locked` + `content-equivalence`（Task 4 起）+ 场景脚本 | 任何回退 ⇒ 停止，先定位层（§4）；过渡期的 `tools/contract/run.py check` 暂留作安全网 |
 | 改参考投影/轨道后（历史/取证） | 投影回归 | `python3 gates/cli.py seed` | seed sha 不变；src 轨道 trace 不变 |
-| 改渲染后（调试/迁移期） | 视觉（L4，历史门） | `python3 gates/cli.py visual` | 白名单外像素必须一致（去保真后为调试工具，非验收门） |
+| 改渲染后（调试/迁移期） | 视觉（L4，历史门） | `python3 gates/cli.py l4`（慢层；`visual` 门已移除） | 白名单外像素必须一致（去保真后为调试工具，非验收门） |
 | 里程碑收尾 | 全量（现行工程门禁） | `python3 gates/cli.py all` | 对照管线文档阶段 Gate |
 
 - **门禁失败不是"多跑几次"能解决的**：按 §4 定位层，修复根因，不许调阈值/加白名单掩盖。
@@ -151,6 +152,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 - 任何 prompt 的产出必须包含：证据引用、完成判据（跑哪个门禁）、遗留假设清单；
 - **产出的归宿是仓库**（台账/spec/代码/知识库），不是聊天记录——聊天里的结论不许作为后续依据；
 - 全自动回路中任务卡由完备性矩阵派生（[docs/ai-decompile-pipeline.md](docs/ai-decompile-pipeline.md) §4）。
+  > 【2026-12-30 更正：去 NES 保真】`unported!`/完备性矩阵随保真门禁退役（见 D7 更正与 `docs/design/legacy-retirement-ledger.md` §17）；现代阶段任务卡由方案/声明式场景清单派生。
 
 ## 8. 知识库
 

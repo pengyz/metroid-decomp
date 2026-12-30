@@ -21,7 +21,7 @@
 - `master` HEAD `b8038c9c`（`docs(findings): 考证 MZM 小地图与暂停地图绘制`），工作树唯一未跟踪 `crates/game-core/examples/diag_map.rs`（连通性诊断探针，309 行）。
 - 之前分析均为只读调研 + 临时原型，无代码提交：临时 `map_proto.rs`/`roomgroup.rs`/`fullmap.rs`/`probe_rooms.rs`/`elev_probe.rs`/`probe_room.rs`/`probe_missing.rs`/`dump_wm.rs` 等已在运行后删除。
 - 原型产物（`target/`，gitignore，不入库）：`map-rooms-brinstar.png`（16px 房间语义）、`map-proto-a0..a4.png`、`map-proto-brinstar.png`、`all-areas-map.png`、`render_mzm_minimap.py`、`mzm-*.png`。
-- 数据/显示链路：`game-domain::Minimap` 每区 32×32 visited 位图 + `SaveSnapshotV3`；`game-engine::map::{MapProjection, project_minimap, is_visible}`；`crates/game-app/src/ui.rs::minimap_overlays`（右上 3×3，8px/格，灰/黄）与 `pause_map_overlays`（深色底+32×32 网格）；`crates/game-app/src/session/mod.rs` 每帧标记视口格；`--map-overlay` 开启、暂停 `M` 键切换。
+- 数据/显示链路：`game-core::Minimap` 每区 32×32 visited 位图 + `SaveSnapshotV3`；`game-core::minimap::{MapProjection, project_minimap}`（`is_visible` 为 `MapProjection` 方法）；`crates/game-app/src/ui.rs::minimap_overlays`（右上 3×3，8px/格，灰/黄）与 `pause_map_overlays`（深色底+32×32 网格）；`crates/game-app/src/session/mod.rs` 每帧标记视口格；`--map-overlay` 开启、暂停 `M` 键切换。
 - 电梯/区域结论：5 区共用 32×32 WorldMap（格值=房间号，按当前区 `RoomPtrs` 解释）；4 对双向电梯（B(22,11)↔N(22,13)、B(7,18)↔K(7,20)、B(3,2)↔T(3,4)、N(25,22)↔R(25,24)），每趟 2 屏=480px=2 行；Tourian(1,3) `$8F` 结局；Norfair(22,11)/Kraid(7,18) 两条 "from Brinstar" 不构成额外正常连接。共享坐标下跨区重叠 34 格（a0∩a1=10、a0∩a2=12、a0∩a4=9、a1∩a4=3）。
 
 ## 未决问题
@@ -35,7 +35,7 @@
 
 ## 任务分解（待评审）
 
-1. **连通性与分组**：按真实滚屏模型修正全图可达（解释/消除 93 缺口），给出 `game-core`/`game-engine` 可测 API；房间语义分组（门/跨区断开）；按区独立布局。
+1. **连通性与分组**：按真实滚屏模型修正全图可达（解释/消除 93 缺口），给出 `game-core` 可测 API；房间语义分组（门/跨区断开）；按区独立布局。
 2. **渲染**：16px/格 房间形状、三态配色，替换 `ui.rs` 纯色块；`Overlay` 像素输出测试；去保真后不再以「默认 256×224 路径像素不变」为验收（按现代语义功能脚本+人看录像）。
 3. **标记与信息**：区域名、已获道具、地图/存档/恢复/电梯/Boss 房、当前位置；不显示未拿隐藏物品。
 4. **交互/更新**：进房后写探索记录；`--map-overlay`/`M` 键/HUD 尺寸。

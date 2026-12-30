@@ -2,6 +2,8 @@
 
 > 【2026-12-30 更正：用户 m46965】中心转向「去 NES 保真语义、只保留现代化语义」；现代化地图记录为**待实现项（暂缓）**（见 §10；方案 [2026-12-30-modern-map-16px.md](../superpowers/plans/2026-12-30-modern-map-16px.md)）；去保真迁移方案见 [2026-12-30-de-nes-fidelity.md](../superpowers/plans/2026-12-30-de-nes-fidelity.md)。
 >
+> 【2026-12-30 更正：Task 2 方向】简化地图模型（2026-12-29 按 m40788 删 `RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`RoomGraph`）已被去 NES 保真重构推翻：`docs/spec/mzm-concept-alignment.md` 顶部更正确认 Task 2 将恢复 MZM 对齐的 `RoomDefinition/RoomInstance/AreaMapGrid/RoomGraph` 为唯一内容模型。本文多处「每区 32×32 `Minimap` 位图、原 `RoomGraph` 已删除」的现状描述为历史记录。
+>
 > 状态：**设计评估（C 级）+ Phase 0 部分扩展缝实现**。> 【2026-12-29 更正】按用户 m40788 裁定，地图模型简化为每区 32×32 `Minimap` 位图 + 当前屏幕格；本文多处提及的 `RoomGraph`/`RoomMetadata`/`project_area_map`/`Progress.explored` 已从代码删除（当前实现见 `docs/spec/mzm-concept-alignment.md` §3.1/3.2/3.7），相关描述为历史记录。日期 2026-12-29（2026-12-29 更新：P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff` 已提交推送）。来源：用户 m36543 范围（只做底层能力支持；美术资源、关卡数据、玩法逻辑由后续填充；目前尚未开发过任何游戏逻辑功能）。
 > 参考：[适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)、[MZM 资源/房间/渲染分析](../findings/mzm-resource-room-rendering-analysis.md)、[现代架构基础](modern-architecture-foundation.md)、[阶段 B 路线图](stage-b-roadmap.md)。
 > 本文件不含美术/关卡内容，不含 MZM 数据/代码复制（D5/§9）。本文件是**能力缺口清单**（后续要做什么）；其中部分 Phase 0 扩展缝已实现并提交推送（P0-1/P0-2；P0-3 视口参数化/宽屏/相机、P0-4 版本化快照 + SaveStorage + F5/F9 存读档、P0-5 地图投影 + HUD 小地图/暂停大地图叠加（默认关闭）、P0-6 Activity Explore/Paused/Map/DoorTransition + SaveFeedback + 输入路由）；各节「需要增加」保留未完成能力，已实现项在对应节标注。
@@ -9,7 +11,7 @@
 ## 0. 当前基线（已具备）
 
 - **分层骨架（D0.2 后）**：`game-core`（唯一规则/状态/内容模型所有者：`Sim::tick`、`RoomLayout`/`Viewport`/`Minimap`/`Progress`/`InputFrame`/`AbilitySet`、相机与地图投影；原 `game-domain`/`game-engine` 已于 2026-12-30 D0.1/D0.2 并入）、`game-render`/`game-render-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
-- **P0-1/P0-2 已实现并推送**：`RoomGraph`/`RoomMetadata` 与 NES 默认房间图（2026-12-29 地图模型简化后已删除，见顶部更正）；网格工具按 `columns/rows` 参数化（NES 默认仍 32×30）。
+- **P0-1/P0-2 已实现并推送**：`RoomGraph`/`RoomMetadata` 与 NES 默认房间图（2026-12-29 地图模型简化后曾删除，2026-12-30 Task 2 将恢复 MZM 对齐内容模型，见顶部更正）；网格工具按 `columns/rows` 参数化（NES 默认仍 32×30）。
 - **当前缺口本质**：仿真/呈现/音频/数据链都是「NES 形状」——8 键手柄位、固定 256×240 帧缓冲、tile/OAM 渲染、NES APU `ToneWrite`、ROM 字节解析、无动画状态机/实体框架（UI 活动状态与按键存档基础见 Phase 0 已实现项）。
 
 ## 1. 内容与数据管线（后续美术/关卡的入口）
@@ -18,7 +20,7 @@
 |---|---|
 | `game-data` 按 NES ROM bank 字节解析（`crates/game-data/src/lib.rs` 读 `rom/`/PRG 原字节）；`pack-tool` 服务 NES 资产包 | **通用内容包格式**（rooms/tilesets/palettes/sprites/animations/enemies/items/doors/scripts/music/text）：schema 版本、校验和、确定性构建、manifest、与 ROM 解耦 |
 | 道/MZM 资源格式只有取证文档 | **现代资源编解码**：LZ77/RLE、4bpp tile 与 tilemap、clipdata 碰撞层、BG 图层数据、调色板/tileset 动画的数据模型与加载器 |
-| 小地图为每区 32×32 `Minimap` 位图（2026-12-29 起；原 `RoomGraph` 已删除） | **连接边/地图格/门与 hatch/事件/区域** 由内容包声明并加载；进入房间更新探索；世界持久化项的可序列化定义 |
+| 小地图为每区 32×32 `Minimap` 位图（2026-12-29 起；原 `RoomGraph` 已删除——2026-12-30 Task 2 将恢复，见顶部更正） | **连接边/地图格/门与 hatch/事件/区域** 由内容包声明并加载；进入房间更新探索；世界持久化项的可序列化定义 |
 | 无内容校验工具 | **内容校验/打包工具**：房间合法性（尺寸/碰撞/出入口）、引用完整性、资源来源与许可台账（后续社区素材用） |
 | ROM 表只是默认内容（架构决策） | 【2026-12-30 更正：去保真】不再维持 `nes1986` 为运行时内容包；唯一规范格式为 ContentPack（NES ROM 经转换器生成初始包）；禁止逻辑层散落 `if modern` |
 
@@ -40,7 +42,7 @@
 | **P0-3 已把帧缓冲宽度参数化**（`ViewportGeometry`，默认 256×224/384×224，帧缓冲高 240；`RgbPainter`/`IndexPainter` 宽度字段化）；仍缺通用渲染命令抽象 | **通用渲染命令/场景抽象**：多层 BG（视差比例、自动滚动、图层偏移）、sprite/OAM（属性、优先级、调色板、翻转、尺寸表）、半透明/混合、遮罩、独立 HUD/UI 层 |
 | `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-render/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（默认 256×224，宽屏 384×224，帧缓冲高 240）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
 | 无 UI 状态机/菜单/文字/叠加层 | **UI 场景栈与输入路由**：Explore / Pause / Map / DoorTransition / SaveFeedback；暂停冻结策略；UI 不污染 sim tick |
-| **P0-5 已有基础**：`MapProjection`/`project_minimap`（每区 32×32 `Minimap` 位图投影）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
+| **P0-5 已有基础**：`MapProjection`/`project_minimap`（每区 32×32 `Minimap` 位图投影；2026-12-30 Task 2 后将改由内容包地图格/房间图派生，见顶部更正）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
 
 ## 4. 音频
@@ -69,7 +71,7 @@
 ## 7. MZM 侧需要建模的数据能力（只建格式/结构，不填数据）
 
 - 房间滚屏段（scrolls 等价物）、clipdata 碰撞、BG1 基准层/BG2/BG3 相对滚动层、tileset/调色板动画的**数据模型与加载器**（MZM 证据见 [分析](../findings/mzm-resource-room-rendering-analysis.md)）。
-- 地图投影：每区 32×32 `Minimap` 位图（2026-12-29 起；原 `Progress.explored`/`RoomMetadata.map` 已删除；MZM 侧 `RoomMetadata.map` 对应本仓已删除，当前用 `Minimap`）；`visitedMinimapTiles` 式位图、hatch/event/item/never-reform 持久位集的结构定义（为地图室/地形揭示留接口）。
+- 地图投影：每区 32×32 `Minimap` 位图（2026-12-29 起；原 `Progress.explored`/`RoomMetadata.map` 已删除；MZM 侧 `RoomMetadata.map` 对应本仓已删除，当前用 `Minimap`；2026-12-30 Task 2 将恢复 MZM 对齐内容模型，见顶部更正）；`visitedMinimapTiles` 式位图、hatch/event/item/never-reform 持久位集的结构定义（为地图室/地形揭示留接口）。
 - 动作数据表格式（pose/瞄准方向/武器标志）供 Phase 1 使用。
 - 房间类型：`RoomType::{Normal,Start,Elevator,Boss,Save,Map}`（P0-1 已建枚举；本批不新增存档室/地图室房间布局）。
 
