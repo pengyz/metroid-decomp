@@ -914,8 +914,8 @@ impl NesSceneProjection {
                 });
             if player_visible {
                 let mirror = player.facing == Facing::Left;
-                // 现代下蹲独立成帧；斜向/向下瞄准在 NES 基准帧上去掉手臂再叠加
-                // 自制手臂；其余走原 NES 帧表（默认路径逐像素不变）。
+                // 现代下蹲/斜向向下瞄准走数据驱动帧表（aim 帧已由导出器展开为
+                // 去手臂基准帧 + 现代手臂整帧）；其余走原 NES 帧表。
                 let mut drawn = match modern_frames::crouch_tiles(
                     frame_table,
                     player.animation_frame,
@@ -1195,6 +1195,14 @@ mod tests {
     };
     use std::sync::Arc;
 
+    fn assets_ready_for_test() -> bool {
+        if game_data::assets::ensure_ready() {
+            return true;
+        }
+        eprintln!("SKIP: NES 资产包不可用（需要 assets/metroid.pack 或 METROID_PACK），跳过该 NES 渲染测试");
+        false
+    }
+
     fn modern_content() -> Arc<ContentPack> {
         let table: FrameTable = serde_json::from_str(include_str!("../../../data/content/frames/samus_modern.json"))
             .expect("samus_modern frame table parses");
@@ -1223,7 +1231,7 @@ mod tests {
 
     #[test]
     fn door_object_control_applies_palette_and_mirror() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let plain = frame_sprites(48, 100, 100);
@@ -1299,7 +1307,7 @@ mod tests {
 
     #[test]
     fn frame_decoder_projects_elevator_sprite_stream() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let sprites = frame_sprites(35, 128, 131);
@@ -1312,7 +1320,7 @@ mod tests {
 
     #[test]
     fn elevator_sprites_respect_page_visibility_and_frame_parity() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let elevator = Some(ElevatorView {
@@ -1334,7 +1342,7 @@ mod tests {
     }
     #[test]
     fn projection_palette_persists_and_tracks_request() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let mut projection = NesSceneProjection::new();
@@ -1358,7 +1366,7 @@ mod tests {
 
     #[test]
     fn samus_frame_sprites_use_current_frame_not_reset() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let stand = samus_frame_sprites(0x08, 100, 100, false, None);
@@ -1461,7 +1469,7 @@ mod tests {
         assert_eq!(left[0].tile, 105);
         assert_eq!(left[0].palette, 0);
         // 默认 Standing+Forward：投影与 NES 帧表逐项一致。
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = SceneView {
@@ -1486,7 +1494,7 @@ mod tests {
 
     #[test]
     fn modern_player_view_changes_samus_sprites_and_default_stays_identical() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = |pose: ModernPose, aim: ModernAim| SceneView {
@@ -1536,7 +1544,7 @@ mod tests {
 
     #[test]
     fn modern_aim_frame_7_keeps_front_base_unmirrored_and_mirrors_arm() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = SceneView {
@@ -1599,7 +1607,7 @@ mod tests {
         let placed = modern_frames::place(&mixed, 10, 20, false);
         assert_eq!(placed.len(), 1);
         assert_eq!(placed[0].tile, 14);
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = SceneView {
@@ -1690,7 +1698,7 @@ mod tests {
 
     #[test]
     fn projectile_sprites_skip_exact_frame_none_and_unset_sentinel() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = SceneView {
@@ -1722,7 +1730,7 @@ mod tests {
 
     #[test]
     fn modern_projectile_directions_recompose_missile_sprites() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = SceneView {
@@ -1785,7 +1793,7 @@ mod tests {
 
     #[test]
     fn projectile_sprites_cross_page_vertical_room_subtracts_16_from_y() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         // 竖滚房、显示页 0、弹体在异名表页 1 且 y < draw_scroll_y：
@@ -1824,7 +1832,7 @@ mod tests {
 
     #[test]
     fn project_game_emits_sprites_in_nes_oam_order_with_enemy_projectiles_after_samus() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let enemy = EnemyView {
@@ -1899,7 +1907,7 @@ mod tests {
 
     #[test]
     fn samus_explode_place7_uses_counter_displacement_and_rotation() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         // 旧 `ObjFrame_SamusExplode`（53）：ctrl=7（place7）、ry=0、rx=0、
@@ -1936,7 +1944,7 @@ mod tests {
 
     #[test]
     fn project_game_hides_samus_while_exploding_stage_has_no_draw() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let player = PlayerView {
@@ -1964,7 +1972,7 @@ mod tests {
 
     #[test]
     fn project_game_hides_samus_when_player_page_differs_from_display_page() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let player = PlayerView {
@@ -2007,7 +2015,7 @@ mod tests {
     }
     #[test]
     fn statue_sprites_follow_blink_parity_and_page_visibility() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let statue = StatueView {
@@ -2070,7 +2078,7 @@ mod tests {
     }
     #[test]
     fn enemy_explosion_sprites_use_frame_radius_and_palette_zero() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let anim_table = game_data::assets::enemy_anim_table(0);
@@ -2102,7 +2110,7 @@ mod tests {
 
     #[test]
     fn skree_projectile_draws_single_sprite_with_frame_palette() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let view = SceneView {
@@ -2533,7 +2541,7 @@ mod tests {
     fn content_room_tiles_project_identically_to_page_grid() {
         // Task 5E §3.4：房间内容模型的 32×30 tile 网格经渲染适配成为 PageGrid，
         // 投影出的背景 TileGrid 必须逐格等于输入网格（tile/palette 无损失）。
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let cells: Vec<TileRef> = (0..32u16 * 30u16)
@@ -2733,7 +2741,7 @@ mod tests {
 
     #[test]
     fn modern_aim_frames_expand_arm_stripping_for_every_nes_frame() {
-        if !game_data::assets::ensure_ready() {
+        if !assets_ready_for_test() {
             return;
         }
         let content = modern_content();
@@ -2882,5 +2890,21 @@ mod tests {
             table.frames.len(),
             table.frames.iter().map(|f| f.elements.len()).sum::<usize>()
         );
+    }
+
+    #[test]
+    fn frame_table_data_contains_all_authored_modern_frames() {
+        let table: FrameTable =
+            serde_json::from_str(include_str!("../../../data/content/frames/samus_modern.json")).unwrap();
+        let authored: Vec<game_render::FrameDef> = serde_json::from_str(AUTHORED_FRAMES).unwrap();
+        for frame in authored {
+            let stored = table
+                .frames
+                .iter()
+                .find(|candidate| candidate.name == frame.name)
+                .unwrap_or_else(|| panic!("data/content 帧表缺少作者帧 {}", frame.name));
+            assert_eq!(stored, &frame, "data/content 与 AUTHORED_FRAMES 不一致：{}", frame.name);
+        }
+        assert_eq!(table.frames.len(), 208, "帧表应含 5 下蹲 + 198 瞄准 + 5 弹丸");
     }
 }
