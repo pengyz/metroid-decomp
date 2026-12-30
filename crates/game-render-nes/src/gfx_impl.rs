@@ -19,9 +19,6 @@ pub trait GfxMem {
     fn write_io(&mut self, addr: u16, v: u8);
     fn set_a(&mut self, v: u8);
     fn mmc1_serial_write_prg(&mut self);
-    fn unported(&mut self, site: &'static str) -> ! {
-        panic!("unported: {site}");
-    }
 }
 
 // GFX 加载族（bank07:C5D7 族；two-layer 域模块——frame/ 互斥面）。
@@ -54,12 +51,12 @@ pub trait GfxMem {
 /// 已核 `GFX_INFO == ROM[0x1C6E0..+203]` 逐字节）。旧形是手写 13 条 match 折叠——
 /// 表值虽同，但机制是"编译器常量"而非"表间接读"，且与数据面重复烘焙两份。
 ///
-/// 越界（id>=29）保持 fail-loud（D7）：ROM 表只有 29 项，读出去就是未取证区。
+/// 越界（id>=29）fail-loud：ROM 表只有 29 项，读出去即越界。
 pub fn gfx_info(id: u8) -> [u8; 7] {
     let info = game_data::assets::gfx_info();
     let off = id as usize * 7;
     if off + 7 > info.len() {
-        panic!("unported: bank07:C6E0-entry"); // ROM 表 29 项外（表尾）
+        panic!("GFXInfo id {id} 超出 ROM 表 29 项"); // ROM 表 29 项外（表尾）
     }
     let mut e = [0u8; 7];
     e.copy_from_slice(&info[off..off + 7]);
@@ -173,7 +170,7 @@ pub fn init_title_gfx(mem: &mut impl GfxMem) {
 /// （生成期已校验 `off+size <= GFX_DATA.len()`）。
 pub fn gfx_block(id: u8) -> &'static [u8] {
     let Some((off, size)) = game_data::assets::gfx_offs(id as usize) else {
-        panic!("unported: bank07:C6E0-entry"); // ROM 表 29 项外（表尾）
+        panic!("GFXInfo id {id} 超出 ROM 表 29 项"); // ROM 表 29 项外（表尾）
     };
     let data = game_data::assets::gfx_data();
     debug_assert!(off + size <= data.len(), "gfx_offs 越界（描述子应自洽）");

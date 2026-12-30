@@ -2530,6 +2530,52 @@ mod tests {
     }
 
     #[test]
+    fn content_room_tiles_project_identically_to_page_grid() {
+        // Task 5E §3.4：房间内容模型的 32×30 tile 网格经渲染适配成为 PageGrid，
+        // 投影出的背景 TileGrid 必须逐格等于输入网格（tile/palette 无损失）。
+        if !game_data::assets::ensure_ready() {
+            return;
+        }
+        let cells: Vec<TileRef> = (0..32u16 * 30u16)
+            .map(|i| TileRef {
+                tile: 500 + (i % 7),
+                palette: (i % 4) as u8,
+            })
+            .collect();
+        let layout = game_render::PageGrid {
+            columns: 32,
+            rows: 30,
+            cells,
+        };
+        let view = SceneView {
+            area: 0,
+            horizontal: true,
+            scroll_x: 0,
+            scroll_y: 0,
+            display_page: 0,
+            smooth: false,
+            active_page: 0,
+            layout: layout.clone(),
+            ..SceneView::default()
+        };
+        let mut projection = NesSceneProjection::new();
+        let (scene, fine_x, fine_y) = projection.project(&ScreenView::Game(view));
+        assert_eq!((fine_x, fine_y), (0, 0));
+        assert_eq!(scene.background.columns, 32);
+        assert_eq!(scene.background.rows, 30);
+        for y in 0..30u16 {
+            for x in 0..32u16 {
+                let index = usize::from(y) * 32 + usize::from(x);
+                assert_eq!(
+                    scene.background.cells[index],
+                    layout.cell(x, y).expect("输入网格格存在"),
+                    "background tile ({x},{y}) 必须与内容网格一致"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn project_wide_returns_same_background_for_nes_viewport() {
         let view = SceneView {
             area: 0,

@@ -466,6 +466,39 @@ mod tests {
     }
 
     #[test]
+    fn room_definition_layout_projection_matches_nes_layout() {
+        // Task 5E §3.4 过渡期不变量：旧 NES loader 的 32×30 tile 布局与经
+        // RoomDefinition 语义模型投影出的 RoomLayout 必须逐 tile 一致。
+        require_assets();
+        let old = load_room_layout(0, 9).expect("起始房旧路径应能加载");
+        let definition = RoomDefinition {
+            key: RoomKey::new(AreaId::from_raw(0), 9),
+            width_tiles: old.columns,
+            height_tiles: old.rows,
+            tiles: old
+                .cells
+                .iter()
+                .map(|cell| TileCell {
+                    tile_id: cell.tile.tile,
+                    palette: cell.tile.palette,
+                    passable: cell.passable,
+                    collision_type: None,
+                    behavior_type: None,
+                })
+                .collect(),
+            base_palette: old.palette,
+            tileset: Some(0),
+            room_type: RoomType::Start,
+            music: None,
+            effect: None,
+            objects: Vec::new(),
+            modern_objects: Vec::new(),
+        };
+        let projected = layout_from_definition(&definition).expect("房间定义应可投影");
+        assert_eq!(projected, old, "RoomDefinition 投影必须逐格保持旧布局");
+    }
+
+    #[test]
     fn missing_room_or_area_returns_none() {
         require_assets();
         assert!(load_room_layout(0, 255u8).is_none());
