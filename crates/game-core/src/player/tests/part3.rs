@@ -874,16 +874,38 @@ fn modern_running_up_and_down_aim_diagonally() {
     let _ = player.tick(&edge_intent(right_up, &mut prev), &layout);
     assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
     assert_eq!(player.action, PlayerAction::Running);
+    let right_up_shoot = Buttons {
+        right: true,
+        up: true,
+        shoot: true,
+        ..Buttons::none()
+    };
+    let tick = player.tick(&edge_intent(right_up_shoot, &mut prev), &layout);
+    assert_eq!(
+        tick.fire.as_ref().map(|fire| fire.direction),
+        Some(ShotDirection::DiagonalUp)
+    );
     let right_down = Buttons {
         right: true,
         down: true,
         ..Buttons::none()
     };
-    let tick = player.tick(&edge_intent(right_down, &mut prev), &layout);
+    let _ = player.tick(&edge_intent(right_down, &mut prev), &layout);
     assert_eq!(player.modern_aim, ModernAim::DiagonalDown);
     assert_eq!(player.action, PlayerAction::Running);
     assert_eq!(player.modern_pose, ModernPose::Standing);
-    let _ = tick;
+    let right_down_shoot = Buttons {
+        right: true,
+        down: true,
+        shoot: true,
+        ..Buttons::none()
+    };
+    let tick = player.tick(&edge_intent(right_down_shoot, &mut prev), &layout);
+    assert_eq!(player.modern_aim, ModernAim::DiagonalDown);
+    assert_eq!(
+        tick.fire.as_ref().map(|fire| fire.direction),
+        Some(ShotDirection::DiagonalDown)
+    );
     // 松开上下 → 回前向。
     let _ = player.tick(&edge_intent(right_only(), &mut prev), &layout);
     assert_eq!(player.modern_aim, ModernAim::Forward);

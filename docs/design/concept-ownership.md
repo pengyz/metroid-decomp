@@ -28,7 +28,7 @@
 | 输入 | `input.rs` | `Buttons/InputFrame/InputIntent` + 输入解码 |
 | 道具 | `item.rs` | `ItemKind/ItemId/ItemHistory/PowerUpSlot` |
 | 模式 | `mode.rs` | `Mode` + `Activity/GameMode/InGamePhase` |
-| 现代规则 | `player/modern.rs` | `ModernRules/ModernInput/ModernPose/ModernAim/DiagonalAim/ShotDirection` + 现代动作逻辑 |
+| 现代规则 | `player/modern.rs` | `ModernInput/ModernPose/ModernAim/DiagonalAim/ShotDirection` + 现代瞄准纯函数（`ModernRules` 开关已于 2026-12-31 Task 5B 删除） |
 | 密码 | `password.rs` | 密码表、编解码、校验与恢复逻辑 |
 | 玩家 | `player/` | `player/types.rs` 值类型 + 物理/状态机/测试 |
 | 进度 | `progress.rs` | `StatueKind/Progress/ProgressState` |

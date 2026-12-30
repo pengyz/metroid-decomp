@@ -124,7 +124,6 @@ const ANIM_JUMP_FIRE: u8 = 32;
 const ANIM_RUN_FIRE: u8 = 34;
 /// `SamusRun_Fire 07:CDF6` 上指跑火表（按 `(animIndex-animResetIndex)&3` 取）：
 /// `RunPntUpFire3(63)/RunPntUpFire1(59)/RunPntUpFire2(61)/RunPntUpFire3(63)`。
-const ANIM_RUN_POINT_UP_FIRE_TABLE: [u8; 4] = [63, 59, 61, 63];
 const ANIM_POINT_UP_FIRE: u8 = 38;
 const ANIM_JUMP_POINT_UP_FIRE: u8 = 52;
 
@@ -708,7 +707,7 @@ impl Player {
     }
 
     /// 空中现代瞄准（`Jumping`/`JumpingAimingUp`）：按 spec §4.4 空中行解析。
-    fn modern_air_aim(&mut self, held: &Buttons) -> bool {
+    fn modern_air_aim(&mut self, held: &Buttons) {
         let forward_held = match self.facing {
             Facing::Right => held.right,
             Facing::Left => held.left,
@@ -725,7 +724,6 @@ impl Player {
         );
         self.modern_aim = aim;
         self.diagonal_aim_state = state;
-        true
     }
 
     /// 当前碰撞半高：现代下蹲使用 23px 高的对称等价半径 11（配合中心下移 4px）；
@@ -1504,12 +1502,11 @@ impl Player {
         );
         self.modern_aim = aim;
         self.diagonal_aim_state = state;
-        let up_aim = self.modern_aim == ModernAim::Up;
         self.accel_x = match self.facing {
             Facing::Right => RUN_ACCEL,
             Facing::Left => -RUN_ACCEL,
         };
-        let wanted_anim = if up_aim { ANIM_RUN_POINT_UP } else { ANIM_RUN };
+        let wanted_anim = ANIM_RUN;
         if wanted_anim != self.anim_reset {
             // 旧 `SamusRun_SetAnim`：`jsr SetSamusAnim`（reset=index、delay=0）后
             // 本 tick 仅走物理（3 帧延迟语义）。
@@ -1544,20 +1541,11 @@ impl Player {
                 facing: self.facing,
                 origin: self.layout_position(),
             });
-            // 旧 `SamusRun_Fire 07:CDD7`：非上指时 `FireSamusProjectileForwards`
-            // 先置 `animIndex=StandFire(9)`、`animDelay=0`，随后 `SamusRun_Fire` 直接写
-            // `animIndex=ObjAnim_SamusRunFire(34)`。上指时 `FireSamusProjectileUpwards`
-            // 对 `Samus.status==sa_Run(1)` 直接 `rts`（`prg7_engine.asm:3952-3961`），
-            // 不改动画；此处 `animIndex` 仍是进入开火前的相位。上指再按
-            // `(animIndex-animResetIndex)&3` 查 `RunPntUpFire3/1/2/3` 表（`07:CDF6`）。
-            if up_aim {
-                let phase = self.anim_index.wrapping_sub(self.anim_reset) & 3;
-                self.anim_index = ANIM_RUN_POINT_UP_FIRE_TABLE[usize::from(phase)];
-                self.anim_delay = 0;
-            } else {
-                self.anim_index = ANIM_RUN_FIRE;
-                self.anim_delay = 0;
-            }
+            // 现代瞄准下 Running 的 UP 解析为 DiagonalUp（3 键映射），不产生
+            // `an_Run` 上指开火分支；沿用旧 `SamusRun_Fire 07:CDD7` 的
+            // `animIndex=ObjAnim_SamusRunFire(34)` 路径。
+            self.anim_index = ANIM_RUN_FIRE;
+            self.anim_delay = 0;
         }
         if !(held.left || held.right) {
             // 旧 `SamusRun` → `SetSamusStand_NoFootstep`：停步不播脚步音（本拍 walk tick 已执行）。
@@ -1577,12 +1565,8 @@ impl Player {
 
     fn tick_running_air(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
-        let modern_air = self.modern_air_aim(held);
-        let pointing_up = if modern_air {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        self.modern_air_aim(held);
+        let pointing_up = self.modern_aim == ModernAim::Up;
         // 空中径动画：下落/上升/变高跳截止，再 run→jump 动画切换（仅空中径）。
         if !self.velocity_y.is_negative() {
             if self.jump_displacement < 24 {
@@ -1645,13 +1629,7 @@ impl Player {
         if fire_triggered(intent) {
             // 空中开火按动画位判定（`anim_reset_index==0x35`→向上），不读 held.up。
             // 现代空中瞄准开启时按当前 `ModernAim` 映射方向。
-            let direction = if modern_air {
-                fire_direction_for_aim(self.modern_aim)
-            } else if self.anim_reset == ANIM_JUMP_POINT_UP {
-                FireDirection::Upwards
-            } else {
-                FireDirection::Forwards
-            };
+            let direction = fire_direction_for_aim(self.modern_aim);
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
@@ -1673,12 +1651,8 @@ impl Player {
 
     fn tick_jumping(&mut self, intent: &InputIntent, room: RoomCollision<'_>, out: &mut PlayerTick) {
         let held = &intent.held;
-        let modern_air = self.modern_air_aim(held);
-        let pointing_up = if modern_air {
-            self.modern_aim == ModernAim::Up
-        } else {
-            held.up
-        };
+        self.modern_air_aim(held);
+        let pointing_up = self.modern_aim == ModernAim::Up;
         if self.action == PlayerAction::Jumping && pointing_up {
             self.action = PlayerAction::JumpingAimingUp;
             self.anim_reset = ANIM_JUMP_POINT_UP;
@@ -1704,13 +1678,7 @@ impl Player {
             // 0x35 保持到落地（松 UP 不改变）。
         }
         if fire_triggered(intent) {
-            let direction = if modern_air {
-                fire_direction_for_aim(self.modern_aim)
-            } else if self.anim_reset == ANIM_JUMP_POINT_UP {
-                FireDirection::Upwards
-            } else {
-                FireDirection::Forwards
-            };
+            let direction = fire_direction_for_aim(self.modern_aim);
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
@@ -2443,7 +2411,7 @@ impl Player {
     }
 
     /// 进入滚球帧末（旧 `SetSamusRoll`）：只改动作/动画/加速；不立即改 `radius_y`
-    /// （帧末半径仍由站立帧写回 15；`tick_rolling` 首帧末才写 8）。
+    /// （半径由 `tick_rolling` 的动画表在 Roll0 帧写回 8；进入后第 4 拍到达）。
     fn set_roll_pose(&mut self) {
         self.reset_modern_state();
         self.action = PlayerAction::Rolling;
