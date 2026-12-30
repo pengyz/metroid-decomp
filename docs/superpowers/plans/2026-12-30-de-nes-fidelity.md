@@ -256,6 +256,7 @@
 - **Task 6 门禁与文档收尾**：按 §2.1 表退役/改写门禁（l4、contract NES 基线、completeness-ratchet、`unported!`、bug-ledger 验收引用、bankvars 等）并更新基线（单独 commit 说明）；清理 `unported!`；文档统一更正；删除过渡旧加载器/脚本；最终全量验收（cargo test、content-equivalence、gates、功能脚本+人看录像）+独立 verifier pass。
 
 - 【2026-12-31 Task 6 切片 1】门禁退役：`gates/cli.py` `GATES` 移除 `l4`/`completeness-ratchet`/`bankvars`（脚本/函数/基线保留为历史证据），CLI `l4` 子命令与 report-only `l4-reference-provenance` 入口移除（report-only 保留 dependency-direction/core-shape/layer-ledger），`SLOW_GATES=()`，`gates/README.md` 命令表/门禁清单同步并注明退役；`gates selftest` 95/95，`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0；单独 gate commit `9d93cb31` 并记录基线影响（默认门禁 25→22，无指标下调）。剩余 Task 6：coverage-ratchet 口径适配/更名、assets-manifest/asset-pack 内容包口径、清理过渡旧加载器/脚本（旧 `load_from_assets`/contract 脚本归档）、文档全量去保真更正、最终全量验收 + verifier。
+- 【2026-12-31 Task 6 切片 2】`coverage-ratchet` 更名/改口径为 `scenario-coverage-ledger`（GATES/README/自检同步）；`assets-manifest` 在 baseline assets 为空时校验 `data/content/manifest.json` 作者资产路径；`asset-pack` 优先跑 ContentPack release MDPK 构建校验（`data/content`+`target/seed`），否则回退历史 `pack-tool verify`；`gates selftest` 95/95、`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0。
 - **Task 7（暂缓）现代化地图**：待去保真迁移完成后按 [2026-12-30-modern-map-16px.md](2026-12-30-modern-map-16px.md) 排期；实现使用新 `RoomGraph` 显式门/电梯边，不再沿用旧 BFS 93 缺口规则；实施前独立 verifier 复核 pass。
 
 ## 7. 开放决策 / 风险
