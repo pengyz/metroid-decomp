@@ -73,7 +73,7 @@
 判断标准：**这条逻辑是否与具体玩法规则相关**。
 
 - `game-engine`：规则无关的机制——视口几何（[`viewport.rs`](../../crates/game-engine/src/viewport.rs)）、相机状态与规则引擎（[`camera.rs`](../../crates/game-engine/src/camera.rs)）、小地图投影（[`map.rs`](../../crates/game-engine/src/map.rs)）、活动状态镜像（[`mode.rs`](../../crates/game-engine/src/mode.rs)，只做只读状态到显示状态的映射，不推进 tick）。它不读 ROM 数据，不持有游戏专属规则；游戏专属输入由调用方传入（例如 `CameraTarget.room_has_scrolls` 由 app 从核心状态传入，对应 MZM 房间级 `scrollsFlag`）。
-- `game-core`：本作的具体玩法与确定性模拟——[`sim.rs`](../../crates/game-core/src/sim.rs)、[`player/`](../../crates/game-core/src/player/mod.rs)、[`enemies/`](../../crates/game-core/src/enemies/mod.rs)、[`room.rs`](../../crates/game-core/src/room.rs)、[`scroll.rs`](../../crates/game-core/src/scroll.rs)、[`flow.rs`](../../crates/game-core/src/flow.rs)、[`password.rs`](../../crates/game-core/src/password.rs) 等；无 I/O，由 `Sim` 按 tick 推进。当前 core 不依赖 engine。
+- `game-core`：本作的具体玩法与确定性模拟——[`sim/`](../../crates/game-core/src/sim/mod.rs)、[`player/`](../../crates/game-core/src/player/mod.rs)、[`enemies/`](../../crates/game-core/src/enemies/mod.rs)、[`room.rs`](../../crates/game-core/src/room.rs)、[`scroll.rs`](../../crates/game-core/src/scroll.rs)、[`flow.rs`](../../crates/game-core/src/flow.rs)、[`password.rs`](../../crates/game-core/src/password.rs) 等；无 I/O，由 `Sim` 按 tick 推进。当前 core 不依赖 engine。
 
 名字历史：core 曾名 `game-sim`，后改 `game-rules-nes`，2026-12-29 按用户裁定改 `game-core`；旧核心统一记作 `legacy-core`（见 [legacy-retirement-ledger.md](legacy-retirement-ledger.md)）。
 

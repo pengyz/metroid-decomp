@@ -103,6 +103,8 @@
 
 **Commit (4):** `refactor(core): 拆分 sim.rs 为 sim/ 模块`
 
+**落地记录（2026-12-30）**：删除 `crates/game-core/src/sim.rs`，新建 `crates/game-core/src/sim/mod.rs`（2950 行）、`password.rs`（369 行：`restore_snapshot` 与 `reset_new_game_world`/`apply_password_world_restore`/`progress_password_data`/`next_password_seed` 搬出，私有方法改 `pub(super)`，顶部 `mod password;`）、`tests/mod.rs`（164 行，14 个 helper/import 项）、`tests/part1.rs`（1745 行，47 tests）、`tests/part2.rs`（1738 行，54 tests）；101 个 `#[test]` 按原顺序切 2 块；`sim/tests/part1.rs` 的 `include_str!("../../../cases/case-password-justin.txt")` 因层级加深改为 `../../../../../cases/...`；`crate::sim::*` 公开路径不变；`docs/design/repo-map.md` 的 `sim.rs` 链接改为 `sim/mod.rs`；`cargo test --workspace --locked` 1098 passed/0 failed；core-shape `PASS`（`module_scc=0`、`max_file=player/mod.rs:2994/3000`、`max_module=enemies:10106/16000`）。
+
 ## Task 5: 全量验收与独立 verifier 复核
 
 **Files (5):**
