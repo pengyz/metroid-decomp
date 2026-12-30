@@ -22,7 +22,7 @@
 - **16×16 block 派生视图**：`BlockCell{passable_submask,collision_type,behavior_type}`，由 2×2 tile 派生，**不是独立真源**。
   `passable_submask` 的 bit0..bit3 依次为左上、右上、左下、右下；奇数尺寸缺 tile 视为不可通行且类型聚合为 `None`。
 - **对象坐标 canonical 为像素**：门固定左 `x=16`、右 `x=240`、`y=104`（`DOOR_PIXEL_Y` 等常量）；
-  敌人 `x=((b2<<4)|12) & 0xFF`、`y=(b2&0xF0)|8`；管道虫 `x=b2<<4`；PowerUp `x=((b1<<4)&0xF0)|8`、`y=(b0&0xF0)|8`；
+  敌人 `x=((b2<<4)|12) & 0xFF`、`y=(b2&0xF0)|8`；管道虫 `x=(b2<<4)&0xFF`、`y=(b2&0xF0)|8`（b2 为对象段第三字节）；PowerUp `x=((b1<<4)&0xF0)|8`、`y=(b0&0xF0)|8`；
   Tourian 炮台 `x=((b0<<4)&0xFF)|7`、`y=b1`。像素值不得压缩成 block 坐标。
 - **地图格坐标**：每区一张 `AreaMapGrid`（默认 32×32，参数化），`(map_x, map_y)` 为世界图屏幕格。
   区域间不共享同一张网格；NES 的 5 区共用 WorldMap 由转换器拆为每区独立网格。
@@ -51,15 +51,19 @@
 | `AreaMapGrid` | `area, width:u8, height:u8, cells: Vec<AreaMapCell>` | 每区独立地图网格 |
 | `AreaDefinition` | `area, name, start_cell, start_room, music_flag, enemy_damage:u16, item_rooms:[u8;7], samus_y` | `AreaHeader` 映射 + 现代 authored 名称 |
 | `UnresolvedReason` | `EmptyCell, OutOfBounds, OutOfRangeRoom, NoInstance` | 边目标未解析原因 |
-| `DoorEdge` | `source:RoomCellRef, side:DoorSide, pixel_position:(i32,i32), lock_kind:DoorKind, target:Option<RoomCellRef>, target_side:Option<DoorSide>, arrival_pixel:Option<(i32,i32)>, raw_record_index:u32, unresolved:Option<UnresolvedReason>` | 显式门边；key=(source,target)；未解析保留 |
+| `DoorEdge` | `source:RoomCellRef, side:DoorSide, pixel_position:(i32,i32), lock_kind:DoorKind, target:Option<RoomCellRef>, target_side:Option<DoorSide>, arrival_pixel:Option<(i32,i32)>, raw_record_index:u32, unresolved:Option<UnresolvedReason>` | 显式门边；key=`(source, side, raw_record_index)`（同一实例多门记录各自保留；`validate()` 校验唯一性）；目标格可由 `source+side` 推导，已解析时即 `target` 的 `cell`（不单设 `target_cell` 字段）；未解析保留 |
 | `ElevatorEdge` | `source:RoomCellRef, destination:ElevatorDestination, target_area:Option<AreaId>, target_cell:Option<(u8,u8)>, target:Option<RoomCellRef>, upward:bool, ending:bool, travel_screens:u8, legacy_quirk:bool, raw_record_index:u32, unresolved:Option<UnresolvedReason>` | 全 11 条特项保留；4 对正常连接 + Tourian 结局 + legacy_quirk |
 | `OpenEdge` | `source:RoomCellRef, direction:ScrollDirection, target:Option<RoomCellRef>, target_cell:Option<(u8,u8)>, unresolved:Option<UnresolvedReason>` | 无门邻格开放过渡（静态派生候选，见 §4.5） |
 | `RoomGraph` | `door_edges, elevator_edges, open_edges` | 显式连接图（规则无关查询；不保证 BFS 语义） |
 | `AssetRef` / `ContentAssets` | `id,name,byte_len` / `tilesets,palettes,sprite_pages` | 资产引用容器（Task 3 定义实际编码与字节） |
 | `ConversionReport` | `rooms_converted, instances, out_of_range_cells:BTreeMap<u8,usize>, unresolved_edges, legacy_quirks, notes` | 转换计数与异常摘要（详细字段级报告由 Task 4 产出） |
 | `ContentPack` | `schema_version, areas, grids, rooms, graph, assets, conversion_report, checksum` | 版本化内容包；`validate()` 校验内部引用完整性 |
+| `PowerUpSpawn` | `kind: ItemKind, pixel_x:i32, pixel_y:i32` | 逐格特项 type 2 |
+| `TourianSpawn` | `Cannon{instruction_list,pixel_x,pixel_y} \| MotherBrain \| Zebetite{slot} \| RinkaSpawner{spawner}` | 逐格特项 type 5..8 |
+| `SpecialSpawn` | `MapEnemy{slot,enemy_type,position} \| Mellows` | 逐格特项 type 1/3 |
+| `ElevatorRecord` | `raw_type:u8, upward:bool, destination:ElevatorDestination, raw_record_index:u32` | 逐格特项 type 4（保留全部 raw） |
 
-辅助 API：`RoomDefinition::tile(x,y)`、`block/block_x/block_y`、`blocks()`；`AreaMapGrid::empty/cell/set_cell/instance`；
+辅助 API：`RoomDefinition::tile(x,y)`、`block(block_x,block_y)`、`blocks()`；`AreaMapGrid::empty/cell/set_cell/instance/instance_mut`；
 `ContentPack::room(RoomKey)`、`grid(AreaId)`、`validate()`（见 §6）。常量为 `CONTENT_SCHEMA_VERSION=1`、
 `MAP_GRID_WIDTH=MAP_GRID_HEIGHT=32`、`DOOR_PIXEL_Y=104`、`DOOR_LEFT_PIXEL_X=16`、`DOOR_RIGHT_PIXEL_X=240`。
 
@@ -70,7 +74,7 @@
 | `RoomDefinition`（tiles/objects/room_type/music/effect/tileset） | `RoomEntryRom`（tileset/BG props/pClipData/mapX/mapY/effect/musicTrack 等）静态模板字段 |
 | `RoomInstance`/`CellSpecials` | `gCurrentRoomEntry` + 每格加载时的特项/实体生成上下文 |
 | `AreaMapGrid`/`AreaMapCell` | 每区地图数据（`minimap.h` 32×32 / MZM 已解压地图格） |
-| `DoorEdge` | `Door`（`door.h` 的 `sourceRoom/destinationDoor/xStart/xEnd/yStart/yEnd` 等）显式连接模型 |
+| `DoorEdge` | 参考 `connection.h` 的 `Door`/`EventBasedConnection` 显式连接模型（`sourceRoom/destinationDoor/xStart/xEnd/yStart/yEnd` 等；仅形状参考） |
 | `ElevatorEdge` | `ElevatorPair` / 电梯目的地与区域连接 |
 | `RoomGraph` | 房间连接表（门/电梯/过渡）查询 |
 | `BlockCell` | clipdata 16px 碰撞视图（`clipdata.h` 的 CollisionData/类型） |
@@ -108,7 +112,7 @@
 - 对每个实例，遍历其门模板（`objects` 中 `RoomObject::Door` + `specials.special_doors`），生成一条 `DoorEdge`：
   - source = 该实例 `RoomCellRef`；side/pixel_position/lock_kind/raw_record_index 取自模板；
   - 目标格：`Left` → `(map_x-1, map_y)`（同区），`Right` → `(map_x+1, map_y)`（同区）；
-    越界 → `unresolved=OutOfBounds`；目标格 raw=`$FF` → `EmptyCell`；目标格 raw 越界（无实例）→ `OutOfRangeRoom`；其它 → `NoInstance`；
+    越界 → `unresolved=OutOfBounds`；目标格 raw=`$FF` → `EmptyCell`；目标格 raw 越界（无实例）→ `OutOfRangeRoom`；其它 → `NoInstance`（`validate()` 只要求无 target 的 DoorEdge/OpenEdge 必须有 `unresolved`；ElevatorEdge 仅在非 ending、非 legacy_quirk 时要求）；
   - 目标实例存在 → `target=Some(RoomCellRef)`；`target_side=Some(opposite(side))`；
     `arrival_pixel=Some((opposite_side 常量 x, DOOR_PIXEL_Y))`（Left 门到达目标右侧 → x=240；Right 门到达目标左侧 → x=16）。
 - `DoorEdge` 键按 `(source, side, raw_record_index)` 唯一；同一实例多门记录各自保留。
@@ -154,11 +158,48 @@ D_new 为转换器输出的 `ContentPack`。等价 = 以下全部成立且字段
    越界房号 277 的 raw 保留且 instance=None；实例总数 2278 与旧路径可用格数一致（以实测报告为准）。
 4. **门/电梯边**：门边数与源/目标/侧/锁型/到达像素一致；未解析边的 reason 与旧路径不可达一致；
    11 条电梯 raw_type/destination/upward/ending/legacy_quirk/目标格/目标实例逐条一致（4 对双向 + Tourian 结局；2 条 legacy_quirk）。
-5. **区域定义**：5 项 `AreaHeader` 字段（music_flag/enemy_damage/item_rooms/map_x/map_y/samus_y）与旧 `game_data::assets::area_header` 全等；起点格与起始房一致。
+5. **区域定义**：6 项 `AreaHeader` 字段（music_flag/enemy_damage/item_rooms/map_x/map_y/samus_y）与旧 `game_data::assets::area_header` 全等；起点格与起始房一致。
 6. **开放过渡候选**：与旧 reference 对照逐条记录（不要求等于旧 BFS 可达集；不等即报告类别）。
 7. **派生字段**：`BlockCell` 由 `tiles` 的 2×2 聚合规则确定性派生（性质测试：奇边、类型不一致、bit 顺序）。
-8. **覆盖矩阵**：上表每个字段必须至少有一条测试/断言；`ConversionReport` 计数与实测一致；
+8. **覆盖矩阵**：下表每个字段必须至少有一条测试/断言；`ConversionReport` 计数与实测一致；
    负向扰动（改 tile palette、删特项 map 坐标、改门锁型、改电梯 raw_type、删实例、越界 raw 越界）必须被门禁检出。
+
+### 5.1 字段覆盖矩阵（旧 NES 数据 → 新格式）
+
+| 旧数据/字段 | 新格式落点 | 来源 |
+|---|---|---|
+| `RoomLayout.columns/rows/cells` | `RoomDefinition.width_tiles/height_tiles/tiles`（`tile_id/palette/passable`） | old |
+| 房间流首字节调色板 | `RoomDefinition.base_palette` | old |
+| 房间流对象：敌 3B | `RoomDefinition.objects::Enemy`（slot/enemy_type/special_attributes/pixel_x/y） | old |
+| 房间流对象：门 2B | `RoomDefinition.objects::Door`（side/lock_kind/固定 pixel 常量） | old |
+| 房间流对象：管道虫 3B | `RoomDefinition.objects::PipeBugHole` | old |
+| 房间流对象：雕像 1B | `RoomDefinition.objects::Statue`（两座） | old |
+| 房间流对象：ExitSub 3B/5B | 跳过（不计入 objects；等价比较忽略） | old |
+| `RoomLayout` 调色板/属性 | `TileCell.palette` / `RoomDefinition.base_palette` | old |
+| `RoomState.doors` | `objects::Door` + `specials.special_doors` → `RoomGraph.door_edges` | old + derived |
+| `RoomState.elevators/elevator_types` | `specials.elevators` → `RoomGraph.elevator_edges` | old + derived |
+| `RoomState.enemies/pipe_bug_holes/statues` | `RoomDefinition.objects` | old |
+| `RoomState.special_items`(PowerUp) | `specials.power_ups` | old |
+| `RoomState.special_spawns` | `specials.special_spawns` | old |
+| `RoomState.tourian_items` | `specials.tourian` | old |
+| `RoomState.palette_change` | `specials.palette_change`（bool，方向运行时） | old |
+| WorldMap 32×32 raw 字节 ×5 区 | `AreaMapGrid.cells[*].raw_room_number` | old |
+| RoomPtrs 长度/房间号 | `RoomInstance.room` + `RoomDefinition.key`；越界→instance=None | old + derived |
+| `AreaHeader` 6 字段 | `AreaDefinition` 对应字段 + `start_cell` | old |
+| 区域名/起点 room | `AreaDefinition.name/start_room` | authored/derived |
+| 门目标格/目标侧/到达像素 | `DoorEdge.target/target_side/arrival_pixel` | derived |
+| 电梯目标格/目标实例/legacy_quirk | `ElevatorEdge.target_cell/target/legacy_quirk/ending` | derived |
+| 邻格开放过渡候选 | `RoomGraph.open_edges` | derived（非可达断言） |
+| clipdata/block 碰撞视图 | `RoomDefinition::block(s)`（`BlockCell`） | derived（不存储） |
+| 房间类型/音乐/效果/tileset | `RoomDefinition.room_type/music/effect/tileset` | derived/authored |
+| 资产字节引用 | `ContentAssets.tilesets/palettes/sprite_pages`（`AssetRef`） | old(字节)/Task 3 编码 |
+| 房间/格/边计数与异常 | `ConversionReport.rooms_converted/instances/out_of_range_cells/unresolved_edges/legacy_quirks/notes` | derived |
+| 内容包哈希 | `ContentPack.checksum`（确定性 sha256 字符串） | derived（Task 3 计算） |
+
+**仍为 NES 派生表（暂留 game-data，不进入 ContentPack）**：区域敌人数值/动画/移动表（`enemy_*` 系列）、
+密码表（`password`）、标题/音频流表（`music_*`/`song_stream`/`sound_*`）、Samus 图形/调色板表（`gfx_*`/`palette_*`）、
+ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 authored/语义内容，或在 Task 6 记录退役）。
+**已迁入 ContentPack**：房间定义（193）/地图网格与实例（5×32×32）/逐格特项/对象/门与电梯边/资产引用。
 9. **往返/确定性**：同输入两次转换输出字节/字段全等；`checksum` 稳定；如果 Task 3 提供反向投影（字段级）必须无损（canonical 字段），
    派生字段（`blocks`、`target` 解析、`OpenEdge`）不要求可逆。
 

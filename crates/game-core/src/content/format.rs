@@ -442,6 +442,12 @@ impl AreaMapGrid {
     pub fn instance(&self, x: u8, y: u8) -> Option<&RoomInstance> {
         self.cell(x, y).and_then(|cell| cell.instance.as_ref())
     }
+
+    /// 可变地图格实例（供转换器/测试在已存在实例时追加逐格特项）。
+    pub fn instance_mut(&mut self, x: u8, y: u8) -> Option<&mut RoomInstance> {
+        let index = self.index(x, y)?;
+        self.cells[index].instance.as_mut()
+    }
 }
 
 /// 区域定义（`AreaHeader` 派生字段 + 起始格/名）。
@@ -700,15 +706,38 @@ impl ContentPack {
                             instance.room
                         ));
                     }
+                    for door in &instance.specials.special_doors {
+                        let expected_x = match door.side {
+                            DoorSide::Left => DOOR_LEFT_PIXEL_X,
+                            DoorSide::Right => DOOR_RIGHT_PIXEL_X,
+                        };
+                        if door.pixel_x != expected_x || door.pixel_y != DOOR_PIXEL_Y {
+                            errors.push(format!(
+                                "instance at {cell:?} special door {} side/position mismatch ({}, {})",
+                                door.raw_record_index, door.pixel_x, door.pixel_y
+                            ));
+                        }
+                    }
                     if !instances.insert(cell) {
                         errors.push(format!("duplicate instance at {cell:?}"));
                     }
                 }
             }
         }
+        let mut door_keys = BTreeSet::new();
         for edge in &self.graph.door_edges {
             if !instances.contains(&edge.source) {
                 errors.push(format!("door edge source {:?} is not an instance", edge.source));
+            }
+            let side_key: u8 = match edge.side {
+                DoorSide::Left => 0,
+                DoorSide::Right => 1,
+            };
+            if !door_keys.insert((edge.source, side_key, edge.raw_record_index)) {
+                errors.push(format!(
+                    "duplicate door edge key ({:?}, side={}, record={})",
+                    edge.source, side_key, edge.raw_record_index
+                ));
             }
             if let Some(target) = edge.target {
                 if !instances.contains(&target) {
@@ -729,6 +758,11 @@ impl ContentPack {
                 if !instances.contains(&target) {
                     errors.push(format!("elevator edge target {target:?} is not an instance"));
                 }
+            } else if !edge.ending && !edge.legacy_quirk && edge.unresolved.is_none() {
+                errors.push(format!(
+                    "elevator edge at {:?} has no target and no unresolved reason",
+                    edge.source
+                ));
             }
         }
         for edge in &self.graph.open_edges {
@@ -739,6 +773,11 @@ impl ContentPack {
                 if !instances.contains(&target) {
                     errors.push(format!("open edge target {target:?} is not an instance"));
                 }
+            } else if edge.unresolved.is_none() {
+                errors.push(format!(
+                    "open edge at {:?} has no target and no unresolved reason",
+                    edge.source
+                ));
             }
         }
         if errors.is_empty() {
@@ -916,7 +955,7 @@ mod tests {
                 travel_screens: 2,
                 legacy_quirk: false,
                 raw_record_index: 0,
-                unresolved: Some(UnresolvedReason::OutOfBounds),
+                unresolved: Some(UnresolvedReason::EmptyCell),
             }],
             open_edges: Vec::new(),
         };
@@ -963,5 +1002,69 @@ mod tests {
         assert!(errors.iter().any(|e| e.contains("tiles")), "{errors:?}");
         assert!(errors.iter().any(|e| e.contains("door edge target")), "{errors:?}");
         assert!(errors.iter().any(|e| e.contains("elevator edge source")), "{errors:?}");
+    }
+
+    #[test]
+    fn content_pack_validate_requires_unresolved_for_normal_edges_only() {
+        let mut pack = tiny_pack();
+        // Door without target must carry an unresolved reason.
+        pack.graph.door_edges[0].target = None;
+        pack.graph.door_edges[0].unresolved = None;
+        assert!(pack.validate().is_err());
+        // Normal elevator without target must carry an unresolved reason.
+        pack.graph.door_edges[0].target = Some(RoomCellRef::new(AreaId::from_raw(0), 23, 11));
+        let mut missing = pack.clone();
+        missing.graph.elevator_edges[0].target = None;
+        missing.graph.elevator_edges[0].unresolved = None;
+        assert!(missing.validate().is_err(), "normal elevator needs unresolved");
+        // Ending / legacy_quirk elevators may legitimately have target=None, unresolved=None.
+        let mut ending = missing.clone();
+        ending.graph.elevator_edges[0].ending = true;
+        assert!(ending.validate().is_ok(), "{:?}", ending.validate());
+        let mut quirk = missing.clone();
+        quirk.graph.elevator_edges[0].legacy_quirk = true;
+        assert!(quirk.validate().is_ok(), "{:?}", quirk.validate());
+        // Open edge without target must carry an unresolved reason.
+        let mut open = pack.clone();
+        open.graph.open_edges.push(OpenEdge {
+            source: RoomCellRef::new(AreaId::from_raw(0), 22, 11),
+            direction: ScrollDirection::Right,
+            target: None,
+            target_cell: Some((23, 11)),
+            unresolved: None,
+        });
+        assert!(open.validate().is_err(), "open edge needs unresolved");
+    }
+
+    #[test]
+    fn content_pack_validate_rejects_duplicate_door_edge_and_special_door_position() {
+        let mut pack = tiny_pack();
+        let duplicate = pack.graph.door_edges[0].clone();
+        pack.graph.door_edges.push(duplicate);
+        let errors = pack.validate().expect_err("duplicate door edge");
+        assert!(
+            errors.iter().any(|e| e.contains("duplicate door edge key")),
+            "{errors:?}"
+        );
+
+        let mut pack = tiny_pack();
+        if let Some(instance) = pack.grids[0].instance_mut(22, 11) {
+            instance.specials.special_doors.push(DoorTemplate {
+                side: DoorSide::Left,
+                lock_kind: DoorKind::Blue,
+                pixel_x: DOOR_RIGHT_PIXEL_X,
+                pixel_y: DOOR_PIXEL_Y,
+                raw_record_index: 0,
+            });
+        } else {
+            panic!("fixture instance missing");
+        }
+        let errors = pack.validate().expect_err("bad special door");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("special door") && e.contains("position mismatch")),
+            "{errors:?}"
+        );
     }
 }
