@@ -1,20 +1,21 @@
 # metroid-decomp — 《银河战士》(Metroid, NES/6502) 忠实 Rust 重制
 
-以**证据链驱动**的逆向 → 规格 → Rust 移植 → 差分验证流水线。当前阶段：**行为对拍 + 实体化改造并行**
-（ROM 取证 ✔ / 纪律骨架 ✔ / seed 冻结 ✔ / 数据代码分离 ✔ / 观测面与字节归属 ✔）。
+以**证据链驱动**的逆向 → 内容管线 → Rust 移植 → 现代化验证流水线。
 
-> 纪律唯一权威：[AGENTS.md](AGENTS.md)（D1–D7 已锁定决策）；
+> 【2026-12-31 更正：去 NES 保真，用户 m46965/m47143/m47164】NES 保真阶段（Stage A）已结束，当前阶段为**去 NES 保真语义、只保留现代化语义**：NES ROM 仅作为内容数据源；内容以 `data/content` 作者源 + `ContentPack` 为唯一规范格式；验收改为 `content-equivalence` 内容转换等价、现代语义规格/60Hz 确定性功能脚本、工程质量门禁与每步独立 verifier（L4 像素矩阵/FCEUX contract/NES 保真门禁已退役或降级）。规划见 [docs/superpowers/plans/2026-12-30-de-nes-fidelity.md](docs/superpowers/plans/2026-12-30-de-nes-fidelity.md)。
+
+> 纪律唯一权威：[AGENTS.md](AGENTS.md)（D1–D8 已锁定决策）；
 > 管线设计：[docs/ai-decompile-pipeline.md](docs/ai-decompile-pipeline.md)；
-> 字节归属规格：[docs/spec/entity-ownership-and-nesmap.md](docs/spec/entity-ownership-and-nesmap.md)；
+> 内容格式：[docs/spec/room-content-format.md](docs/spec/room-content-format.md)、[docs/spec/content-pack-format.md](docs/spec/content-pack-format.md)；
 > 进度看板：[docs/master-plan.md](docs/master-plan.md)。
 
-## 当前入口与架构（2026-12-29 更新）
+## 当前入口与架构（2026-12-31 更新）
 
 - **现代产品入口（默认）**：`cargo build --release` → `./target/release/game-pc`（`default-members=["crates/game-pc"]`；窗口/无头/TAS/音频；不含 `--poke`/`--start-*`/`--kernel` 等旧参数）。`tools/contract/run.py` 仅支持 `--kernel modern`。
 - **现代契约测试台**：`cargo build --release -p game-contract` → `target/release/game-contract`；`tools/contract/run.py` 使用它。实现适配器 header 的 `emitter.tool` 仍保留兼容标识 `game-shell-pc`，不表示二进制名。
 - **依赖/层分工**：`game-app`（产品装配）/`game-contract`（测试台组合根）/`game-pc`（产品组合根）已拆分；`game-core`（规则、状态、引擎语义与领域值对象/纯编解码的唯一所有者）/`game-render`+`game-render-nes`+`game-audio-apu`（呈现契约/渲染/音频后端）为核心模块；原 `game-engine`（D0.1）与 `game-domain`（D0.2）已解散并入 `game-core`；`game-shell-pc` 仅保留平台实现（窗口/帧钟/PCM 音频输出），依赖只剩 `game-platform`+`minifb`；`game-platform` 不再持有 APU 状态机。方案见 [docs/design/shell-layering-reintegration.md](docs/design/shell-layering-reintegration.md)。
 - **旧核心退役（2026-12-29 Task 8 完成）**：`legacy-core`、`game-leaf`、`game-oracle` 整包及 legacy 路径/字节面门禁已删除；`trace-diff`/`visual-diff`/`proof-checks`/`arch-coupling`/`routine-inventory`/`no-raw-addr`/`raw-surface`/`nes-map`/`semantic-purity` 门禁退役；L4 走 FCEUX-wine/gen4 路径（`gate_l4_fceux`）。历史台账冻结见 `docs/design/legacy-retirement-ledger.md`。
-- **当前读数（2026-12-29）**：`cargo test --workspace --locked` 全通过（门禁计数 `rust_test_count`=967 声明数）；`gates/cli.py check` **PASS=22 / FAIL=0 / SKIP=1 / TOLERATED=0**（strict_hits=0；selftest 87/87）；契约 `run.py check` **43 字段 / 15 事件 / 84 场景 / 0 容差**，strict 汇总 **29 match / 54 diverge / 1 not_covered**（无 `phase_tolerance`；残留 known-gap 7/8/11/12/13/20 已登记、退役后继续修；13 条录像仅部分观看待确认）。下方 2026-11-23 状态表为历史快照，保留不改。
+- **当前读数（2026-12-31，Task 4.5–6 收口）**：内容管线为 `data/content`（作者源 JSON）→ `pack-tool import-nes/build --profile dev|release` → `target/content`（dev bundle / `content.pak`），运行时 `game-pc --content <path>` 显式加载并安装 `ContentPack`；`cargo test --workspace --locked` 1131 passed/0 failed（`rust_test_count` 基线 1131）；`gates/cli.py check` **PASS=22 / FAIL=0 / SKIP=0 / TOLERATED=0**（selftest 95/95；`content-equivalence` 0 差异，checksum `b2044a879d4c…`）；`l4`/`completeness-ratchet`/`bankvars` 已从 GATES 与 CLI 子命令退役（脚本/基线保留为历史证据）。`tools/contract/run.py` 为历史/过渡项。下方 2026-11-23 状态表为历史快照，保留不改。
 
 ## 当前状态（截至 2026-11-23）
 
@@ -51,7 +52,7 @@
 | `crates/game-render/` `crates/game-render-nes/` `crates/game-audio-apu/` | 中立呈现契约 / NES 渲染后端 / APU 音频后端 | ✅ |
 | `crates/game-platform/` `crates/game-shell/game-shell-pc/` | 平台 trait+泛型运行环 / PC 平台壳 | ✅ |
 | `crates/game-data/` | 资产消费端（包格式、`assets` 唯一访问面）；`extract` feature 只服务提取侧 | ✅ |
-| `crates/pack-tool/` | `extract` / `verify` / `list`（BYO-ROM 提取器与逐段校验） | ✅ |
+| `crates/pack-tool/` | `extract`/`import-nes`/`build`/`verify`/`list`/`equivalence`（BYO-ROM 提取、内容源编译、seed 导入、MDPK 构建与内容等价校验） | ✅ |
 | `docs/` | 方法论、管线、findings 考证、rounds 对抗复核、knowledge 知识库、spec 规格 | ✅ |
 | `gates/` | 门禁 + ratchet 基线 + git hooks（`python3 gates/cli.py status`；Task 8 后 22 项） | ✅ |
 | `tools/` | 可再生工具链（seed 归一化、契约场景驱动、FCEUX L4 对拍、覆盖工具） | ✅ |
@@ -63,15 +64,19 @@
 
 ```bash
 python3 gates/cli.py status      # 只读预检（SKIP/TOLERATED 显式打印）
-python3 gates/cli.py check       # 快层总闸（实测约 8–9s）
-python3 gates/cli.py l4                         # L4 FCEUX-wine/gen4 逐采集点对拍（慢层，不进 hook）
-python3 tools/contract/run.py check             # 契约场景清单/字段/事件校验
-python3 tools/contract/run.py run <id>          # 场景采集/比对（--kernel 仅 modern）
-cargo test --workspace                          # 全量测试
+python3 gates/cli.py check       # 总闸（22 项：含 content-equivalence / content-boundary / rust-tests / 质量门禁）
+cargo run -q -p pack-tool -- import-nes --rom "rom/Metroid (USA).nes" --out target/seed --force
+cargo run -q -p pack-tool -- build --profile dev --content data/content --seed target/seed/content.json \
+    --rom "rom/Metroid (USA).nes" --out target/content --force
+cargo run -q -p game-pc -- --content target/content/dev --headless --frames 60   # 运行时只读构建产物
+cargo run -q -p pack-tool -- equivalence --report target/equivalence.json --rom "rom/Metroid (USA).nes"
+cargo test --workspace --locked  # 全量测试
 ```
+
+（`gates/cli.py l4` 与 `tools/contract/run.py` 已随去保真退役/降级为历史脚本与证据，不作现行验收门。）
 
 ## 三条不可违的验收纪律
 
-1. **判定权只在门禁**：asm 是唯一真相源（`refs/m1disasm`，逐行读完再实现），commit 带 `bank:addr` 锚。
-2. **像素零容差**：L4（FCEUX-wine/gen4 路径）不用阈值、不用白名单兜底；`ram.hex` 是显微镜，不参与 pass/fail。
-3. **缺证据 fail-loud**：不静默回退、不猜、不"顺手修 bug"（原版 quirk 一律登记 `docs/bug-ledger.md`）。
+1. **判定权只在门禁与规格**：内容转换等价由 `content-equivalence` 门禁判定；现代语义由 `docs/spec/` + 60Hz 确定性功能脚本 + 每步独立 verifier 判定。
+2. **缺证据 fail-loud**：不静默回退、不猜；验证失败必须定位根因，不许调阈值/加白名单掩盖。
+3. **保真历史归档**：NES 保真期行为、quirk 与像素矩阵作为历史证据保留（`docs/bug-ledger.md`、legacy tag），不作为现行运行时/验收要求。

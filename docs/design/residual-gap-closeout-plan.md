@@ -1,5 +1,7 @@
 # 残留缺口收口方案（2026-12-14）
 
+> 【2026-12-31 更正：Task 6】`gates/cli.py l4` 门禁/子命令已随去保真退役；本文档的 l4 步骤为历史计划。
+
 > 范围：`docs/rounds/r15-sfx-request-review.md` §4 与 `docs/findings/sound-five-issues.md` 更正块
 > 登记的五项残留。目标=逐项给出可证伪的收口判据，全部闭合后跑门禁并派对抗复核。
 > 纪律：每项先取证再动手（AGENTS.md §4 三问）；判据一律引用可复现命令或 ROM 字节。

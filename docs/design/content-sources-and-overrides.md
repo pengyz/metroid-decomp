@@ -172,15 +172,15 @@ data/content/
 ## 8. 实施切片（Task 4.5 与 Task 5）
 
 - **Task 4.5**：`game-core` schema v2（`serde` feature、`modern_objects`、全局 `assets: Vec<AssetRef>{id,name,kind,sha256,byte_len,source,license,attribution}`（NES 固定 id 表：0 tileset、1..=5 palettes、6 sprites；项目 1000..=65535）、`ConversionReport` 移出 ContentPack（`convert` 返回 `(ContentPack, ConversionReport)`，`build` 返回 `(ContentPack, BuildReport)`）、帧表数值类型、resolver 规则、validate 新规则、canonical checksum）；`pack-tool` 内容源（rooms/maps/areas/tilesets/frames）解析/校验/合并 seed fallback/编译（dev bundle、release pack、`import-nes` 输出 target/seed、`--profile`、`--rom` 可选）；素材 provider（ROM 构建期提取 + 项目 assets + sha256 去重 + license 校验）；`data/content` 门禁（单独 commit：data-boundary 扩展或新 gate + 测试 + `.gitignore` 调整）；synthetic fixture 测试（无 ROM）；spec `room-content-format.md` §3/§4.2–§4.4/§5 更新与转换器 v2 + `content-equivalence` 基线重算；独立 verifier 复核。
-- **Task 5**：运行时只加载构建产物（`--content` dev bundle 或 release pack）；删除 `ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 开关；`modern_frames.rs` 迁移至 `data/content/frames` 表；`SaveSnapshotV4` 与 v1–v3 迁移；渲染适配过渡期不变量；测试重建；每切片独立 verifier pass。
-- **Task 6**：门禁/文档收尾（content-equivalence 文档、退役 NES contract/L4/unported!、README/plan）；Task 7 现代地图暂缓。
+- **Task 5**（**2026-12-31 已完成**，见 §10 落地记录）：运行时只加载构建产物（`--content` dev bundle 或 release pack）；删除 `ModernRules`/`modern_rules`/`--modern-actions`/`player/modern.rs` 开关；`modern_frames.rs` 迁移至 `data/content/frames` 表；`SaveSnapshotV4` 与 v1–v3 迁移；渲染适配过渡期不变量；测试重建；每切片独立 verifier pass。
+- **Task 6**：门禁/文档收尾（content-equivalence 文档、退役 NES contract/L4/unported!、README/plan）；Task 7 现代地图暂缓。（**2026-12-31 切片 1–3 已落地**：l4/completeness-ratchet/bankvars 退役，coverage 更名，assets/asset-pack 内容包口径；详见计划 Task 6。）
 
 ## 9. 验收判据
 
 - `pack-tool build --profile dev|release`：同输入确定性；dev/release 解码同 `ContentPack`（checksum 相等）；pack 完整性校验；validate 通过；RoomGraph 重算；未知/悬空引用/越界坐标/重复格报错；seed fallback 覆盖语义测试；空作者内容+seed 与 convert 输出等价（Task 4.5）。
 - `content-equivalence` 只验 seed 转换器，v2 基线重算 0 diff（`data/status/baselines/content_equivalence.json`）。
 - 素材管线：NES 素材构建期提取缓存 target/、项目素材 license 登记、release pack 自包含；`data/content` 门禁通过（无 ROM 字节/.pak、license 齐全、生成物只在 target/）。
-- 运行时无 ROM bank 读取；无 `ModernRules` 开关；存档 v4/v3 迁移测试；每步独立 verifier pass。
+- 运行时无 ROM bank 读取；无 `ModernRules` 开关；存档 v4/v3 迁移测试；每步独立 verifier pass。（2026-12-31：Task 5A–5E 已实现并通过复核）
 
 ## 10. 落地记录（2026-12-31，Task 4.5）
 
@@ -188,3 +188,13 @@ data/content/
 - `import-nes --out target/seed` 输出确定性 seed（193 房/5 图/5 区/1 tileset/0 frames，checksum `3bd7cc6a…`）；`build --profile dev --content data/content --seed target/seed/content.json --out target/content` 产物与 seed 同 checksum（`target/content/dev/content.json` + assets + `target/content/report.json`）；真实资产测试 `build(空作者源, seed=import-nes(rom), rom) == convert(rom)` 通过。
 - `content-boundary` 门禁落盘（单独 gate commit）：扫描 `data/content/**` 的白名单/尺寸/manifest/资产 license/seed 字段/`tilesets` source.kind/生成物规则；`gates/README.md` 同步、selftest 8 项正负 fixture；`.gitignore` 增 `*.pak`。
 - 基线：`data/status/baselines/content_equivalence.json` 升 v2（`checksum=3bd7cc6a…`，因 ContentPack 增 frames 空表导致 canonical checksum 变更，属有意变更）；`rust_test_count` 1112→1126（新增 source 6/pack_format 3/build 5 单测）。Task 4.5 verifier 收口（2026-12-31）：`AssetKind` serde snake_case、`PackIndex` 版本字段/相对 offset/连续严格校验、dev 资产索引补 name/source/license/attribution、palette 省略默认 0 且加测试、等价参考 tile/palette 独立解码，checksum 重算为 b2044a879d4c…；`rust_test_count` 1126→1127。
+
+## 11. 落地记录（2026-12-31，Task 5/6）
+
+- **Task 5A**：`content::runtime` 安装/校验/清理 + `content::pack_format` 迁入 game-core；`--content dev|pak` 启动装载；`RoomState::load`/`load_room_layout`/地图/区域/滚屏/敌人伤害在已装内容包时走新内容模型（过渡期旧资产 fallback）；`serde`/`serde_json` 必需依赖；`game-core/tests/runtime_pack.rs` 3 项集成测试。
+- **Task 5B**：删除 `ModernRules`/`modern_rules`/`--modern-actions` 双路径，现代动作（下蹲/斜向瞄准/空中向下）无条件生效；删除 NES down-roll 旧测并重建滚球进入用例。
+- **Task 5C**：`data/content/frames/samus_modern.json`（208 帧/1458 元素）；`game-render` 导出帧表类型，`SceneView.content` 携带 `ContentPack`；render-nes 由帧表驱动（pose/aim/shot/53/0xF7/34 选择条件保留，`ARM_TILES` 由导出器展开），frame 7 基准不镜像/手臂镜像，帧表需资产 6 精灵页登记否则回退 NES；等价测试与自包含导出器。
+- **Task 5D**：`SaveSnapshotV4`（schema=4，content_schema_version，删除 NES viewport 页/scroll 字段，minimap 8×32×u32），V1–V3 读入迁移 + `validate_against(&ContentPack)`（`UnsupportedContentSchema`/`UnknownRoom`/`RoomCellMismatch`），5 区/电梯/存档点迁移用例基线 + 内容包加载集成测试。
+- **Task 5E**：§3.4 布局投影/渲染等价不变量测试；清理 `unported!`/`GfxMem::unported`/`impl_gfx_mem!` 与历史注释。
+- **Task 6**：l4/completeness-ratchet/bankvars 从 GATES 退役（脚本/基线保留历史证据）；`scenario-coverage-ledger`；`assets-manifest`/`asset-pack` 内容包口径；README/AGENTS/gates README 去保真更正；`completeness_cells` metric 保留历史下界 57（矩阵文件不得删除）。
+- 验证：`cargo test --workspace --locked` 1131 passed/1 ignored；`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0；`content-equivalence` 0 diff checksum `b2044a879d4c…`；`selftest` 95/95。

@@ -1,5 +1,7 @@
 # Stage B 现代化主线：范围拆解与架构方案 v0
 
+> 【2026-12-31 更正：Task 6】`gates/cli.py l4` 已从 GATES 与 CLI 子命令退役（脚本/基线保留为历史证据）；本路线图/验收命令为历史文档，现行验收见 AGENTS.md §5 与 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md`。
+
 Status: draft（只出方案，`crates/` 零改动）
 输入：Human 的 8 项现代化需求；Stage A 现状（对拍工具链、L4 172 格、TAS/L4 门禁）
 本卡：#569 `现代化主线（Stage B）范围拆解与架构方案 v0`

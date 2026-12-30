@@ -128,7 +128,7 @@ PRG 128KB（8×16KB bank）+ CHR-RAM 8KB）重制：**以社区匹配反汇编�
 | **任何步骤完成后** | **独立对抗复核**（用户裁定，继承自 gunnac_remake） | 审核 agent（verifier 角色，**不得为实施方**）以**证伪立场**独立重导证据 | **复核 verdict=pass 才算步骤完成** |
 | 改内容模型/转换器/规则/应用后 | 测试 + 内容等价 + 功能脚本 | `cargo test --workspace --locked` + `content-equivalence`（Task 4 起）+ 场景脚本 | 任何回退 ⇒ 停止，先定位层（§4）；过渡期的 `tools/contract/run.py check` 暂留作安全网 |
 | 改参考投影/轨道后（历史/取证） | 投影回归 | `python3 gates/cli.py seed` | seed sha 不变；src 轨道 trace 不变 |
-| 改渲染后（调试/迁移期） | 视觉（L4，历史门） | `python3 gates/cli.py l4`（慢层；`visual` 门已移除） | 白名单外像素必须一致（去保真后为调试工具，非验收门） |
+| 改渲染后（历史调试/迁移期可选） | 视觉（L4，**已退役**非现行门） | `gates/cli.py l4` 已于 2026-12-31 Task 6 从 GATES 与 CLI 子命令移除；历史脚本 `tools/l4_fceux_judge.py` 与基线保留仅作取证参考，无需执行 | 去保真后不作验收；现行验收 = 现代语义/功能脚本 + `content-equivalence` + 工程质量门禁 + verifier |
 | 里程碑收尾 | 全量（现行工程门禁） | `python3 gates/cli.py all` | 对照管线文档阶段 Gate |
 
 - **门禁失败不是"多跑几次"能解决的**：按 §4 定位层，修复根因，不许调阈值/加白名单掩盖。

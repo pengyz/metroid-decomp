@@ -1,5 +1,6 @@
 # MZM 概念对齐与架构清理规格（方案 B）
 
+> 【2026-12-31 更正：Task 5D/6 后】现行存档为 `SaveSnapshotV4`（schema=4，`content_schema_version`，不存 NES viewport 页/scroll 字段，V1–V3 仅兼容读入迁移；见 `docs/spec/save-snapshot-format.md`）；`ModernRules`/`--modern-actions` 已于 Task 5B 删除（现代动作无条件）；`gates/cli.py l4`/`completeness-ratchet`/`bankvars` 已于 Task 6 从 GATES/CLI 退役。下文 `SaveSnapshotV3`、`--modern-actions`、旧门禁与旧 crate 路径（game-engine/game-domain）均为 2026-12-29/30 历史记录，以日期更正为准。
 > 状态：用户 m37741 选定方案 B（先写本 spec，按 B 实施，完成后由子 agent 对抗复核）。
 > 【2026-12-30 更正：用户 m47143/m47164】简化地图模型（仅 Minimap 位图、删除 `RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`RoomGraph` 等，m40788 裁定）已被去 NES 保真重构推翻：`RoomDefinition`/`RoomInstance`/`AreaMapGrid`/`RoomGraph`（MZM 对齐）将按 [docs/superpowers/plans/2026-12-30-de-nes-fidelity.md](../superpowers/plans/2026-12-30-de-nes-fidelity.md) Task 2 重写恢复为唯一内容模型；本文件 §3.1/§3.2 的「已删除/不引入」表述为历史，待 Task 2 新 spec `docs/spec/room-content-format.md` 取代。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)。

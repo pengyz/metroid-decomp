@@ -29,7 +29,7 @@
 - 不实现 MZM 的爬行（crawling）、蜘蛛磁铁球（spider ball）、滑墙踢墙跳等其它现代能力。
 - 不重写 NES 玩家状态机；不改变默认输入映射（个性化键位另行处理）。
 - 不复制 MZM 的 GBA 图形、音效、数据表；新素材按 §4.6 取证/自制并登记来源。
-- 不改 `PlayerAction` 词表、存档 `SaveSnapshotV3` 布局与契约 43 字段/15 事件。
+- 不改 `PlayerAction` 词表、存档 `SaveSnapshotV3` 布局与契约 43 字段/15 事件。（2026-12-31 更正：Task 5D 起存档容器为 `SaveSnapshotV4`（schema=4，含 `content_schema_version`，删除 NES viewport 页/scroll 字段）；`PlayerSnapshot` 本身字段不变，迁移规则见 `docs/spec/save-snapshot-format.md`）
 
 ## 3. 现状（本仓，2026-12-30）
 
@@ -145,7 +145,7 @@
 
 ### 4.7 存档、契约与瞬态生命周期
 
-- 现代姿态/瞄准方向/下蹲计时器为瞬态：不写入 `PlayerSnapshot`、`SaveSnapshotV3` 布局与契约字段；`PlayerSnapshot.radius_y` 保持 NES 语义（站立 15）。
+- 现代姿态/瞄准方向/下蹲计时器为瞬态：不写入 `PlayerSnapshot`、`SaveSnapshotV3` 布局与契约字段；`PlayerSnapshot.radius_y` 保持 NES 语义（站立 15）。（2026-12-31 更正：容器为 `SaveSnapshotV4`；`PlayerSnapshot` 字段仍不变）
 - 复位点（统一表）：**完整复位**（`ModernPose = Standing`、`ModernAim = Forward`、`DiagonalAim = None`、`modern_crouch_timer = 0`）：进入/退出游戏（标题↔游戏）、死亡、重生/新生命、换房（门/电梯）、Morph 进入 Rolling、读档（`restore_snapshot`/`load_from`）、能力/状态重置（`reset_to_new_life` 等）；**仅清 `DiagonalAim = None`**：Skid 切换（MZM `:2281`/`:2287`）。实现时在对应既有复位函数/转换点统一调用 `reset_modern_state()`，并补对应测试（蹲姿存档→读档复位、死亡/换房/电梯复位）。
 - 契约 `player.action` 仍为 10 个 NES 动作名；现代动作观测点（新契约字段/事件或输入脚本+截图）另行设计，不破坏现有 84 场景。
 

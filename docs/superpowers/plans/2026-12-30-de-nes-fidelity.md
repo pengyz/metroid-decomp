@@ -66,7 +66,7 @@
 | 渲染/音频 | `game-render-nes`/`game-audio-apu` 的 NES 后端 | 本次只保证可运行；须经 §3.4 适配层消费新模型；现代渲染/音频替换另切片 |
 | 其余 NES 派生数据表 | 区域级敌人定义表（移动选择/伤害/动画参数）、密码表、标题/音频表、Samus 图形表（`game-data`/pack） | 暂保留为 `game-data` 只读 NES 派生数据（不进入 ContentPack 的房间内容，也不称为保真）；在 `docs/spec/room-content-format.md` 列出「已迁入 ContentPack」与「仍为 NES 派生表」分界，后续可独立迁移 |
 
-### 2.1 门禁处置表（对应 `gates/cli.py` GATES 实际 23 项 + report-only）
+### 2.1 门禁处置表（对应 `gates/cli.py` GATES 实际清单；Task 6 后 22 项 + report-only）
 
 > 事实更正：`core-shape` 不在 `GATES`/`check` 中，是 report-only（`gates/cli.py:1866,2022`）；`visual` 门早已从 GATES 移除（仅历史注释/帮助字符串），没有可退役的 `visual` 门。
 
@@ -257,6 +257,7 @@
 
 - 【2026-12-31 Task 6 切片 1】门禁退役：`gates/cli.py` `GATES` 移除 `l4`/`completeness-ratchet`/`bankvars`（脚本/函数/基线保留为历史证据），CLI `l4` 子命令与 report-only `l4-reference-provenance` 入口移除（report-only 保留 dependency-direction/core-shape/layer-ledger），`SLOW_GATES=()`，`gates/README.md` 命令表/门禁清单同步并注明退役；`gates selftest` 95/95，`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0；单独 gate commit `9d93cb31` 并记录基线影响（默认门禁 25→22，无指标下调）。剩余 Task 6：coverage-ratchet 口径适配/更名、assets-manifest/asset-pack 内容包口径、清理过渡旧加载器/脚本（旧 `load_from_assets`/contract 脚本归档）、文档全量去保真更正、最终全量验收 + verifier。
 - 【2026-12-31 Task 6 切片 2】`coverage-ratchet` 更名/改口径为 `scenario-coverage-ledger`（GATES/README/自检同步）；`assets-manifest` 在 baseline assets 为空时校验 `data/content/manifest.json` 作者资产路径；`asset-pack` 优先跑 ContentPack release MDPK 构建校验（`data/content`+`target/seed`），否则回退历史 `pack-tool verify`；`gates selftest` 95/95、`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0。
+- 【2026-12-31 Task 6 切片 3（verifier-task6-1 P1/P2/P3 收口）】`asset-pack`：ContentPack 分支改为先判 `data/content/manifest.json`+`target/seed/content.json`（`--rom` 仅在存在时追加），缺 rom/pack 的历史 SKIP 仅作用于回退 `pack-tool verify` 分支，纯 ContentPack 环境（无 legacy pack）进入 release MDPK 构建校验（补 selftest 覆盖）；`assets-manifest` 缺 `data/content/manifest.json` 改 FAIL（与 content-boundary 同判）；`completeness-ratchet` gate 已退役但 `completeness_cells` metric 保留历史下界 57，`data/status/completeness_matrix.json` 不得删除（否则 check 57→0 FAIL），在 `gates/cli.py`/`gates/README.md` 记录；`AGENTS.md` §5 门禁表 l4 行改为历史退役说明；`gates/README.md`/`gates/cli.py` 帮助/输出清除现行 l4/PASS24 表述；`scenario-coverage-ledger` 自检标签更名；验证 `selftest` 95/95、`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0。
 - **Task 7（暂缓）现代化地图**：待去保真迁移完成后按 [2026-12-30-modern-map-16px.md](2026-12-30-modern-map-16px.md) 排期；实现使用新 `RoomGraph` 显式门/电梯边，不再沿用旧 BFS 93 缺口规则；实施前独立 verifier 复核 pass。
 
 ## 7. 开放决策 / 风险

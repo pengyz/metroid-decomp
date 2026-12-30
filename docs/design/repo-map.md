@@ -75,7 +75,7 @@
 同名文件不再跨层重复定义：`world.rs`、`progress.rs`、`save.rs`、`mode.rs`、`door.rs`、`elevator.rs`、
 `scroll.rs`、`player`、`enemies`、`room.rs`、`password.rs` 等概念各自在 `crates/game-core/src/` 内唯一所有。
 原 `game-domain` 的 `TileRef/RoomCell/RoomLayout`、`MapCell/Minimap/WorldExtent`、`Progress`、
-`SaveSnapshotV3/RunState`、`Mode` 等已分别归入对应概念；`save.rs`/`password.rs` 的纯编解码保留在 `game-core`
+`SaveSnapshotV4/RunState`、`Mode` 等已分别归入对应概念；`save.rs`/`password.rs` 的纯编解码保留在 `game-core`（2026-12-31 更正：Task 5D 起现行快照为 `SaveSnapshotV4`，`V1–V3` 仅作兼容读入迁移；见 `docs/spec/save-snapshot-format.md`）
 （无第二个格式消费者，暂不拆 `game-format`）。完整表见 [concept-ownership.md](concept-ownership.md)。
 
 ## 想改什么去哪找
