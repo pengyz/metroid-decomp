@@ -153,6 +153,125 @@ impl PauseKeyHints {
     }
 }
 
+/// 暂停菜单可选项（现代 UI；A 确认执行对应动作）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PauseMenuItem {
+    /// 保存当前游戏内状态。
+    #[default]
+    Save,
+    /// 读取当前存档槽。
+    Load,
+}
+
+impl PauseMenuItem {
+    /// 菜单项显示标签。
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Save => "SAVE",
+            Self::Load => "LOAD",
+        }
+    }
+}
+
+/// 暂停菜单状态：当前选中项（默认 SAVE；上下输入切换）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PauseMenu {
+    selected: PauseMenuItem,
+}
+
+impl PauseMenu {
+    /// 新建暂停菜单（默认选中 SAVE）。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            selected: PauseMenuItem::Save,
+        }
+    }
+
+    /// 当前选中项。
+    #[must_use]
+    pub const fn selected(&self) -> PauseMenuItem {
+        self.selected
+    }
+
+    /// 在 SAVE/LOAD 之间切换选中项。
+    pub fn toggle(&mut self) {
+        self.selected = match self.selected {
+            PauseMenuItem::Save => PauseMenuItem::Load,
+            PauseMenuItem::Load => PauseMenuItem::Save,
+        };
+    }
+}
+
+/// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 两行可选菜单项（`> ` 标记选中）+ 三行操作提示。
+///
+/// 菜单项与提示各自居中，保证 256 宽视口下最长合法键名（`NUMPADASTERISK`）也能完整显示。
+#[must_use]
+pub fn pause_menu_overlays(width: u16, height: u16, menu: &PauseMenu, hints: &PauseKeyHints) -> Vec<Overlay> {
+    let title = "PAUSED";
+    let title_scale = 2u8;
+    let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
+    let title_height = 7 * usize::from(title_scale);
+    let menu_items = [PauseMenuItem::Save, PauseMenuItem::Load];
+    let menu_gap = 2usize;
+    let menu_height = menu_items.len() * 7 + menu_gap * (menu_items.len() - 1);
+    let hint_lines = hints.hint_lines();
+    let hint_gap = 2usize;
+    let hint_height = hint_lines.len() * 7 + hint_gap * (hint_lines.len() - 1);
+    let block_gap = 8usize;
+    let block_height = title_height + block_gap + menu_height + block_gap + hint_height;
+    let top = usize::from(height).saturating_sub(block_height) / 2;
+    let title_x = usize::from(width).saturating_sub(title_width) / 2;
+    let mut overlays = vec![
+        Overlay::Rect(ColorRect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+            color: rgb(PAUSE_BACKDROP),
+        }),
+        Overlay::Text(TextOverlay {
+            x: i32::try_from(title_x).unwrap_or(0),
+            y: i32::try_from(top).unwrap_or(0),
+            text: title.to_owned(),
+            color: rgb([255, 255, 255]),
+            scale: title_scale,
+        }),
+    ];
+    let menu_top = top + title_height + block_gap;
+    for (i, item) in menu_items.iter().enumerate() {
+        let selected = *item == menu.selected();
+        let line = format!("{} {}", if selected { ">" } else { " " }, item.label());
+        let line_width = line.chars().count() * 6 - 1;
+        let line_x = usize::from(width).saturating_sub(line_width) / 2;
+        overlays.push(Overlay::Text(TextOverlay {
+            x: i32::try_from(line_x).unwrap_or(0),
+            y: i32::try_from(menu_top + i * (7 + menu_gap)).unwrap_or(0),
+            text: line,
+            color: if selected {
+                rgb([255, 255, 255])
+            } else {
+                rgb([180, 180, 190])
+            },
+            scale: 1,
+        }));
+    }
+    let hint_top = menu_top + menu_height + block_gap;
+    for (i, line) in hint_lines.iter().enumerate() {
+        let line_width = line.chars().count() * 6 - 1;
+        let line_x = usize::from(width).saturating_sub(line_width) / 2;
+        overlays.push(Overlay::Text(TextOverlay {
+            x: i32::try_from(line_x).unwrap_or(0),
+            y: i32::try_from(hint_top + i * (7 + hint_gap)).unwrap_or(0),
+            text: line.clone(),
+            color: rgb([180, 180, 190]),
+            scale: 1,
+        }));
+    }
+    overlays
+}
+
 /// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 三行居中操作提示。
 ///
 /// 三行提示各自居中，保证 256 宽视口下最长合法键名（`NUMPADASTERISK`）也能完整显示。
@@ -1068,6 +1187,74 @@ mod tests {
             );
             assert!(line.y + 7 <= 224, "line {:?} 超出高度", line.text);
         }
+    }
+
+    #[test]
+    fn pause_menu_defaults_to_save_and_toggles_between_save_and_load() {
+        let mut menu = PauseMenu::new();
+        assert_eq!(menu.selected(), PauseMenuItem::Save);
+        menu.toggle();
+        assert_eq!(menu.selected(), PauseMenuItem::Load);
+        menu.toggle();
+        assert_eq!(menu.selected(), PauseMenuItem::Save);
+    }
+
+    #[test]
+    fn pause_menu_overlays_mark_selected_item_and_keep_all_lines_inside_256_viewport() {
+        let hints = PauseKeyHints::default();
+        let mut menu = PauseMenu::new();
+        let overlays = pause_menu_overlays(256, 224, &menu, &hints);
+        let texts: Vec<&TextOverlay> = overlays
+            .iter()
+            .filter_map(|overlay| match overlay {
+                Overlay::Text(text) => Some(text),
+                Overlay::Rect(_) => None,
+            })
+            .collect();
+        assert_eq!(
+            texts.iter().map(|text| text.text.as_str()).collect::<Vec<_>>(),
+            ["PAUSED", "> SAVE", "  LOAD", "ENTER RESUME", "F5 SAVE", "F9 LOAD"]
+        );
+        let selected = texts.iter().find(|text| text.text == "> SAVE").expect("selected SAVE");
+        let unselected = texts
+            .iter()
+            .find(|text| text.text == "  LOAD")
+            .expect("unselected LOAD");
+        assert_eq!(selected.color, rgb([255, 255, 255]));
+        assert_eq!(unselected.color, rgb([180, 180, 190]));
+        for text in &texts {
+            let width = i32::try_from(text.text.chars().count() * 6 - 1).unwrap_or(i32::MAX);
+            assert!(
+                text.x >= 0 && text.x + width <= 256,
+                "text {:?} 超出 256 视口",
+                text.text
+            );
+            assert!(
+                text.y >= 0 && text.y + 7 * i32::from(text.scale) <= 224,
+                "text {:?} 超出高度",
+                text.text
+            );
+        }
+
+        menu.toggle();
+        let toggled = pause_menu_overlays(256, 224, &menu, &hints);
+        let toggled_texts: Vec<&TextOverlay> = toggled
+            .iter()
+            .filter_map(|overlay| match overlay {
+                Overlay::Text(text) => Some(text),
+                Overlay::Rect(_) => None,
+            })
+            .collect();
+        let selected = toggled_texts
+            .iter()
+            .find(|text| text.text == "> LOAD")
+            .expect("selected LOAD");
+        let unselected = toggled_texts
+            .iter()
+            .find(|text| text.text == "  SAVE")
+            .expect("unselected SAVE");
+        assert_eq!(selected.color, rgb([255, 255, 255]));
+        assert_eq!(unselected.color, rgb([180, 180, 190]));
     }
 
     #[test]

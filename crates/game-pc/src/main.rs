@@ -17,8 +17,8 @@ use std::path::Path;
 
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
 use game_app::{
-    check_slot, crop_visible_rgb, MapOverlay, ModernInput, PauseKeyHints, SaveError, SaveStorage, SimSession,
-    ViewportGeometry, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
+    check_slot, crop_visible_rgb, MapOverlay, ModernInput, PauseKeyHints, PauseMenuItem, SaveError, SaveStorage,
+    SimSession, ViewportGeometry, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
@@ -573,6 +573,36 @@ fn pause_key_hints(config: &InputConfig) -> PauseKeyHints {
     }
 }
 
+fn apply_save(session: &mut SimSession, storage: &mut FileSaveStorage, save_slot: u8) {
+    match session.save_to(storage, save_slot) {
+        Ok(()) => {
+            println!("game-pc: 已保存存档槽 {save_slot} → {}", storage.dir().display());
+            session.notify_saved();
+        }
+        Err(e) => {
+            eprintln!("game-pc: 保存失败：{e}");
+            session.notify_failed();
+        }
+    }
+}
+
+fn apply_load(session: &mut SimSession, storage: &mut FileSaveStorage, save_slot: u8) {
+    match session.load_from(storage, save_slot) {
+        Ok(true) => {
+            println!("game-pc: 已读取存档槽 {save_slot}");
+            session.notify_loaded();
+        }
+        Ok(false) => {
+            eprintln!("game-pc: 存档槽 {save_slot} 不存在");
+            session.notify_failed();
+        }
+        Err(e) => {
+            eprintln!("game-pc: 读取失败：{e}");
+            session.notify_failed();
+        }
+    }
+}
+
 fn run_window(
     scale: usize,
     fps: u32,
@@ -626,35 +656,13 @@ fn run_window(
             break;
         }
         if shell.input().pressed_save() {
-            match session.save_to(&mut storage, save_slot) {
-                Ok(()) => {
-                    println!("game-pc: 已保存存档槽 {save_slot} → {}", storage.dir().display());
-                    session.notify_saved();
-                }
-                Err(e) => {
-                    eprintln!("game-pc: 保存失败：{e}");
-                    session.notify_failed();
-                }
-            }
+            apply_save(&mut session, &mut storage, save_slot);
         }
         if shell.input().pressed_map_toggle() && session.map_overlay_enabled() {
             session.toggle_map();
         }
         if shell.input().pressed_load() {
-            match session.load_from(&mut storage, save_slot) {
-                Ok(true) => {
-                    println!("game-pc: 已读取存档槽 {save_slot}");
-                    session.notify_loaded();
-                }
-                Ok(false) => {
-                    eprintln!("game-pc: 存档槽 {save_slot} 不存在");
-                    session.notify_failed();
-                }
-                Err(e) => {
-                    eprintln!("game-pc: 读取失败：{e}");
-                    session.notify_failed();
-                }
-            }
+            apply_load(&mut session, &mut storage, save_slot);
         }
         step_count += 1;
         if has_script && script.is_lag(step_count) {
@@ -679,6 +687,12 @@ fn run_window(
                 (p1.bits, p2.bits)
             };
             let _ = session.step_pad(j1, j2);
+        }
+        if let Some(action) = session.take_pause_menu_action() {
+            match action {
+                PauseMenuItem::Save => apply_save(&mut session, &mut storage, save_slot),
+                PauseMenuItem::Load => apply_load(&mut session, &mut storage, save_slot),
+            }
         }
         session.take_audio(&mut scratch);
         shell.audio().push_frame(&scratch);

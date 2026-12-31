@@ -1275,6 +1275,46 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
     assert!(!texts(&session.scene_overlays()).iter().any(|text| text == "PAUSED"));
 }
 
+#[test]
+fn session_pause_menu_navigates_and_reports_save_or_load_actions() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    let texts = |overlays: &[Overlay]| -> Vec<String> {
+        overlays
+            .iter()
+            .filter_map(|overlay| match overlay {
+                Overlay::Text(text) => Some(text.text.clone()),
+                Overlay::Rect(_) => None,
+            })
+            .collect()
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+    session.step_pad(0, 0);
+    let paused = texts(&session.scene_overlays());
+    assert!(paused.iter().any(|text| text == "> SAVE"));
+    assert!(paused.iter().any(|text| text == "  LOAD"));
+    assert!(session.take_pause_menu_action().is_none());
+
+    session.step_pad(PadState::DOWN, 0);
+    let paused = texts(&session.scene_overlays());
+    assert!(paused.iter().any(|text| text == "  SAVE"));
+    assert!(paused.iter().any(|text| text == "> LOAD"));
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.take_pause_menu_action(), Some(crate::ui::PauseMenuItem::Load));
+    assert!(session.take_pause_menu_action().is_none());
+
+    session.step_pad(0, 0);
+    session.step_pad(PadState::UP, 0);
+    assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> SAVE"));
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.take_pause_menu_action(), Some(crate::ui::PauseMenuItem::Save));
+
+    session.step_pad(PadState::START, 0);
+    assert!(!session.sim().paused());
+    assert!(!texts(&session.scene_overlays()).iter().any(|text| text == "> SAVE"));
+}
+
 fn area_banner_text(session: &SimSession) -> Option<String> {
     session.scene_overlays().into_iter().find_map(|overlay| match overlay {
         Overlay::Text(text) if text.y == 48 => Some(text.text),

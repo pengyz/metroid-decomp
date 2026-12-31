@@ -8,13 +8,14 @@ use std::collections::HashMap;
 
 use game_core::input::{Buttons, InputFrame};
 use game_core::item::ItemKind;
+use game_core::modern_input::{EdgeDecoder, ModernButton};
 use game_core::sim::Sim;
 use game_core::sound::ToneWrite;
 use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
 
-use crate::ui::{route_pad_input, AreaBanner, PauseKeyHints, SaveFeedback};
+use crate::ui::{route_pad_input, AreaBanner, PauseKeyHints, PauseMenu, PauseMenuItem, SaveFeedback};
 use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
 
 mod render;
@@ -65,6 +66,10 @@ pub struct SimSession {
     area_banner: Option<AreaBanner>,
     last_area: u8,
     pause_hints: PauseKeyHints,
+    pause_menu: PauseMenu,
+    menu_edges: EdgeDecoder,
+    menu_open: bool,
+    pending_pause_action: Option<PauseMenuItem>,
     world_page_cache: HashMap<(u8, u8, u8), Option<PageGrid>>,
 }
 
@@ -110,6 +115,10 @@ impl SimSession {
             area_banner: None,
             last_area,
             pause_hints: PauseKeyHints::default(),
+            pause_menu: PauseMenu::default(),
+            menu_edges: EdgeDecoder::new(),
+            menu_open: false,
+            pending_pause_action: None,
             world_page_cache: HashMap::new(),
         }
     }
@@ -203,9 +212,36 @@ impl SimSession {
         }
     }
 
+    /// 取走暂停菜单本帧触发的动作（由组合根执行保存/读取；每帧最多一次）。
+    pub fn take_pause_menu_action(&mut self) -> Option<PauseMenuItem> {
+        self.pending_pause_action.take()
+    }
+
     /// 按两路手柄原始位形步进一帧（按当前活动做输入路由；默认 Explore 原样透传）。
+    ///
+    /// 暂停（非暂停地图）时用现代边沿语义处理暂停菜单：上/下切换 SAVE/LOAD，
+    /// 确认键（A/jump）产生一次待取动作；START 仍由仿真恢复游戏。
     pub fn step_pad(&mut self, joy1: u8, joy2: u8) -> Vec<GameEvent> {
-        let (joy1, joy2) = route_pad_input(self.activity_for_input(), joy1, joy2);
+        let activity = self.activity_for_input();
+        if activity == Activity::Paused {
+            if !self.menu_open {
+                self.menu_open = true;
+                self.pause_menu = PauseMenu::default();
+                self.menu_edges = EdgeDecoder::new();
+                self.pending_pause_action = None;
+            }
+            let edges = self.menu_edges.decode(buttons_from_pad_bits(joy1));
+            if edges.is_pressed(ModernButton::Up) || edges.is_pressed(ModernButton::Down) {
+                self.pause_menu.toggle();
+            }
+            if edges.is_pressed(ModernButton::Jump) {
+                self.pending_pause_action = Some(self.pause_menu.selected());
+            }
+        } else {
+            self.menu_open = false;
+            self.pending_pause_action = None;
+        }
+        let (joy1, joy2) = route_pad_input(activity, joy1, joy2);
         let input = input_from_pads(joy1, joy2);
         self.step(&input)
     }

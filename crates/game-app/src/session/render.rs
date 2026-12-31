@@ -4,7 +4,7 @@ use game_core::sound::ToneWrite;
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{
-    area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, pause_overlays,
+    area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, pause_menu_overlays,
     save_feedback_overlays, SaveFeedback,
 };
 use crate::view::{screen_kind, screen_view_wide};
@@ -51,9 +51,10 @@ impl SimSession {
             }
         }
         if self.activity().is_paused() && !(self.map_overlay_enabled && self.activity().is_map()) {
-            overlays.extend(pause_overlays(
+            overlays.extend(pause_menu_overlays(
                 self.viewport.width,
                 self.viewport.height,
+                &self.pause_menu,
                 &self.pause_hints,
             ));
         }
