@@ -205,6 +205,30 @@ fn push_asset(
     Ok(())
 }
 
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// 校验项目 PNG 资产的 IHDR（宽高非零；`Tileset`/`SpritePage` 必须为 8 的倍数）。
+/// 只检查 PNG 头部与尺寸，不替代完整解码；渲染器仍会在解码失败时回退 NES 路径。
+fn validate_project_png(id: u16, kind: AssetKind, bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() < 24 || bytes[..8] != PNG_SIGNATURE {
+        return Err(format!("项目资产 {id} 不是有效 PNG（签名或长度不符）"));
+    }
+    if u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) != 13 || &bytes[12..16] != b"IHDR" {
+        return Err(format!("项目资产 {id} 的 PNG 首块必须是 13 字节 IHDR"));
+    }
+    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    if width == 0 || height == 0 {
+        return Err(format!("项目资产 {id} 的 PNG 宽高不能为 0（{width}x{height}）"));
+    }
+    if matches!(kind, AssetKind::Tileset | AssetKind::SpritePage) && (width % 8 != 0 || height % 8 != 0) {
+        return Err(format!(
+            "项目资产 {id} 是 {kind:?} PNG，宽高必须是 8 的倍数（当前 {width}x{height}）"
+        ));
+    }
+    Ok(())
+}
+
 fn compile_rooms(
     merged: &MergedContent,
     tilesets: &BTreeMap<u16, &TilesetSource>,
@@ -623,6 +647,9 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
             .unwrap_or_default();
         if ext.is_empty() || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
             return Err(format!("项目资产 {id} 文件缺少有效扩展名：{path}"));
+        }
+        if ext == "png" || bytes.starts_with(&PNG_SIGNATURE) {
+            validate_project_png(*id, *kind, &bytes)?;
         }
         push_asset(
             &mut assets_table,
@@ -1194,6 +1221,71 @@ mod tests {
         write_json_file(&room_path, &room).unwrap();
         let err = build_and_write(&content, None, "dev", &root.join("out"), None).unwrap_err();
         assert!(err.contains("不在 tileset"), "unexpected: {err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, width, height);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            let data = vec![255u8; (width * height * 4) as usize];
+            writer.write_image_data(&data).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn project_png_assets_validate_header_and_tile_alignment() {
+        let root = tmp_dir("png-assets");
+        let content = root.join("content");
+        make_author_fixture(&content).unwrap();
+        let mut manifest: ContentManifest =
+            serde_json::from_str(&fs::read_to_string(content.join("manifest.json")).unwrap()).unwrap();
+        fs::write(content.join("assets/ok.png"), png_bytes(8, 8)).unwrap();
+        fs::write(content.join("assets/banner.png"), png_bytes(7, 8)).unwrap();
+        manifest.assets.push(AssetDeclaration {
+            id: 1001,
+            name: "project.tileset.1001".to_string(),
+            kind: AssetKind::Tileset,
+            path: "assets/ok.png".to_string(),
+            source: Some("test".to_string()),
+            license: Some("CC0".to_string()),
+            attribution: None,
+        });
+        manifest.assets.push(AssetDeclaration {
+            id: 1002,
+            name: "project.image.1002".to_string(),
+            kind: AssetKind::Image,
+            path: "assets/banner.png".to_string(),
+            source: Some("test".to_string()),
+            license: Some("CC0".to_string()),
+            attribution: None,
+        });
+        write_json_file(&content.join("manifest.json"), &manifest).unwrap();
+        let out = root.join("out");
+        let report = build_and_write(&content, None, "dev", &out, None).expect("PNG 项目资产应通过");
+        assert_eq!(report.assets_project, 3);
+
+        // 非 PNG 字节伪装 .png：拒绝
+        fs::write(content.join("assets/banner.png"), b"not-a-png").unwrap();
+        let err = build_and_write(&content, None, "dev", &out, None).unwrap_err();
+        assert!(err.contains("不是有效 PNG"), "unexpected: {err}");
+        fs::write(content.join("assets/banner.png"), png_bytes(7, 8)).unwrap();
+
+        // Tileset PNG 宽高不是 8 的倍数：拒绝
+        fs::write(content.join("assets/ok.png"), png_bytes(7, 8)).unwrap();
+        let err = build_and_write(&content, None, "dev", &out, None).unwrap_err();
+        assert!(err.contains("8 的倍数"), "unexpected: {err}");
+
+        // PNG 宽高为 0：拒绝
+        let mut zero = png_bytes(8, 8);
+        zero[16..20].copy_from_slice(&0u32.to_be_bytes());
+        fs::write(content.join("assets/ok.png"), zero).unwrap();
+        let err = build_and_write(&content, None, "dev", &out, None).unwrap_err();
+        assert!(err.contains("宽高不能为 0"), "unexpected: {err}");
         let _ = fs::remove_dir_all(&root);
     }
 
