@@ -42,7 +42,7 @@
 | 输入 | `Buttons { left, right, up, down, jump, shoot, start, select }`，无独立对角瞄准键 | `crates/game-domain/src/input.rs` |
 | 站/跳瞄准 | 站立按住 `up` → `AimingUp`（`tick_standing`）；跳跃按住 `up` → `JumpingAimingUp`（`tick_jumping`） | `crates/game-core/src/player.rs:1184-1185`（站立 up）、`:1431-1432`（跳跃 up）、`:2131`（`set_aiming_pose`） |
 | 碰撞高度 | `radius_y: u8`，站立 `HALF_HEIGHT=15`、滚球 `ROLL_HALF_HEIGHT=8`；`collision_half_height()` 供多数碰撞点使用，但以下点直接读 `radius_y`：`player.rs:861`（水平块检测）、`:1810`（竖直移动）、`:2240`、`:2250`、`:2288`、`:1161`（动画帧写半径）、`:1578`（滚球半径调整）、`tile_blast.rs:308` | `crates/game-core/src/player.rs:35,46,724` |
-| 存档 | `PlayerSnapshot.action` 以 `action_to_u8` 编码；`SaveSnapshotV3` 已定型；`PlayerSnapshot.radius_y` 在 `save.rs:425` | `crates/game-domain/src/save.rs:121,323,425` |
+| 存档 | `PlayerSnapshot.action` 以 `action_to_u8` 编码；当前快照 `SaveSnapshotV4`（2026-12-31 Task 5D，v1–v3 读入迁移）；`PlayerSnapshot.radius_y` 在 `crates/game-core/src/save.rs:411` | `crates/game-core/src/save.rs` |
 | 渲染 | `PlayerView` 只有 `position_x/position_y/facing/animation_frame`；`samus_frame_sprites(animation_frame: u8, ...)` 用帧号查表；`PlayerView` 无现代姿态字段 | `crates/game-render/src/view.rs:28`、`crates/game-render-nes/src/scene.rs:457,610,909` |
 | 会话/入口 | `SimSession::new` 8 个调用点（`crates/game-app/src/lib.rs:98`、`crates/game-app/src/session/tests.rs:116,131,209,307,829`、`crates/game-pc/src/main.rs:67`、`crates/game-contract/src/runner.rs:31`）；`Sim::new` 由会话内部调用 | — |
 

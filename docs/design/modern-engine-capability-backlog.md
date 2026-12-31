@@ -32,7 +32,7 @@
 | 无动作/动画状态机抽象 | **动作/动画状态机框架**：姿态 + 物理 + 动画 + 判定 + 音效事件可组合；支持新动作（下蹲、斜向攻击、跳跃下刺）、输入缓冲/优先级/蓄力；帧表/延迟/结束事件 |
 | `crates/game-core/src/input.rs` 为 NES 8 键 `Buttons`/`InputFrame`/`InputIntent` | **现代输入语义层**：held/pressed/released、buffer、charge、动作映射（去保真方向：不再保留 NES 8 键保真双路径） |
 | `game-app/src/script.rs` 仅测试/回放脚本 | **事件/脚本/演出系统**：过场、门、存档反馈、UI 流程的时间线与回调（确定性） |
-| **P0-4 已有基础**：`SaveSnapshotV3`（当前 schema；初版 `SaveSnapshotV1`，含 PlayerSnapshot/进度/道具历史/相机/小地图位图）、`SaveStorage` trait、CRC/校验、`Sim::restore_snapshot`；仍需：迁移/版本升级、多槽管理 UI、完整世界持久项 | **存档/读档**：扩展 schema 与迁移、UI 入口、更多持久项 |
+| **P0-4 已有基础**：`SaveSnapshotV4`（当前 schema，`crates/game-core/src/save.rs`，v1–v3 读入迁移；初版 `SaveSnapshotV1`，含 PlayerSnapshot/进度/道具历史/相机/小地图位图）、`SaveStorage` trait、CRC/校验、`Sim::restore_snapshot`；仍需：迁移/版本升级、多槽管理 UI、完整世界持久项 | **存档/读档**：扩展 schema 与迁移、UI 入口、更多持久项 |
 | `game-contract` 面向 NES 场景 | **确定性重放与回放框架**：输入日志、快照回放、新内容可复算测试 |
 
 ## 3. 呈现与交互（UI）层

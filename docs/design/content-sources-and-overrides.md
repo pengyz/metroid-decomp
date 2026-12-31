@@ -197,4 +197,4 @@ data/content/
 - **Task 5D**：`SaveSnapshotV4`（schema=4，content_schema_version，删除 NES viewport 页/scroll 字段，minimap 8×32×u32），V1–V3 读入迁移 + `validate_against(&ContentPack)`（`UnsupportedContentSchema`/`UnknownRoom`/`RoomCellMismatch`），5 区/电梯/存档点迁移用例基线 + 内容包加载集成测试。
 - **Task 5E**：§3.4 布局投影/渲染等价不变量测试；清理 `unported!`/`GfxMem::unported`/`impl_gfx_mem!` 与历史注释。
 - **Task 6**：l4/completeness-ratchet/bankvars 从 GATES 退役（脚本/基线保留历史证据）；`scenario-coverage-ledger`；`assets-manifest`/`asset-pack` 内容包口径；README/AGENTS/gates README 去保真更正；`completeness_cells` metric 保留历史下界 57（矩阵文件不得删除）。
-- 验证：`cargo test --workspace --locked` 1131 passed/1 ignored；`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0；`content-equivalence` 0 diff checksum `b2044a879d4c…`；`selftest` 95/95。
+- 验证：`cargo test --workspace --locked` 1131 passed/1 ignored；`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0；`content-equivalence` 0 diff checksum `b2044a879d4c…`；`selftest` 100/100（2026-12-31 Task 6 切片 4 收口后）。
