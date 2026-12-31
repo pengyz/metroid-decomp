@@ -72,6 +72,8 @@ impl SimSession {
         projection: Box<dyn SceneProjection>,
         audio: Box<dyn AudioRenderer>,
     ) -> Option<Self> {
+        #[cfg(test)]
+        crate::ensure_test_content_pack();
         let sim = Sim::new()?;
         Some(Self::with_sim(sim, renderer, projection, audio, true))
     }

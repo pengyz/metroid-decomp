@@ -481,6 +481,11 @@ pub fn project_scene(sim: &Sim, projection: &mut dyn SceneProjection, smooth: bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_sim() -> Option<Sim> {
+        crate::ensure_test_content_pack();
+        Sim::new()
+    }
     use game_core::{Buttons, InputFrame};
 
     #[test]
@@ -525,7 +530,7 @@ mod tests {
 
     #[test]
     fn scene_view_reads_draw_frame_count_and_items_from_shadow_snapshot() {
-        let Some(mut sim) = Sim::new() else {
+        let Some(mut sim) = test_sim() else {
             return;
         };
         // 标题阶段不跑 `UpdateWorld`：OAM 阴影快照保持初值（未写入过道具/FC=0xFF）。
@@ -578,7 +583,7 @@ mod tests {
         // 旧 `SamusElevator 07:D423`：电梯移动/居中/滚动相位（status 2/3/4/8/9）
         // 仅奇数 FrameCount 帧调 `AnimDrawObject`（偶数帧不写 OAM），
         // status 5/7（FadeOut/FadeIn）例外每帧绘制。
-        let mut sim = Sim::new().expect("测试前置失败：起始房间内容未就绪");
+        let mut sim = test_sim().expect("测试前置失败：起始房间内容未就绪");
         // 复刻 `boot_to_active_game`：f310/f350 按 start 进入游戏。
         for tick in 1..=801u32 {
             let held = if tick == 310 || tick == 350 {
@@ -660,7 +665,7 @@ mod tests {
         // FadeOut → Transition → FadeIn → ArrivalMove → Stop，$8F 结局电梯在
         // Transition 后直接进结局，FadeIn 不可达）：FadeIn（status 7）同样
         // 绕过 `SamusElevator` 的偶数帧门控，偶数帧仍应绘制 Samus。
-        let mut sim = Sim::new().expect("测试前置失败：起始房间内容未就绪");
+        let mut sim = test_sim().expect("测试前置失败：起始房间内容未就绪");
         for tick in 1..=800u32 {
             let held = if tick == 310 || tick == 350 {
                 Buttons {
@@ -752,7 +757,7 @@ mod tests {
     }
 
     fn boot_to_active_game() -> Sim {
-        let mut sim = Sim::new().expect("测试前置失败：起始房间内容未就绪");
+        let mut sim = test_sim().expect("测试前置失败：起始房间内容未就绪");
         for tick in 1..=801u32 {
             let held = if tick == 310 || tick == 350 {
                 Buttons {
@@ -830,7 +835,7 @@ mod tests {
             return;
         }
         let mut cache = HashMap::new();
-        let Some(title_sim) = Sim::new() else {
+        let Some(title_sim) = test_sim() else {
             return;
         };
         let (_, wide) = screen_view_wide(&title_sim, true, 384, &mut cache);

@@ -42,7 +42,7 @@
 
 ## 5. 恢复语义
 
-- `Sim::restore_snapshot(&SaveSnapshotV4)` 读取 `RoomState` 时使用内容包（已安装时）或旧资产 fallback；从快照恢复玩家/进度/事件/道具历史，并按当前房间重建敌人、门、电梯等瞬态系统（瞬态不持久化）。
+- `Sim::restore_snapshot(&SaveSnapshotV4)` 从已安装内容包读取 `RoomState`（旧 NES 资产 fallback 已于 2026-12-31 Task 6 删除；未安装内容包时无可用房间）；从快照恢复玩家/进度/事件/道具历史，并按当前房间重建敌人、门、电梯等瞬态系统（瞬态不持久化）。
 - `game-app::SimSession::restore_snapshot` 在 Sim 恢复成功后同步应用层字段：`progress.minimap`、能力/能量罐/导弹罐、`camera` 与 `map_open`（Sim 不拥有小地图/相机）。
 - 视口规范化：`scroll_x=0`、`scroll_y=0`、`display_page=0`、`direction=ScrollDirection::Left`、`scroll_blocks=[0;2]`（随后由门与滚屏逻辑重建）。
 - `game-app::SimSession::load_from` 在已安装内容包时先做 `validate_against` 校验，不可映射返回存储错误。

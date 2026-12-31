@@ -660,5 +660,7 @@ pub mod pack;
 pub mod render;
 pub mod samus; // 数据内容在 game-data（架构约束）——Samus 数据
 pub mod sound; // 数据内容在 game-data（架构约束）——音频数据
+#[cfg(feature = "test-support")]
+pub mod test_support;
 pub mod title;
 pub mod world; // 数据内容在 game-data（架构约束）——世界数据（world_map+room_data） // 数据内容在 game-data（架构约束）——渲染数据

@@ -810,6 +810,10 @@ pub fn apply_provisions(sim: &mut Sim, provisions: &[Provision], local_frame: u3
 mod tests {
 
     use super::*;
+    fn test_sim() -> Option<game_core::sim::Sim> {
+        crate::runner::ensure_content_pack().expect("内容包初始化失败");
+        game_core::sim::Sim::new()
+    }
     use crate::runner::{run_scripted_modern, run_scripted_modern_with_audio};
     use game_app::script::Script;
     use game_core::input::{Buttons, InputFrame};
@@ -890,7 +894,7 @@ mod tests {
             None,
         )
         .unwrap();
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
         let mut observer = obs;
         let mut events_at_351 = Vec::new();
         for frame in 1..=400u32 {
@@ -949,7 +953,7 @@ mod tests {
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
         let mut obs = ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, Some(&shots)).unwrap();
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         for frame in 1..=400u32 {
             let held = if frame == 310 || frame == 350 {
                 Buttons {
@@ -975,7 +979,7 @@ mod tests {
         let out2 = dir.join("impl2.jsonl");
         let shots2 = dir.join("shots2");
         let mut obs = ModernObserver::create(spec, mapping, "test", &sha, &out2, Some(&shots2)).unwrap();
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         for frame in 1..=400u32 {
             let held = if frame == 310 || frame == 350 {
                 Buttons {
@@ -1076,7 +1080,7 @@ mod tests {
         let mapping = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let sha = "0".repeat(64);
         let mut obs = ModernObserver::create(spec.clone(), mapping, "test", &sha, &out, None).unwrap();
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         for frame in 1..=400u32 {
             let held = if frame == 310 || frame == 350 {
                 Buttons {
@@ -1179,7 +1183,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         let early = vec![Provision {
             frame: 100,
             name: "health".into(),
@@ -1663,7 +1667,7 @@ mod tests {
             None,
         )
         .expect("S5 字段应被接受");
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
         let _ = sim.tick(&InputFrame {
             held: Buttons::none(),
             player2: Buttons::none(),
@@ -1710,7 +1714,7 @@ mod tests {
             None,
         )
         .expect("Task 12 字段应被接受");
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
         let _ = sim.tick(&InputFrame {
             held: Buttons::none(),
             player2: Buttons::none(),
@@ -1753,7 +1757,7 @@ mod tests {
             None,
         )
         .unwrap();
-        let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+        let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
         let _ = sim.tick(&InputFrame {
             held: Buttons::none(),
             player2: Buttons::none(),
@@ -1936,7 +1940,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         assert!(sim.player().is_none(), "开场尚无玩家");
         apply_provisions(
             &mut sim,
@@ -1975,7 +1979,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         assert!(sim.player().is_none(), "开场尚无玩家");
         for value in 0..=5u8 {
             let provisions = vec![Provision {
@@ -2039,7 +2043,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         for frame in 1..=801u32 {
             let held = if frame == 310 || frame == 350 {
                 Buttons {
@@ -2149,7 +2153,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         for frame in 1..=362u32 {
             let held = if frame == 310 || frame == 350 {
                 Buttons {
@@ -2182,7 +2186,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
-        let mut sim = Sim::new().unwrap();
+        let mut sim = test_sim().unwrap();
         for frame in 1..=362u32 {
             let held = if frame == 310 || frame == 350 {
                 Buttons {

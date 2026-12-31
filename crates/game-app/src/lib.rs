@@ -12,6 +12,22 @@ pub mod ui;
 pub mod view;
 
 pub use content::{install_content_pack_from_path, load_content_pack};
+
+/// 单元测试用：保证内容包已安装（经 `game-data` 测试夹具缓存；仅 `cfg(test)`）。
+#[cfg(test)]
+pub(crate) fn ensure_test_content_pack() {
+    use std::sync::OnceLock;
+    static INIT: OnceLock<()> = OnceLock::new();
+    INIT.get_or_init(|| {
+        if game_core::content::is_content_pack_installed() {
+            return;
+        }
+        let bundle = game_data::test_support::ensure_test_content_bundle()
+            .unwrap_or_else(|err| panic!("测试内容包准备失败：{err}"));
+        install_content_pack_from_path(&bundle).unwrap_or_else(|err| panic!("测试内容包安装失败：{err}"));
+    });
+}
+
 pub use driver::ModernDriver;
 pub use game_core::save::{
     check_slot, RunState, SaveError, SaveSnapshotV4, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,

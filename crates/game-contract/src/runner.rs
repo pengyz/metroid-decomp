@@ -21,7 +21,43 @@ fn screenshot_renderer(area: u8) -> io::Result<NesRenderer> {
     })
 }
 
+/// 保证当前进程已安装内容包。
+///
+/// 装配层/二进制入口在启动前通过 `--content PATH` 安装；单元测试经
+/// `game-data` 的测试夹具缓存安装。二者都不依赖旧 NES 房间解码回退。
+pub fn ensure_content_pack() -> io::Result<()> {
+    #[cfg(test)]
+    {
+        use std::sync::OnceLock;
+        static INIT: OnceLock<Result<(), String>> = OnceLock::new();
+        let result = INIT.get_or_init(|| {
+            if game_core::content::is_content_pack_installed() {
+                return Ok(());
+            }
+            let bundle = game_data::test_support::ensure_test_content_bundle()?;
+            game_app::install_content_pack_from_path(&bundle)
+                .map(|_| ())
+                .map_err(|err| err.to_string())
+        });
+        if let Err(err) = result {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("game-contract 内容包初始化失败：{err}"),
+            ));
+        }
+    }
+    if game_core::content::is_content_pack_installed() {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "game-contract 未安装内容包：请通过 --content PATH 安装（或由测试夹具先安装）",
+        ))
+    }
+}
+
 fn create_session() -> io::Result<SimSession> {
+    ensure_content_pack()?;
     let renderer = NesRenderer::new().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,

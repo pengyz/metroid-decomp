@@ -8,6 +8,20 @@ use game_core::input::{Buttons, InputFrame};
 use game_core::sim::Sim;
 use game_render::{MenuSelection, ScreenKind, ScreenView};
 
+fn ensure_test_content_pack() {
+    static INIT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    INIT.get_or_init(|| {
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
+        game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
+    });
+    game_contract::runner::ensure_content_pack().expect("内容包初始化失败");
+}
+
+fn test_sim() -> Option<Sim> {
+    ensure_test_content_pack();
+    Sim::new()
+}
+
 fn press(start: bool) -> InputFrame {
     InputFrame {
         held: Buttons {
@@ -23,7 +37,7 @@ fn title_standard_route_timeline_matches_fceux() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包");
+    let mut sim = test_sim().expect("Sim::new 需要资产包");
     let mut first_title = None;
     let mut fade_steps = Vec::new();
     let mut star_overrides = Vec::new();
@@ -72,7 +86,7 @@ fn title_start_standard_route_enters_game_after_confirm() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包");
+    let mut sim = test_sim().expect("Sim::new 需要资产包");
     let mut menu_frames = Vec::new();
     let mut cursor_frames = Vec::new();
     let mut entering_ticks = 0usize;
@@ -159,7 +173,7 @@ fn intro_tas_route_timeline_matches_fceux() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包");
+    let mut sim = test_sim().expect("Sim::new 需要资产包");
     sim.reset_soft();
     let anchors: [u32; 15] = [19, 20, 28, 29, 30, 31, 167, 168, 268, 358, 428, 467, 468, 469, 470];
     let mut seen = Vec::new();

@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn bin() -> &'static str {
@@ -15,6 +15,12 @@ fn temp_dir(tag: &str) -> PathBuf {
 
 fn run(args: &[&str]) -> Output {
     Command::new(bin()).args(args).output().unwrap()
+}
+
+/// 测试夹具缓存中的 dev 内容包目录，供显式 `--content` 使用。
+fn content_bundle() -> &'static Path {
+    static BUNDLE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BUNDLE.get_or_init(|| game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败"))
 }
 
 #[test]
@@ -35,6 +41,8 @@ fn headless_audio_writes_wav_and_log() {
     let script = dir.join("script.txt");
     fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
     let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
         "--headless",
         "--frames",
         "400",
@@ -68,11 +76,27 @@ fn headless_script_routes_p1_and_p2() {
     let dir = temp_dir("script");
     let script = dir.join("script.txt");
     fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
-    let out = run(&["--headless", "--frames", "400", "--script", script.to_str().unwrap()]);
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "400",
+        "--script",
+        script.to_str().unwrap(),
+    ]);
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     // P2 列同样被路由（无 P2 按键时为 NONE，不报错）。
     fs::write(&script, "310-311 START A\n330-331 NONE A+UP\n").unwrap();
-    let out2 = run(&["--headless", "--frames", "400", "--script", script.to_str().unwrap()]);
+    let out2 = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "400",
+        "--script",
+        script.to_str().unwrap(),
+    ]);
     assert!(
         out2.status.success(),
         "stderr={}",

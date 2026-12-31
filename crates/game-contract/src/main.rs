@@ -14,6 +14,7 @@ fn fail(msg: impl AsRef<str>) -> ! {
 
 fn main() {
     let mut headless = false;
+    let mut content_path: Option<String> = None;
     let mut script_path: Option<String> = None;
     let mut tas_sched_path: Option<String> = None;
     let mut frames: Option<u64> = None;
@@ -30,6 +31,7 @@ fn main() {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--headless" => headless = true,
+            "--content" => content_path = args.next(),
             "--script" => script_path = args.next(),
             "--tas-sched" => tas_sched_path = args.next(),
             "--frames" => {
@@ -79,6 +81,12 @@ fn main() {
         }
     }
     let _ = headless;
+
+    if let Some(content) = content_path.as_deref() {
+        if let Err(err) = game_app::install_content_pack_from_path(Path::new(content)) {
+            fail(format!("[content] 内容包加载失败：{err}"));
+        }
+    }
 
     if script_path.is_some() && tas_sched_path.is_some() {
         fail("--script 与 --tas-sched 只能二选一（两者都提供逐帧键形）");

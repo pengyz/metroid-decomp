@@ -9,3 +9,5 @@ description = "Metroid remake —— 游戏数据解析（四级数据链：room
 [features]
 # 提取器（ROM → 资产包）。只有 `pack-tool` 打开；运行期构建不启用。
 extract = []
+# 测试夹具准备（经外部 pack-tool 生成 dev 内容包缓存）；仅测试侧 dev-dependency 打开。
+test-support = []

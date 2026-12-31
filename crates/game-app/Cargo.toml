@@ -9,3 +9,6 @@ game-platform = { path = "../game-platform" }
 game-core = { path = "../game-core" }
 game-data = { path = "../game-data" }
 game-render = { path = "../game-render" }
+
+[dev-dependencies]
+game-data = { path = "../game-data", features = ["test-support"] }

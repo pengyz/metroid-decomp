@@ -8,5 +8,6 @@ pub mod build;
 pub mod convert;
 pub mod equivalence;
 pub mod graph;
+pub mod reference;
 pub use game_core::content::pack_format;
 pub mod source;

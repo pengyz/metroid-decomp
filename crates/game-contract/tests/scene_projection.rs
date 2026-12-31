@@ -8,6 +8,20 @@ use game_core::ScrollDirection;
 use game_render::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
 use game_render_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
 
+fn ensure_test_content_pack() {
+    static INIT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    INIT.get_or_init(|| {
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
+        game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
+    });
+    game_contract::runner::ensure_content_pack().expect("内容包初始化失败");
+}
+
+fn test_sim() -> Option<Sim> {
+    ensure_test_content_pack();
+    Sim::new()
+}
+
 fn press(start: bool) -> InputFrame {
     InputFrame {
         held: Buttons {
@@ -449,7 +463,7 @@ fn build_scene_uses_room_grid_and_player_sprite() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
     let mut projection = NesSceneProjection::new();
     // tick 0..17 为 boot 黑屏；标题首可见帧 f19 ← tick 18。
     let boot = project(&sim, &mut projection, false).0;
@@ -510,7 +524,7 @@ fn scene_projects_door_sprites_at_fixed_door_positions() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
     let mut projection = NesSceneProjection::new();
     let mut door_tiles = 0usize;
     let mut frames = 0u32;
@@ -604,7 +618,7 @@ fn scene_palette_tracks_room_request_over_persistent_state() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().unwrap();
+    let mut sim = test_sim().unwrap();
     for frame in 1..=362u32 {
         let input = if frame == 310 || frame == 350 {
             press(true)
@@ -624,7 +638,7 @@ fn scene_palette_uses_request_not_pending_and_persists() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().unwrap();
+    let mut sim = test_sim().unwrap();
     // 到达 Game 阶段（标准路线：tick 802 起）后再验证 gameplay 调色板请求语义。
     for frame in 1..=802u32 {
         let input = if frame == 310 || frame == 350 {
@@ -656,7 +670,7 @@ fn build_scene_uses_hud_projection_and_scrolled_view() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
     // 到达 Game 阶段（首 HUD 帧 f803 ← tick 802）后再验证 HUD/滚动投影。
     for frame in 1..=803u32 {
         let input = if frame == 310 || frame == 350 {
@@ -688,7 +702,7 @@ fn vertical_scroll_samus_sprite_uses_cross_nametable_offset() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
     for frame in 1..=800u32 {
         let input = if frame == 310 || frame == 350 {
             press(true)
@@ -752,7 +766,7 @@ fn game_app_view_matches_legacy_scene_builder() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
     for frame in 1..=400u32 {
         let input = if frame == 310 || frame == 350 {
             press(true)
@@ -782,7 +796,7 @@ fn projection_includes_sim_enemies_and_player_animation_frame() {
     if !game_data::assets::ensure_ready() {
         return;
     }
-    let mut sim = Sim::new().expect("Sim::new 需要资产包与起始房间内容");
+    let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
     for frame in 1..=400u32 {
         let input = if frame == 310 || frame == 350 {
             press(true)

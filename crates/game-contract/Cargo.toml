@@ -20,3 +20,7 @@ game-platform = { path = "../game-platform" }
 game-render = { path = "../game-render" }
 game-render-nes = { path = "../game-render-nes" }
 game-core = { path = "../game-core" }
+
+[dev-dependencies]
+game-data = { path = "../game-data", features = ["test-support"] }
+

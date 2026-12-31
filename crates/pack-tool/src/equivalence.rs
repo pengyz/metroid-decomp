@@ -1,8 +1,8 @@
 //! Task 4 `content-equivalence`：NES 旧解码路径与 Task 3 `ContentPack` 转换器的字段级等价证明。
 //!
 //! 参考侧（D_nes）独立地从 `game-data::assets` 与原始房间/结构流过扫描重算：
-//! tile/palette 网格由本模块独立解码，旧 `room::RoomState::load` 仅用于对象/特项交叉校验；对象顺序与 `raw_record_index`
-//! 由本模块独立的 `parse_room` 对象段扫描得出，并逐项与 `RoomState` 字段交叉校验。
+//! tile/palette 网格与特项由本模块独立解码；对象顺序与 `raw_record_index`
+//! 由本模块独立的 `parse_room` 对象段扫描得出，并与离线 `reference` 旧模板解码交叉校验。
 //! 比较覆盖 5 区域 × 32×32 地图格、193 房间定义、实例与逐格特项、门/电梯/开放边、
 //! 区域头、资产表与转换报告数值统计；`notes` 为人类可读日志，不参与等价比较。
 //!
@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::reference::{decode_door_info, decode_elevator_info};
 use game_core::content::{
     AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
     DoorEdge, DoorTemplate, ElevatorEdge, ElevatorRecord, EnemySpawn, OpenEdge, PipeBugHoleSpawn, PowerUpSpawn,
@@ -17,8 +18,7 @@ use game_core::content::{
     TourianSpawn, UnresolvedReason, CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
 };
 use game_core::hash::sha256_hex;
-use game_core::room::{decode_door_info, RoomSpecialSpawn, RoomState, RoomTourianItem};
-use game_core::{AreaId, DoorKind, DoorSide, ElevatorDestination, RoomKey, ScrollDirection, StatueKind};
+use game_core::{AreaId, DoorKind, DoorSide, ElevatorDestination, ItemKind, RoomKey, ScrollDirection, StatueKind};
 use game_data::area::items::SpecialItem;
 use game_data::assets;
 
@@ -243,104 +243,68 @@ fn independent_room_objects(area: u8, room: u8) -> Result<(Vec<RoomObject>, Obje
     Ok((objects, summary))
 }
 
-fn check_objects_against_state(
-    state: &RoomState,
+fn check_objects_against_reference(
+    old_objects: &[RoomObject],
     objects: &[RoomObject],
     object_door_count: usize,
     area: u8,
     room: u8,
 ) -> Result<(), String> {
-    let enemies: Vec<&EnemySpawn> = objects
-        .iter()
-        .filter_map(|object| match object {
-            RoomObject::Enemy(spawn) => Some(spawn),
-            _ => None,
-        })
-        .collect();
-    let pipe_bugs: Vec<&PipeBugHoleSpawn> = objects
-        .iter()
-        .filter_map(|object| match object {
-            RoomObject::PipeBugHole(spawn) => Some(spawn),
-            _ => None,
-        })
-        .collect();
-    let statues: Vec<&StatueSpawn> = objects
-        .iter()
-        .filter_map(|object| match object {
-            RoomObject::Statue(spawn) => Some(spawn),
-            _ => None,
-        })
-        .collect();
-    let doors: Vec<&DoorTemplate> = objects
-        .iter()
-        .filter_map(|object| match object {
-            RoomObject::Door(door) => Some(door),
-            _ => None,
-        })
-        .collect();
-    if enemies.len() != state.enemies.len() {
+    fn enemies(objects: &[RoomObject]) -> Vec<&EnemySpawn> {
+        objects
+            .iter()
+            .filter_map(|object| match object {
+                RoomObject::Enemy(spawn) => Some(spawn),
+                _ => None,
+            })
+            .collect()
+    }
+    fn pipe_bugs(objects: &[RoomObject]) -> Vec<&PipeBugHoleSpawn> {
+        objects
+            .iter()
+            .filter_map(|object| match object {
+                RoomObject::PipeBugHole(spawn) => Some(spawn),
+                _ => None,
+            })
+            .collect()
+    }
+    fn statues(objects: &[RoomObject]) -> Vec<&StatueSpawn> {
+        objects
+            .iter()
+            .filter_map(|object| match object {
+                RoomObject::Statue(spawn) => Some(spawn),
+                _ => None,
+            })
+            .collect()
+    }
+    fn doors(objects: &[RoomObject]) -> Vec<&DoorTemplate> {
+        objects
+            .iter()
+            .filter_map(|object| match object {
+                RoomObject::Door(door) => Some(door),
+                _ => None,
+            })
+            .collect()
+    }
+    if enemies(objects) != enemies(old_objects) {
+        return Err(format!("区域 {area} 房间 {room}: 独立扫描敌记录与旧模板不一致"));
+    }
+    if pipe_bugs(objects) != pipe_bugs(old_objects) {
+        return Err(format!("区域 {area} 房间 {room}: 独立扫描管道虫记录与旧模板不一致"));
+    }
+    if statues(objects) != statues(old_objects) {
+        return Err(format!("区域 {area} 房间 {room}: 独立扫描雕像与旧模板不一致"));
+    }
+    let scanned_doors = doors(objects);
+    if scanned_doors.len() != object_door_count {
         return Err(format!(
-            "区域 {area} 房间 {room}: 独立扫描敌人数 {} != RoomState.enemies {}",
-            enemies.len(),
-            state.enemies.len()
+            "区域 {area} 房间 {room}: 对象段门数 scanned={} 与旧模板门数 {} 不一致",
+            scanned_doors.len(),
+            object_door_count
         ));
     }
-    for (spawn, record) in enemies.iter().zip(state.enemies.iter()) {
-        if spawn.slot != record.slot
-            || spawn.enemy_type != record.enemy_type
-            || spawn.special_attributes != record.special_attributes
-            || spawn.pixel_y != i32::from(record.y)
-            || spawn.pixel_x != i32::from(record.x)
-        {
-            return Err(format!(
-                "区域 {area} 房间 {room}: 独立扫描敌记录与 RoomState.enemies 不一致"
-            ));
-        }
-    }
-    if pipe_bugs.len() != state.pipe_bug_holes.len() {
-        return Err(format!(
-            "区域 {area} 房间 {room}: 独立扫描管道虫 {} != RoomState.pipe_bug_holes {}",
-            pipe_bugs.len(),
-            state.pipe_bug_holes.len()
-        ));
-    }
-    for (spawn, record) in pipe_bugs.iter().zip(state.pipe_bug_holes.iter()) {
-        if spawn.enemy_slot != record.enemy_slot
-            || spawn.enemy_type != record.enemy_type
-            || spawn.pixel_y != i32::from(record.y)
-            || spawn.pixel_x != i32::from(record.x)
-        {
-            return Err(format!(
-                "区域 {area} 房间 {room}: 独立扫描管道虫记录与 RoomState.pipe_bug_holes 不一致"
-            ));
-        }
-    }
-    if statues.len() != state.statues.len() {
-        return Err(format!(
-            "区域 {area} 房间 {room}: 独立扫描雕像 {} != RoomState.statues {}",
-            statues.len(),
-            state.statues.len()
-        ));
-    }
-    for (spawn, record) in statues.iter().zip(state.statues.iter()) {
-        if spawn.kind != record.kind {
-            return Err(format!(
-                "区域 {area} 房间 {room}: 独立扫描雕像类型与 RoomState.statues 不一致"
-            ));
-        }
-    }
-    if doors.len() != object_door_count || state.doors.len() < object_door_count {
-        return Err(format!(
-            "区域 {area} 房间 {room}: 对象段门数 scanned={} / count={} 与 RoomState.doors={} 不一致",
-            doors.len(),
-            object_door_count,
-            state.doors.len()
-        ));
-    }
-    for (door, record) in doors.iter().zip(state.doors.iter()) {
-        if door.side != record.side || door.lock_kind != record.kind {
-            return Err(format!("区域 {area} 房间 {room}: 独立扫描门与 RoomState.doors 不一致"));
-        }
+    if scanned_doors != doors(old_objects) {
+        return Err(format!("区域 {area} 房间 {room}: 独立扫描门与旧模板不一致"));
     }
     Ok(())
 }
@@ -380,9 +344,9 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
                     "区域 {raw_area} 房间 {room_raw}: 对象段出现 kind4 电梯记录，转换器当前未覆盖"
                 ));
             }
-            let check = RoomState::load(raw_area, room_raw, 0, 0, ScrollDirection::Right)
-                .ok_or_else(|| format!("参考 RoomState::load 失败：区域 {raw_area} 房间 {room_raw}"))?;
-            check_objects_against_state(&check, &objects, summary.object_door_count, raw_area, room_raw)?;
+            let old_objects = crate::reference::template_objects(raw_area, room_raw)
+                .ok_or_else(|| format!("旧模板解码失败：区域 {raw_area} 房间 {room_raw}"))?;
+            check_objects_against_reference(&old_objects, &objects, summary.object_door_count, raw_area, room_raw)?;
             room_objects.push(objects);
             room_object_door_counts.push(summary.object_door_count);
         }
@@ -611,113 +575,74 @@ fn reference_specials(
     room: u8,
     map_x: u8,
     map_y: u8,
-    object_door_count: usize,
+    _object_door_count: usize,
 ) -> Result<CellSpecials, String> {
-    let state = RoomState::load(area, room, map_x, map_y, ScrollDirection::Up)
-        .ok_or_else(|| format!("参考 RoomState::load 失败：区域 {area} 房间 {room} 格 ({map_x},{map_y})"))?;
     let mut specials = CellSpecials::default();
-    for record in &state.special_items {
-        specials.power_ups.push(PowerUpSpawn {
-            kind: record.kind,
-            pixel_x: i32::from(record.x),
-            pixel_y: i32::from(record.y),
-        });
+    for (index, item) in items.iter().enumerate() {
+        if item.map_x != map_x || item.map_y != map_y {
+            continue;
+        }
+        match item.item_type & 15 {
+            1 => specials.special_spawns.push(SpecialSpawn::MapEnemy {
+                slot: (item.item_type & 240) >> 4,
+                enemy_type: item.args[0],
+                position: item.args[1],
+            }),
+            2 => {
+                if let Some(kind) = ItemKind::try_from_u8(item.args[0]) {
+                    let pos = item.args[1];
+                    specials.power_ups.push(PowerUpSpawn {
+                        kind,
+                        pixel_x: i32::from(((pos & 15) << 4) | 8),
+                        pixel_y: i32::from((pos & 240) | 8),
+                    });
+                }
+            }
+            3 => specials.special_spawns.push(SpecialSpawn::Mellows),
+            4 => {
+                let raw_type = item.args[0];
+                let decoded = decode_elevator_info(raw_type);
+                specials.elevators.push(ElevatorRecord {
+                    raw_type,
+                    upward: decoded.upward,
+                    destination: decoded.destination,
+                    raw_record_index: index as u32,
+                });
+            }
+            5 => {
+                let byte = item.args[0];
+                specials.tourian.push(TourianSpawn::Cannon {
+                    instruction_list: item.item_type >> 4,
+                    pixel_x: i32::from((byte << 4) | 7),
+                    pixel_y: i32::from((byte & 240) | 7),
+                });
+            }
+            6 => specials.tourian.push(TourianSpawn::MotherBrain),
+            7 => specials.tourian.push(TourianSpawn::Zebetite {
+                slot: (item.item_type & 240) >> 4,
+            }),
+            8 => specials.tourian.push(TourianSpawn::RinkaSpawner {
+                spawner: item.item_type >> 4,
+            }),
+            9 => {
+                let door = decode_door_info(item.args[0]);
+                let pixel_x = match door.side {
+                    DoorSide::Left => DOOR_LEFT_PIXEL_X,
+                    DoorSide::Right => DOOR_RIGHT_PIXEL_X,
+                };
+                specials.special_doors.push(DoorTemplate {
+                    side: door.side,
+                    lock_kind: door.kind,
+                    pixel_x,
+                    pixel_y: DOOR_PIXEL_Y,
+                    raw_record_index: index as u32,
+                });
+            }
+            10 => specials.palette_change = true,
+            _ => {}
+        }
     }
-    for spawn in &state.special_spawns {
-        specials.special_spawns.push(match *spawn {
-            RoomSpecialSpawn::Mellows => SpecialSpawn::Mellows,
-            RoomSpecialSpawn::MapEnemy {
-                slot,
-                enemy_type,
-                position,
-            } => SpecialSpawn::MapEnemy {
-                slot,
-                enemy_type,
-                position,
-            },
-        });
-    }
-    for item in &state.tourian_items {
-        specials.tourian.push(match *item {
-            RoomTourianItem::Cannon {
-                instruction_list, y, x, ..
-            } => TourianSpawn::Cannon {
-                instruction_list,
-                pixel_x: i32::from(x),
-                pixel_y: i32::from(y),
-            },
-            RoomTourianItem::MotherBrain { .. } => TourianSpawn::MotherBrain,
-            RoomTourianItem::Zebetite { slot, .. } => TourianSpawn::Zebetite { slot },
-            RoomTourianItem::RinkaSpawner { spawner, .. } => TourianSpawn::RinkaSpawner { spawner },
-        });
-    }
-    specials.palette_change = state.palette_change.is_some();
-    if state.doors.len() < object_door_count {
-        return Err(format!(
-            "区域 {area} 房间 {room} 格 ({map_x},{map_y}): RoomState.doors 长度 {} 小于对象段门数 {object_door_count}",
-            state.doors.len()
-        ));
-    }
-    let item_door_indices: Vec<u32> = items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| item.map_x == map_x && item.map_y == map_y && item.item_type & 15 == 9)
-        .map(|(index, _)| index as u32)
-        .collect();
-    let special_doors = &state.doors[object_door_count..];
-    if special_doors.len() != item_door_indices.len() {
-        return Err(format!(
-            "区域 {area} 房间 {room} 格 ({map_x},{map_y}): 特项门数 {} != RoomState 特项门数 {}",
-            item_door_indices.len(),
-            special_doors.len()
-        ));
-    }
-    for (door, raw_record_index) in special_doors.iter().zip(item_door_indices.iter()) {
-        let pixel_x = match door.side {
-            DoorSide::Left => DOOR_LEFT_PIXEL_X,
-            DoorSide::Right => DOOR_RIGHT_PIXEL_X,
-        };
-        specials.special_doors.push(DoorTemplate {
-            side: door.side,
-            lock_kind: door.kind,
-            pixel_x,
-            pixel_y: DOOR_PIXEL_Y,
-            raw_record_index: *raw_record_index,
-        });
-    }
-    if state.elevators.len() != state.elevator_types.len() {
-        return Err(format!(
-            "区域 {area} 房间 {room} 格 ({map_x},{map_y}): RoomState 电梯 {} / 原始类型 {} 长度不一致",
-            state.elevators.len(),
-            state.elevator_types.len()
-        ));
-    }
-    let item_elevator_indices: Vec<u32> = items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| item.map_x == map_x && item.map_y == map_y && item.item_type & 15 == 4)
-        .map(|(index, _)| index as u32)
-        .collect();
-    if state.elevators.len() != item_elevator_indices.len() {
-        return Err(format!(
-            "区域 {area} 房间 {room} 格 ({map_x},{map_y}): 特项电梯数 {} != RoomState 电梯数 {}",
-            item_elevator_indices.len(),
-            state.elevators.len()
-        ));
-    }
-    for ((elevator, raw_type), raw_record_index) in state
-        .elevators
-        .iter()
-        .zip(state.elevator_types.iter())
-        .zip(item_elevator_indices.iter())
-    {
-        specials.elevators.push(ElevatorRecord {
-            raw_type: *raw_type,
-            upward: elevator.upward,
-            destination: elevator.destination,
-            raw_record_index: *raw_record_index,
-        });
-    }
+    let _ = (area, room);
     Ok(specials)
 }
 

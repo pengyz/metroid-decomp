@@ -191,7 +191,7 @@ data/content/
 
 ## 11. 落地记录（2026-12-31，Task 5/6）
 
-- **Task 5A**：`content::runtime` 安装/校验/清理 + `content::pack_format` 迁入 game-core；`--content dev|pak` 启动装载；`RoomState::load`/`load_room_layout`/地图/区域/滚屏/敌人伤害在已装内容包时走新内容模型（过渡期旧资产 fallback）；`serde`/`serde_json` 必需依赖；`game-core/tests/runtime_pack.rs` 3 项集成测试。
+- **Task 5A**：`content::runtime` 安装/校验/清理 + `content::pack_format` 迁入 game-core；`--content dev|pak` 启动装载；`RoomState::load`/`load_room_layout`/地图/区域/滚屏/敌人伤害在已装内容包时走新内容模型（过渡期旧资产 fallback）；`serde`/`serde_json` 必需依赖；`game-core/tests/runtime_pack.rs` 3 项集成测试。【2026-12-31 Task 6 更正】过渡期旧资产 fallback 已删除：`RoomState::load`/`load_room_layout` 仅读已安装内容包，旧 NES 房间参考解码只保留在 `crates/pack-tool/src/reference.rs`（测试/转换参考）。
 - **Task 5B**：删除 `ModernRules`/`modern_rules`/`--modern-actions` 双路径，现代动作（下蹲/斜向瞄准/空中向下）无条件生效；删除 NES down-roll 旧测并重建滚球进入用例。
 - **Task 5C**：`data/content/frames/samus_modern.json`（208 帧/1458 元素）；`game-render` 导出帧表类型，`SceneView.content` 携带 `ContentPack`；render-nes 由帧表驱动（pose/aim/shot/53/0xF7/34 选择条件保留，`ARM_TILES` 由导出器展开），frame 7 基准不镜像/手臂镜像，帧表需资产 6 精灵页登记否则回退 NES；等价测试与自包含导出器。
 - **Task 5D**：`SaveSnapshotV4`（schema=4，content_schema_version，删除 NES viewport 页/scroll 字段，minimap 8×32×u32），V1–V3 读入迁移 + `validate_against(&ContentPack)`（`UnsupportedContentSchema`/`UnknownRoom`/`RoomCellMismatch`），5 区/电梯/存档点迁移用例基线 + 内容包加载集成测试。

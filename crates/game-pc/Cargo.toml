@@ -14,3 +14,6 @@ game-audio-apu = { path = "../game-audio-apu" }
 game-platform = { path = "../game-platform" }
 game-render-nes = { path = "../game-render-nes" }
 game-shell-pc = { path = "../game-shell/game-shell-pc" }
+
+[dev-dependencies]
+game-data = { path = "../game-data", features = ["test-support"] }

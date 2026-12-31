@@ -13,3 +13,6 @@ serde_json = "1.0"
 
 [lib]
 name = "game_core"
+
+[dev-dependencies]
+game-data = { path = "../game-data", features = ["test-support"] }

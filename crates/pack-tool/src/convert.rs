@@ -3,19 +3,19 @@
 //! 输入为已就绪的 `game-data` 资产包（ROM 解码结果）；输出为
 //! `game_core::content::ContentPack`（纯值模型，不接入运行时）。
 //! `game-data` 保持独立（不依赖 `game-core`）；本工具同时消费两边的公共 API。
-//! 旧解码路径（`content::load_room_layout` / `room::RoomState::load`）保留作
-//! Task 4 等价证明的参考。
+//! 转换器读取 NES 内容的旧参考解码位于本 crate 的 `reference` 模块（仅离线工具使用；
+//! 运行时 `game-core` 不依赖）。
 
 use crate::graph::build_room_graph;
 pub use crate::graph::{door_target, is_legacy_quirk_elevator, make_door_edge, resolve_cell_target};
+use crate::reference::{decode_door_info, decode_elevator_info, template_objects, tile_layout};
 #[cfg(test)]
 use game_core::content::UnresolvedReason;
 use game_core::content::{
-    self, AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
+    AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
     DoorTemplate, ElevatorRecord, PowerUpSpawn, RoomCellRef, RoomDefinition, RoomInstance, RoomType, SpecialSpawn,
     TileCell, TourianSpawn, CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
 };
-use game_core::room::{decode_door_info, decode_elevator_info};
 use game_core::{AreaId, DoorSide, ItemKind, RoomKey};
 use game_data::area::items::SpecialItem;
 use game_data::assets;
@@ -103,15 +103,15 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
         });
         for room_index in 0..room_count {
             let room_u8 = u8::try_from(room_index).map_err(|_| format!("区域 {raw}: 房间数 {room_count} 超出 u8"))?;
-            let layout = content::load_room_layout(raw, room_u8)
-                .ok_or_else(|| format!("区域 {raw} 房间 {room_u8}: load_room_layout 失败"))?;
+            let layout =
+                tile_layout(raw, room_u8).ok_or_else(|| format!("区域 {raw} 房间 {room_u8}: 旧房间布局解码失败"))?;
             let tiles = layout
                 .cells
                 .iter()
                 .map(|cell| TileCell::new(cell.tile.tile, cell.tile.palette, cell.passable))
                 .collect();
-            let objects = game_core::room::room_template_objects(raw, room_u8)
-                .ok_or_else(|| format!("区域 {raw} 房间 {room_u8}: room_template_objects 失败"))?;
+            let objects = template_objects(raw, room_u8)
+                .ok_or_else(|| format!("区域 {raw} 房间 {room_u8}: 旧房间对象模板解码失败"))?;
             let room_type = if room_u8 == start_raw {
                 RoomType::Start
             } else {

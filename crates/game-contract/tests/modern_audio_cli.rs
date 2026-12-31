@@ -8,8 +8,11 @@ fn modern_cli_accepts_audio_dump_and_log() {
     let log = std::env::temp_dir().join(format!("{stem}.jsonl"));
     let _ = std::fs::remove_file(&wav);
     let _ = std::fs::remove_file(&log);
+    let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
     let output = Command::new(bin)
         .args([
+            "--content",
+            bundle.to_str().expect("内容包路径不是 UTF-8"),
             "--headless",
             "--frames",
             "3",
