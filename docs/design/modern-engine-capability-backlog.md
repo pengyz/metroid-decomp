@@ -93,3 +93,11 @@
 ## 10. 待实现项（暂缓）
 
 - **现代化地图（16px/格 房间语义、三态配色、区域名/道具/地图房/Boss 房/电梯房/存档房/恢复房标记、HUD/暂停地图）**：方案见 [2026-12-30-modern-map-16px.md](../superpowers/plans/2026-12-30-modern-map-16px.md)。2026-12-30 用户 m46965 裁定先记录为待实现项；待去 NES 保真语义迁移（[2026-12-30-de-nes-fidelity.md](../superpowers/plans/2026-12-30-de-nes-fidelity.md)）完成后再排期实施。
+
+## 11. 残余旧 NES 资产表读取债务（2026-12-31 Task 6 切片 7 登记）
+
+`game-core` 房间流解码已迁出并删除旧 fallback，但以下生产路径仍直接读取 `game-data::assets` 的旧 NES 解析表（非 ContentPack）；去 NES 保真目标下需在后续内容/资产管线切片迁移到 ContentPack 资产或现代数据表：
+- `crates/game-core/src/hud.rs:73-78`（`data_display_tbl`）、`crates/game-core/src/sim/password.rs:311-315`（`item_data_at`）、`crates/game-core/src/door.rs:723`（`sprite_data`）、`crates/game-core/src/elevator.rs:160`（`area_pal_toggle`）、`crates/game-core/src/statues.rs:151`（`background_tile_pattern`）；
+- 以及 `sound`/`projectile`/`tourian`/`collision`/`hud`/`password`/`sim` 等模块中仍存在的事件/音效/精灵/区域表旧读取（`grep -rn "game_data::assets" crates/game-core/src` 为准）。
+
+这些读取不阻塞 Task 6 的房间/地图/区域/视口/载房窗口从 ContentPack 读取；测试 `sim/tests/mod.rs::item_id_from_data` 随该债务继续使用旧表。
