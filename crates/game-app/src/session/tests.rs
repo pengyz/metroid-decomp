@@ -730,6 +730,7 @@ fn paused_map_toggle_routes_start_and_only_toggles_while_paused() {
 
     assert!(session.restore_snapshot(&snapshot_with_full_player(true, 2)));
     assert_eq!(session.activity(), Activity::Paused);
+    session.set_map_overlay_enabled(true);
     session.toggle_map();
     assert_eq!(session.activity(), Activity::Map);
     assert!(session.map_open());
@@ -752,6 +753,7 @@ fn session_game_mode_tracks_title_game_pause_and_map() {
     assert_eq!(session.game_mode(), GameMode::Title);
     assert!(session.restore_snapshot(&snapshot_with_full_player(true, 2)));
     assert_eq!(session.game_mode(), GameMode::Pause);
+    session.set_map_overlay_enabled(true);
     session.toggle_map();
     assert_eq!(session.game_mode(), GameMode::Map);
     assert!(session.activity().is_map());
@@ -1160,29 +1162,74 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
     let Some(mut session) = test_session() else {
         return;
     };
-    assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
-    let texts = |session: &SimSession| -> Vec<String> {
-        session
-            .scene_overlays()
-            .into_iter()
+    let texts = |overlays: &[Overlay]| -> Vec<String> {
+        overlays
+            .iter()
             .filter_map(|overlay| match overlay {
-                Overlay::Text(text) => Some(text.text),
+                Overlay::Text(text) => Some(text.text.clone()),
                 Overlay::Rect(_) => None,
             })
             .collect()
     };
-    assert!(!texts(&session).iter().any(|text| text == "PAUSED"));
+    assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
+    assert!(!texts(&session.scene_overlays()).iter().any(|text| text == "PAUSED"));
 
     assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
-    let paused = texts(&session);
+    let paused_overlays = session.scene_overlays();
+    let paused = texts(&paused_overlays);
     assert!(paused.iter().any(|text| text == "PAUSED"));
     assert!(paused.iter().any(|text| text == "ENTER RESUME  F5 SAVE  F9 LOAD"));
+    // 暂停暗底位于 minimap/其它叠加之后、PAUSED 文本之前。
+    let backdrop_index = paused_overlays
+        .iter()
+        .position(|overlay| {
+            matches!(
+                overlay,
+                Overlay::Rect(rect) if (rect.x, rect.y, rect.width, rect.height) == (0, 0, 256, 224)
+            )
+        })
+        .expect("pause backdrop");
+    let title_index = paused_overlays
+        .iter()
+        .position(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "PAUSED"))
+        .expect("paused title");
+    assert!(title_index > backdrop_index);
 
+    // 存档反馈绘制在暂停叠加层之上。
+    session.notify_saved();
+    let with_feedback = session.scene_overlays();
+    let title_index = with_feedback
+        .iter()
+        .position(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "PAUSED"))
+        .expect("paused title");
+    let feedback_index = with_feedback
+        .iter()
+        .position(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "SAVED"))
+        .expect("save feedback");
+    assert!(feedback_index > title_index);
+
+    // 重绑定后的键名标签会出现在提示里。
+    session.set_pause_key_hints(crate::ui::PauseKeyHints {
+        resume: "Space".to_owned(),
+        save: "F6".to_owned(),
+        load: "F7".to_owned(),
+    });
+    let rebound = texts(&session.scene_overlays());
+    assert!(rebound.iter().any(|text| text == "SPACE RESUME  F6 SAVE  F7 LOAD"));
+
+    // 暂停地图（需启用地图叠加）接管，不显示 PAUSED。
     session.set_map_overlay_enabled(true);
     session.toggle_map();
-    let mapped = texts(&session);
+    let mapped = texts(&session.scene_overlays());
     assert!(mapped.iter().any(|text| text == "PAUSE MAP"));
     assert!(!mapped.iter().any(|text| text == "PAUSED"));
+
+    // 关闭地图后回到 Paused；按开始键恢复游戏，暂停叠加层消失。
+    session.toggle_map();
+    assert!(texts(&session.scene_overlays()).iter().any(|text| text == "PAUSED"));
+    session.step_pad(PadState::START, 0);
+    assert!(!session.sim().paused());
+    assert!(!texts(&session.scene_overlays()).iter().any(|text| text == "PAUSED"));
 }
 
 fn area_banner_text(session: &SimSession) -> Option<String> {

@@ -43,7 +43,7 @@ pub use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, I
 pub use game_core::{AreaId, MapCell, Minimap, ModernInput, RoomKey};
 pub use game_render::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 pub use session::{buttons_from_pad_bits, input_from_pads, SimSession};
-pub use ui::{MapOverlay, SaveFeedback, SaveFeedbackKind};
+pub use ui::{MapOverlay, PauseKeyHints, SaveFeedback, SaveFeedbackKind};
 
 #[cfg(test)]
 mod tests {

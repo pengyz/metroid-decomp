@@ -17,8 +17,8 @@ use std::path::Path;
 
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
 use game_app::{
-    check_slot, crop_visible_rgb, MapOverlay, ModernInput, SaveError, SaveStorage, SimSession, ViewportGeometry,
-    NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
+    check_slot, crop_visible_rgb, MapOverlay, ModernInput, PauseKeyHints, SaveError, SaveStorage, SimSession,
+    ViewportGeometry, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
@@ -565,6 +565,14 @@ impl SaveStorage for FileSaveStorage {
     }
 }
 
+fn pause_key_hints(config: &InputConfig) -> PauseKeyHints {
+    PauseKeyHints {
+        resume: config.bindings.start.clone(),
+        save: config.bindings.save.clone(),
+        load: config.bindings.load.clone(),
+    }
+}
+
 fn run_window(
     scale: usize,
     fps: u32,
@@ -576,6 +584,7 @@ fn run_window(
     save_dir: std::path::PathBuf,
     save_slot: u8,
     bindings: CompiledInputBindings,
+    pause_hints: PauseKeyHints,
     borderless: bool,
     topmost: bool,
 ) -> io::Result<()> {
@@ -585,6 +594,7 @@ fn run_window(
     let mut session = create_session()?;
     session.set_viewport(viewport);
     session.set_map_overlay_enabled(map_overlay.enabled);
+    session.set_pause_key_hints(pause_hints);
     #[cfg(target_os = "linux")]
     if topmost {
         eprintln!("[window] --topmost 在 Linux/minifb 0.27 下不生效（仅 Windows/macOS 支持）；继续运行");
@@ -760,6 +770,7 @@ fn main() {
             args.save_dir,
             args.save_slot,
             bindings,
+            pause_key_hints(&input_config),
             args.borderless,
             args.topmost,
         )
@@ -811,6 +822,21 @@ mod tests {
         let opts = window_options(defaults.borderless, defaults.topmost);
         assert!(!opts.borderless);
         assert!(!opts.topmost);
+    }
+
+    #[test]
+    fn pause_key_hints_follow_rebound_bindings() {
+        let mut config = InputConfig::default();
+        apply_rebinds(
+            &mut config,
+            &["start=Space".to_string(), "save=F6".to_string(), "load=F7".to_string()],
+        )
+        .expect("合法重绑定应成功");
+        let hints = pause_key_hints(&config);
+        assert_eq!(hints.resume, "Space");
+        assert_eq!(hints.save, "F6");
+        assert_eq!(hints.load, "F7");
+        assert_eq!(hints.hint_text(), "SPACE RESUME  F6 SAVE  F7 LOAD");
     }
 
     #[test]

@@ -52,7 +52,11 @@ impl SimSession {
             }
         }
         if self.activity().is_paused() && !(self.map_overlay_enabled && self.activity().is_map()) {
-            overlays.extend(pause_overlays(self.viewport.width, self.viewport.height));
+            overlays.extend(pause_overlays(
+                self.viewport.width,
+                self.viewport.height,
+                &self.pause_hints,
+            ));
         }
         if let Some(feedback) = self.save_feedback.as_ref() {
             overlays.extend(save_feedback_overlays(feedback));

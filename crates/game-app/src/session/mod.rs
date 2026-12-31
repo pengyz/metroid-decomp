@@ -14,7 +14,7 @@ use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
 
-use crate::ui::{route_pad_input, AreaBanner, SaveFeedback};
+use crate::ui::{route_pad_input, AreaBanner, PauseKeyHints, SaveFeedback};
 use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
 
 mod render;
@@ -64,6 +64,7 @@ pub struct SimSession {
     save_feedback: Option<SaveFeedback>,
     area_banner: Option<AreaBanner>,
     last_area: u8,
+    pause_hints: PauseKeyHints,
     world_page_cache: HashMap<(u8, u8, u8), Option<PageGrid>>,
 }
 
@@ -108,6 +109,7 @@ impl SimSession {
             save_feedback: None,
             area_banner: None,
             last_area,
+            pause_hints: PauseKeyHints::default(),
             world_page_cache: HashMap::new(),
         }
     }
@@ -233,6 +235,16 @@ impl SimSession {
         self.activity_for_input()
     }
 
+    /// 暂停菜单提示所用的键名标签（由组合根按重绑定后的输入配置注入）。
+    pub fn set_pause_key_hints(&mut self, hints: PauseKeyHints) {
+        self.pause_hints = hints;
+    }
+
+    /// 当前暂停菜单提示键名。
+    pub fn pause_key_hints(&self) -> &PauseKeyHints {
+        &self.pause_hints
+    }
+
     fn activity_for_input(&self) -> Activity {
         self.game_mode().activity()
     }
@@ -244,7 +256,7 @@ impl SimSession {
 
     /// 暂停中切换大地图（仅在暂停态生效；非暂停/过渡态忽略）。
     pub fn toggle_map(&mut self) {
-        if self.activity_for_input().is_paused() {
+        if self.map_overlay_enabled && self.activity_for_input().is_paused() {
             self.map_open = !self.map_open;
         }
     }

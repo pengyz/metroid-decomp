@@ -47,7 +47,7 @@
 | **2026-12-31 切片 12 已落地（部分）**：`game-app` 暂停地图叠加 `"PAUSE MAP"` 文本标签，存档/读档反馈叠加 `"SAVED"`/`"LOADED"`/`"FAILED"` 文本标签（颜色与反馈色一致）；NES 诊断后端仍忽略文本 | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 15 已落地（部分）**：`game-app` 进入新区域显示区域名横幅（`AreaBanner`，`AreaDefinition.name`，180 帧/约 3 秒，视口上部 `TextOverlay`），计时在 `SimSession` 应用层，不污染 sim tick | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 16 已落地（部分）**：`game-app` 现代 HUD 文本读数（`hud_text_overlays(energy, missiles)`，视口左下 `ENERGY {n}`/`MISSILES {nn}`，暂停/地图隐藏） | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
-| **2027-01-01 切片 18 已落地（部分）**：`game-app` 暂停叠加层（`pause_overlays`：全屏暗底、居中 `PAUSED` 与 `ENTER RESUME  F5 SAVE  F9 LOAD` 提示；暂停时显示，暂停大地图打开时由 `pause_map_overlays` 接管） | 仍缺菜单/设置/完整 HUD/UI 状态机与真实地图数据 |
+| **2027-01-01 切片 18 已落地（部分）**：`game-app` 暂停叠加层（`pause_overlays`：全屏暗底、居中 `PAUSED` 与由 `PauseKeyHints` 生成的操作提示，键名随 `--rebind`/配置更新；暂停时显示，仅 `map_overlay_enabled && activity().is_map()` 时由 `pause_map_overlays` 接管；`toggle_map` 在未启用地图叠加时拒绝切换） | 仍缺菜单/设置/完整 HUD/UI 状态机与真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
 
 ## 4. 音频

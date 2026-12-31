@@ -118,11 +118,45 @@ pub fn area_banner_overlays(banner: &AreaBanner) -> Vec<Overlay> {
     })]
 }
 
+/// 暂停菜单操作提示的键名标签（由组合根按已加载/重绑定的输入配置注入）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PauseKeyHints {
+    /// 恢复键（开始/暂停）。
+    pub resume: String,
+    /// 存档键。
+    pub save: String,
+    /// 读档键。
+    pub load: String,
+}
+
+impl Default for PauseKeyHints {
+    fn default() -> Self {
+        Self {
+            resume: "ENTER".to_owned(),
+            save: "F5".to_owned(),
+            load: "F9".to_owned(),
+        }
+    }
+}
+
+impl PauseKeyHints {
+    /// 生成提示文本（键名统一大写，还原可重绑定的实际键位）。
+    #[must_use]
+    pub fn hint_text(&self) -> String {
+        format!(
+            "{} RESUME  {} SAVE  {} LOAD",
+            self.resume.to_ascii_uppercase(),
+            self.save.to_ascii_uppercase(),
+            self.load.to_ascii_uppercase()
+        )
+    }
+}
+
 /// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 操作提示。
 #[must_use]
-pub fn pause_overlays(width: u16, height: u16) -> Vec<Overlay> {
+pub fn pause_overlays(width: u16, height: u16, hints: &PauseKeyHints) -> Vec<Overlay> {
     let title = "PAUSED";
-    let hint = "ENTER RESUME  F5 SAVE  F9 LOAD";
+    let hint = hints.hint_text();
     let title_scale = 2u8;
     let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
     let hint_width = hint.chars().count() * 6 - 1;
@@ -924,7 +958,8 @@ mod tests {
 
     #[test]
     fn pause_overlays_center_paused_title_and_hint_over_dark_backdrop() {
-        let overlays = pause_overlays(256, 224);
+        let hints = PauseKeyHints::default();
+        let overlays = pause_overlays(256, 224, &hints);
         assert_eq!(overlays.len(), 3);
         let Overlay::Rect(backdrop) = &overlays[0] else {
             panic!("expected pause backdrop");
@@ -947,7 +982,7 @@ mod tests {
         assert_eq!((hint.x, hint.y, hint.scale), (38, 119, 1));
         assert_eq!(hint.color, rgb([180, 180, 190]));
 
-        let wide = pause_overlays(384, 224);
+        let wide = pause_overlays(384, 224, &hints);
         let Overlay::Text(title) = &wide[1] else {
             panic!("expected paused title");
         };
@@ -956,6 +991,19 @@ mod tests {
             panic!("expected paused hint");
         };
         assert_eq!(hint.x, 102);
+
+        let rebound = PauseKeyHints {
+            resume: "Tab".to_owned(),
+            save: "F6".to_owned(),
+            load: "F7".to_owned(),
+        };
+        let overlays = pause_overlays(384, 224, &rebound);
+        let Overlay::Text(hint) = &overlays[2] else {
+            panic!("expected rebound hint");
+        };
+        assert_eq!(hint.text, "TAB RESUME  F6 SAVE  F7 LOAD");
+        // 28 字符 → 宽 167，384 宽居中 x=(384-167)/2=108
+        assert_eq!(hint.x, 108);
     }
 
     #[test]
