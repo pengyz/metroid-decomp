@@ -50,7 +50,7 @@ fn usage() -> &'static str {
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --config PATH 输入配置 JSON（默认 ./config.json；文件不存在时使用默认键位）；
      --rebind ACTION=KEY 重绑定一个动作并原子写回配置（可重复；动作 a,b,select,start,up,down,left,right,save,load,map_toggle,diagonal_aim_1,diagonal_aim_2；
-     例如 --rebind a=Q --rebind start=Escape；键位冲突/未知键会报错且不写文件）。
+     例如 --rebind a=Q --rebind start=Space；键位冲突/未知键会报错且不写文件；Escape 保留为窗口退出键不可重绑定）。
      窗口默认键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
      --index-face DIR 把每帧调色板索引面（256×224，NES 颜色索引 p 面）写入 DIR/<case>.p + <case>.meta.json\n\
      （face 号 = 该帧处理后的 tick+1，即 FCEUX 像素帧编号；surface_from=2、surface_to=frames+1），\n\
@@ -664,30 +664,6 @@ fn run_window(
 
 fn main() {
     let args = parse_args();
-    let mut input_config = match InputConfig::load_or_default(&args.config) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("game-pc: {error}");
-            std::process::exit(1);
-        }
-    };
-    if !args.rebinds.is_empty() {
-        if let Err(error) = apply_rebinds(&mut input_config, &args.rebinds) {
-            eprintln!("game-pc: {error}");
-            std::process::exit(1);
-        }
-        if let Err(error) = input_config.save_atomic(&args.config) {
-            eprintln!("game-pc: {error}");
-            std::process::exit(1);
-        }
-    }
-    let bindings = match input_config.compile() {
-        Ok(bindings) => bindings,
-        Err(error) => {
-            eprintln!("game-pc: 输入配置无效：{error}");
-            std::process::exit(1);
-        }
-    };
     if args.content.is_none() {
         eprintln!("game-pc: 需要 --content PATH（dev bundle 目录或 release .pak）；例如 --content target/content/dev");
         std::process::exit(1);
@@ -712,6 +688,30 @@ fn main() {
             }
         }
     }
+    let mut input_config = match InputConfig::load_or_default(&args.config) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("game-pc: {error}");
+            std::process::exit(1);
+        }
+    };
+    if !args.rebinds.is_empty() {
+        if let Err(error) = apply_rebinds(&mut input_config, &args.rebinds) {
+            eprintln!("game-pc: {error}");
+            std::process::exit(1);
+        }
+        if let Err(error) = input_config.save_atomic(&args.config) {
+            eprintln!("game-pc: {error}");
+            std::process::exit(1);
+        }
+    }
+    let bindings = match input_config.compile() {
+        Ok(bindings) => bindings,
+        Err(error) => {
+            eprintln!("game-pc: 输入配置无效：{error}");
+            std::process::exit(1);
+        }
+    };
     let r = if args.headless {
         run_headless(
             args.frames,
@@ -772,9 +772,9 @@ mod tests {
     #[test]
     fn apply_rebinds_updates_bindings_and_rejects_malformed_or_conflicting_specs() {
         let mut config = InputConfig::default();
-        apply_rebinds(&mut config, &["a=Q".to_string(), "start=Escape".to_string()]).expect("合法重绑定应成功");
+        apply_rebinds(&mut config, &["a=Q".to_string(), "start=Space".to_string()]).expect("合法重绑定应成功");
         assert_eq!(config.bindings.a, "Q");
-        assert_eq!(config.bindings.start, "Escape");
+        assert_eq!(config.bindings.start, "Space");
         config.compile().expect("重绑定后配置仍应合法");
 
         let malformed = apply_rebinds(&mut config, &["not_a_pair".to_string()]).unwrap_err();

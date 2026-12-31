@@ -58,7 +58,7 @@
 | `game-audio-apu` | 保真音频后端：2A03 APU 状态机与混音 | `game-render` + `game-core` |
 | `game-app` | 应用装配：会话、驱动、脚本、UI、core 状态到 `SceneView` 的投影 | `game-platform` + `game-core` + `game-data` + `game-render` |
 | `game-platform` | 平台壳 trait（video/audio/input/clock）与泛型运行环 | 零内部依赖 |
-| `game-shell/game-shell-pc` | PC 平台壳实现（minifb 窗口/键盘/时钟；键位重绑定/JSON 配置） | `game-platform` + `serde`/`serde_json` |
+| `game-shell/game-shell-pc` | PC 平台壳实现（minifb 窗口/键盘/时钟；键位重绑定/JSON 配置） | `game-platform` + `minifb` + `serde`/`serde_json` |
 | `game-contract` | 表现层契约测试台：manifest/观测器/headless 采集 | 组合根 |
 | `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-modern`（默认渲染器 + 场景投影）+ `game-render-nes`（仅 `--index-face` 诊断渲染器）+ `game-shell-pc` |
 | `game-tools` | 观察面工具 Rust 基座（dump/state/事件读取） | 工具，独立 |

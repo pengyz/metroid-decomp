@@ -344,6 +344,8 @@ impl game_platform::runtime::GameDriver for ModernDriver { /* step/video_frame/d
   `contract.rs`/`script.rs`/`CoreDriver`/APU 代码路径。
 - `game-shell-pc` 的 Cargo 依赖是否只剩 `game-platform`（+ minifb）；平台 trait
   是否无游戏/硬件语义；契约/脚本/测试适配是否彻底在产品路径之外。
+  > 【2026-12-31 更正：路线图切片 13】键位配置持久化后 `game-shell-pc` 另依赖
+  > `serde`/`serde_json`（`input_config.rs`），平台壳仍不依赖 core/app/render/数据语义。
 - `game-core`/`game-app`/`game-render` 等新 crate 是否 zero-hit（BANNED identifiers/
   hex 区间）以及不依赖 `legacy-core`/`game-leaf`/具体平台实现；依赖门禁矩阵是否
   与宪章 §3.2 一致且更新到位。

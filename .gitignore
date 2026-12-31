@@ -39,3 +39,7 @@ target/
 assets/*.pack
 cases/_tmp_sweep_*
 *.pak
+
+# 本地输入配置（切片 13 默认 ./config.json；设置文件，不入库）
+config.json
+config.json.tmp.*

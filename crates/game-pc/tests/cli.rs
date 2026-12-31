@@ -228,3 +228,30 @@ fn invalid_config_file_is_reported_and_help_lists_input_options() {
     assert!(text.contains("--rebind ACTION=KEY"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn partial_rebind_failure_does_not_write_and_missing_content_does_not_create_config() {
+    let dir = temp_dir("input-config-partial");
+    let config = dir.join("config.json");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--config",
+        config.to_str().unwrap(),
+        "--rebind",
+        "save=T",
+        "--rebind",
+        "b=X",
+    ]);
+    assert!(!out.status.success(), "同一命令中后一个重绑定冲突必须失败");
+    assert!(!config.exists(), "失败的多重绑定不得写出配置");
+
+    let config2 = dir.join("never.json");
+    let out = run(&["--config", config2.to_str().unwrap(), "--rebind", "a=Q"]);
+    assert!(!out.status.success(), "缺少 --content 必须失败");
+    assert!(!config2.exists(), "缺少 --content 失败时不得写出配置");
+    let _ = fs::remove_dir_all(&dir);
+}

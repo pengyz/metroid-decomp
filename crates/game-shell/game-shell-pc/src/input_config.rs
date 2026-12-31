@@ -8,6 +8,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use game_platform::PadState;
 use minifb::Key;
@@ -177,8 +178,10 @@ impl InputConfig {
         let file_name = path
             .file_name()
             .ok_or_else(|| format!("配置文件路径无效：{}", path.display()))?;
+        static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+        let nonce = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let mut tmp_name = file_name.to_os_string();
-        tmp_name.push(format!(".tmp.{}", std::process::id()));
+        tmp_name.push(format!(".tmp.{}.{nonce}", std::process::id()));
         let tmp = path.with_file_name(tmp_name);
         if let Err(error) = fs::write(&tmp, text.as_bytes()) {
             let _ = fs::remove_file(&tmp);
@@ -250,6 +253,9 @@ pub fn parse_key_name(name: &str) -> Result<Key, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Err("键名不能为空".into());
+    }
+    if trimmed.eq_ignore_ascii_case("Escape") {
+        return Err("Escape 为窗口退出保留键，不能绑定到输入动作".into());
     }
     KEY_NAMES
         .iter()
@@ -500,6 +506,49 @@ mod tests {
         let mut duplicate = InputConfig::default();
         duplicate.bindings.b = "X".into();
         assert!(duplicate.compile().unwrap_err().contains("按键绑定冲突"));
+    }
+
+    #[test]
+    fn escape_is_reserved_for_window_exit_and_rejected() {
+        assert!(parse_key_name("Escape").unwrap_err().contains("退出保留键"));
+        let mut config = InputConfig::default();
+        let err = config.rebind("start", "Escape").expect_err("Escape 不能绑定");
+        assert!(err.contains("退出保留键"), "错误应说明保留键: {err}");
+        assert_eq!(config.bindings.start, "Enter", "失败的重绑定不改动配置");
+    }
+
+    #[test]
+    fn load_or_default_rejects_semantically_invalid_files() {
+        let dir = std::env::temp_dir().join(format!("metroid-input-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, body: &str| {
+            let path = dir.join(name);
+            fs::write(&path, body).unwrap();
+            path
+        };
+        let bad_schema = write(
+            "schema.json",
+            &r#"{"schema_version":2,"bindings":{"a":"X","b":"Z","select":"RightShift","start":"Enter","up":"Up","down":"Down","left":"Left","right":"Right","save":"F5","load":"F9","map_toggle":"M","diagonal_aim_1":"LeftShift","diagonal_aim_2":"RightAlt"}}"#,
+        );
+        assert!(InputConfig::load_or_default(&bad_schema)
+            .unwrap_err()
+            .contains("schema_version"));
+        let unknown_key = write(
+            "key.json",
+            &r#"{"schema_version":1,"bindings":{"a":"NOPE","b":"Z","select":"RightShift","start":"Enter","up":"Up","down":"Down","left":"Left","right":"Right","save":"F5","load":"F9","map_toggle":"M","diagonal_aim_1":"LeftShift","diagonal_aim_2":"RightAlt"}}"#,
+        );
+        assert!(InputConfig::load_or_default(&unknown_key)
+            .unwrap_err()
+            .contains("未知键名"));
+        let duplicate = write(
+            "dup.json",
+            &r#"{"schema_version":1,"bindings":{"a":"X","b":"X","select":"RightShift","start":"Enter","up":"Up","down":"Down","left":"Left","right":"Right","save":"F5","load":"F9","map_toggle":"M","diagonal_aim_1":"LeftShift","diagonal_aim_2":"RightAlt"}}"#,
+        );
+        assert!(InputConfig::load_or_default(&duplicate)
+            .unwrap_err()
+            .contains("按键绑定冲突"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
