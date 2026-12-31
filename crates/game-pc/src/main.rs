@@ -94,7 +94,7 @@ fn create_session_nes() -> io::Result<SimSession> {
     .ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
-            "modern Sim 初始化失败（起始房间内容/资产包未就绪）",
+            "NES 诊断会话初始化失败（起始房间内容/资产包未就绪）",
         )
     })
 }
@@ -662,6 +662,25 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_session_uses_modern_renderer_and_nes_diagnostic_exposes_index_face() {
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
+        game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
+        let mut modern = create_session().expect("modern session");
+        let mut nes = create_session_nes().expect("nes diagnostic session");
+        for frame in 1..=400u64 {
+            let start = frame == 310 || frame == 350;
+            let pad = if start { game_platform::PadState::START } else { 0 };
+            modern.step_pad(pad, 0);
+            nes.step_pad(pad, 0);
+        }
+        assert!(
+            modern.render_index().is_none(),
+            "默认会话必须使用不提供 NES 索引面的现代渲染器"
+        );
+        assert!(nes.render_index().is_some(), "NES 诊断会话必须仍提供索引面");
+    }
 
     #[test]
     fn viewport_argument_accepts_only_nes_and_widescreen() {

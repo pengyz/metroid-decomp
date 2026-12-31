@@ -628,10 +628,85 @@ mod tests {
     }
 
     #[test]
+    fn sprite_flip_reflects_tile_horizontally_and_vertically() {
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 1, g: 2, b: 3 };
+        s.sprites.push(Sprite {
+            tile: 1,
+            priority: true,
+            flip_horizontal: true,
+            ..Sprite::default()
+        });
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
+        assert_eq!(pixel(&frame, 7, 0), [1, 2, 3]);
+        s.sprites[0].flip_horizontal = false;
+        s.sprites[0].flip_vertical = true;
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
+        assert_eq!(pixel(&frame, 0, 7), [1, 2, 3]);
+    }
+
+    #[test]
+    fn priority_false_sprite_is_visible_over_transparent_background() {
+        let mut s = scene();
+        s.background = TileGrid {
+            columns: 1,
+            rows: 1,
+            cells: vec![TileRef { tile: 1, palette: 0 }],
+        };
+        s.palette_sprite[0][1] = Rgb { r: 9, g: 8, b: 7 };
+        s.sprites.push(Sprite {
+            tile: 1,
+            priority: false,
+            ..Sprite::default()
+        });
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [9, 8, 7]);
+    }
+
+    #[test]
+    fn render_with_small_sprites_draws_parameter_sprites_after_scene_sprites() {
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 10, g: 0, b: 0 };
+        s.palette_sprite[1][1] = Rgb { r: 20, g: 0, b: 0 };
+        s.sprites.push(Sprite {
+            tile: 1,
+            priority: true,
+            ..Sprite::default()
+        });
+        let small = [Sprite {
+            tile: 1,
+            palette: 1,
+            priority: true,
+            ..Sprite::default()
+        }];
+        let frame = synthetic_renderer().render_with_small_sprites(&s, &small);
+        assert_eq!(pixel(&frame, 0, 0), [20, 0, 0]);
+    }
+
+    #[test]
+    fn widescreen_viewport_renders_beyond_nes_width_and_clips_edges() {
+        let mut s = scene();
+        s.background = TileGrid {
+            columns: 48,
+            rows: 2,
+            cells: vec![TileRef { tile: 1, palette: 0 }; 48 * 2],
+        };
+        s.background.cells[48 + 32] = TileRef { tile: 0, palette: 0 };
+        s.palette_background[0][1] = Rgb { r: 7, g: 8, b: 9 };
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::WIDESCREEN_VIEWPORT);
+        assert_eq!((frame.width, frame.height), (384, 240));
+        assert_eq!(pixel(&frame, 256, 8), [7, 8, 9]);
+        assert_eq!(pixel(&frame, 383, 8), [10, 20, 30]);
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 5, 0, game_render::WIDESCREEN_VIEWPORT);
+        assert_eq!(pixel(&frame, 251, 8), [7, 8, 9]);
+    }
+
+    #[test]
+    #[ignore = "需要本机 NES 资产包 assets/metroid.pack"]
     fn area_gfx_sets_are_area_specific_and_reject_unknown_area() {
-        if !assets::ensure_ready() {
-            return;
-        }
+        assert!(assets::ensure_ready(), "需要 assets/metroid.pack");
         let brinstar = ModernRenderer::for_area(0).expect("Brinstar GFX");
         let norfair = ModernRenderer::for_area(1).expect("Norfair GFX");
         assert_ne!(brinstar.chr, norfair.chr);

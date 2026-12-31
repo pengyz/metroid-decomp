@@ -59,7 +59,7 @@
 | `game-platform` | 平台壳 trait（video/audio/input/clock）与泛型运行环 | 零内部依赖 |
 | `game-shell/game-shell-pc` | PC 平台壳实现（minifb 窗口/键盘/时钟） | `game-platform` |
 | `game-contract` | 表现层契约测试台：manifest/观测器/headless 采集 | 组合根 |
-| `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-modern` + `game-render-nes`（仅 `--index-face` 诊断）+ `game-shell-pc` |
+| `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-modern` + `game-render-nes`（仅 `--index-face` 诊断渲染器；默认会话仍注入 `NesSceneProjection` 过渡投影）+ `game-shell-pc` |
 | `game-tools` | 观察面工具 Rust 基座（dump/state/事件读取） | 工具，独立 |
 | `pack-tool` | ROM 资产提取（ROM → 资产包） | `game-data`（extract feature） |
 
@@ -70,6 +70,7 @@
 - `game-app` 不依赖具体呈现/音频/平台后端（后端经 trait 注入）。
 - `game-pc`、`game-contract` 是组合根；`game-pc` 不直接依赖 core/data/render/domain。
 - 生产逻辑（`crates/*/src/`）禁止 `std::env::var*` 诊断钩子；strict 目录禁 NES 机器标识符与地址字面量。
+- 现代渲染过渡债务（2026-12-31）：`game-pc` 默认会话与 `game-contract` 仍注入 `NesSceneProjection`，后续由现代场景投影替换；`game-render-modern` 暂用 `game-data` GFX/CHR 源；`game-render-modern` 与 `game-render-nes` 的 GFX id/标题 GFX 集合常量重复（待共享常量源）；`data/status/layer-ledger.json` 的 `game-render-modern.admission.zero_diff_evidence` 暂沿用 NES 模板路径（现代渲染不以 FCEUX 零差为验收，后续补现代证据或改口径）。
 
 ## 概念所有权
 

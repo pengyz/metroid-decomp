@@ -123,6 +123,33 @@ fn legacy_and_unknown_args_are_rejected() {
 }
 
 #[test]
+fn index_face_writes_surface_and_meta() {
+    let dir = temp_dir("index");
+    let out = run(&[
+        "--headless",
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--index-face",
+        dir.to_str().unwrap(),
+        "--index-case",
+        "verify",
+        "--frames",
+        "4",
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let p = fs::read(dir.join("verify.p")).unwrap();
+    assert_eq!(p.len(), 4 * 256 * 224);
+    let meta = fs::read_to_string(dir.join("verify.meta.json")).unwrap();
+    assert!(meta.contains("\"frames\": 4"));
+    assert!(meta.contains("\"surface_from\": 2"));
+    assert!(meta.contains("\"surface_to\": 5"));
+    assert!(meta.contains("\"width\": 256"));
+    assert!(meta.contains("\"height\": 224"));
+    assert!(meta.contains("\"y_first\": 8"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn missing_option_values_are_rejected() {
     for bad in ["--script", "--tas-sched", "--audio-dump", "--audio-log"] {
         let out = run(&[bad]);
