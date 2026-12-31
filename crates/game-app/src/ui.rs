@@ -161,6 +161,8 @@ pub enum PauseMenuItem {
     Save,
     /// 读取当前存档槽。
     Load,
+    /// 打开设置子菜单（上下切换选项、A 切换值、BACK 返回）。
+    Settings,
 }
 
 impl PauseMenuItem {
@@ -170,11 +172,12 @@ impl PauseMenuItem {
         match self {
             Self::Save => "SAVE",
             Self::Load => "LOAD",
+            Self::Settings => "SETTINGS",
         }
     }
 }
 
-/// 暂停菜单状态：当前选中项（默认 SAVE；上下输入切换）。
+/// 暂停菜单状态：当前选中项（默认 SAVE；上下输入循环切换）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PauseMenu {
     selected: PauseMenuItem,
@@ -195,11 +198,73 @@ impl PauseMenu {
         self.selected
     }
 
-    /// 在 SAVE/LOAD 之间切换选中项。
-    pub fn toggle(&mut self) {
+    /// 循环移到下一项（SAVE → LOAD → SETTINGS → SAVE）。
+    pub fn next(&mut self) {
         self.selected = match self.selected {
             PauseMenuItem::Save => PauseMenuItem::Load,
+            PauseMenuItem::Load => PauseMenuItem::Settings,
+            PauseMenuItem::Settings => PauseMenuItem::Save,
+        };
+    }
+
+    /// 循环移到上一项（SAVE → SETTINGS → LOAD → SAVE）。
+    pub fn previous(&mut self) {
+        self.selected = match self.selected {
+            PauseMenuItem::Save => PauseMenuItem::Settings,
             PauseMenuItem::Load => PauseMenuItem::Save,
+            PauseMenuItem::Settings => PauseMenuItem::Load,
+        };
+    }
+}
+
+/// 设置菜单可选项（现代 UI；A 确认/切换，BACK 返回暂停菜单）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SettingsMenuItem {
+    /// 实时小地图与暂停大地图叠加开关。
+    #[default]
+    MapOverlay,
+    /// 左下角能量/导弹文本读数开关。
+    HudText,
+    /// 返回暂停菜单。
+    Back,
+}
+
+/// 设置菜单状态：当前选中项（默认 MAP OVERLAY；上下输入循环切换）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SettingsMenu {
+    selected: SettingsMenuItem,
+}
+
+impl SettingsMenu {
+    /// 新建设置菜单（默认选中 MAP OVERLAY）。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            selected: SettingsMenuItem::MapOverlay,
+        }
+    }
+
+    /// 当前选中项。
+    #[must_use]
+    pub const fn selected(&self) -> SettingsMenuItem {
+        self.selected
+    }
+
+    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → BACK → MAP OVERLAY）。
+    pub fn next(&mut self) {
+        self.selected = match self.selected {
+            SettingsMenuItem::MapOverlay => SettingsMenuItem::HudText,
+            SettingsMenuItem::HudText => SettingsMenuItem::Back,
+            SettingsMenuItem::Back => SettingsMenuItem::MapOverlay,
+        };
+    }
+
+    /// 循环移到上一项（MAP OVERLAY → BACK → HUD TEXT → MAP OVERLAY）。
+    pub fn previous(&mut self) {
+        self.selected = match self.selected {
+            SettingsMenuItem::MapOverlay => SettingsMenuItem::Back,
+            SettingsMenuItem::HudText => SettingsMenuItem::MapOverlay,
+            SettingsMenuItem::Back => SettingsMenuItem::HudText,
         };
     }
 }
@@ -213,7 +278,7 @@ pub fn pause_menu_overlays(width: u16, height: u16, menu: &PauseMenu, hints: &Pa
     let title_scale = 2u8;
     let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
     let title_height = 7 * usize::from(title_scale);
-    let menu_items = [PauseMenuItem::Save, PauseMenuItem::Load];
+    let menu_items = [PauseMenuItem::Save, PauseMenuItem::Load, PauseMenuItem::Settings];
     let menu_gap = 2usize;
     let menu_height = menu_items.len() * 7 + menu_gap * (menu_items.len() - 1);
     let hint_lines = hints.hint_lines();
@@ -269,6 +334,85 @@ pub fn pause_menu_overlays(width: u16, height: u16, menu: &PauseMenu, hints: &Pa
             scale: 1,
         }));
     }
+    overlays
+}
+
+/// 设置菜单叠加层：全屏暗底 + 居中 SETTINGS + 三行设置项（`> ` 标记选中）+ 一行操作提示。
+#[must_use]
+pub fn settings_menu_overlays(
+    width: u16,
+    height: u16,
+    menu: &SettingsMenu,
+    map_overlay_enabled: bool,
+    hud_text_enabled: bool,
+) -> Vec<Overlay> {
+    let title = "SETTINGS";
+    let title_scale = 2u8;
+    let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
+    let title_height = 7 * usize::from(title_scale);
+    let items = [
+        (
+            SettingsMenuItem::MapOverlay,
+            format!("MAP OVERLAY: {}", if map_overlay_enabled { "ON" } else { "OFF" }),
+        ),
+        (
+            SettingsMenuItem::HudText,
+            format!("HUD TEXT: {}", if hud_text_enabled { "ON" } else { "OFF" }),
+        ),
+        (SettingsMenuItem::Back, "BACK".to_owned()),
+    ];
+    let menu_gap = 2usize;
+    let menu_height = items.len() * 7 + menu_gap * (items.len() - 1);
+    let hint = "A TOGGLE  START RESUME";
+    let hint_gap = 8usize;
+    let hint_height = 7usize;
+    let block_height = title_height + hint_gap + menu_height + hint_gap + hint_height;
+    let top = usize::from(height).saturating_sub(block_height) / 2;
+    let title_x = usize::from(width).saturating_sub(title_width) / 2;
+    let mut overlays = vec![
+        Overlay::Rect(ColorRect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+            color: rgb(PAUSE_BACKDROP),
+        }),
+        Overlay::Text(TextOverlay {
+            x: i32::try_from(title_x).unwrap_or(0),
+            y: i32::try_from(top).unwrap_or(0),
+            text: title.to_owned(),
+            color: rgb([255, 255, 255]),
+            scale: title_scale,
+        }),
+    ];
+    let menu_top = top + title_height + hint_gap;
+    for (i, (item, label)) in items.iter().enumerate() {
+        let selected = *item == menu.selected();
+        let line = format!("{} {}", if selected { ">" } else { " " }, label);
+        let line_width = line.chars().count() * 6 - 1;
+        let line_x = usize::from(width).saturating_sub(line_width) / 2;
+        overlays.push(Overlay::Text(TextOverlay {
+            x: i32::try_from(line_x).unwrap_or(0),
+            y: i32::try_from(menu_top + i * (7 + menu_gap)).unwrap_or(0),
+            text: line,
+            color: if selected {
+                rgb([255, 255, 255])
+            } else {
+                rgb([180, 180, 190])
+            },
+            scale: 1,
+        }));
+    }
+    let hint_top = menu_top + menu_height + hint_gap;
+    let line_width = hint.chars().count() * 6 - 1;
+    let line_x = usize::from(width).saturating_sub(line_width) / 2;
+    overlays.push(Overlay::Text(TextOverlay {
+        x: i32::try_from(line_x).unwrap_or(0),
+        y: i32::try_from(hint_top).unwrap_or(0),
+        text: hint.to_owned(),
+        color: rgb([180, 180, 190]),
+        scale: 1,
+    }));
     overlays
 }
 
@@ -1042,7 +1186,7 @@ mod tests {
     fn pause_menu_overlays_center_paused_title_menu_and_hint_over_dark_backdrop() {
         let hints = PauseKeyHints::default();
         let overlays = pause_menu_overlays(256, 224, &PauseMenu::new(), &hints);
-        assert_eq!(overlays.len(), 7);
+        assert_eq!(overlays.len(), 8);
         let Overlay::Rect(backdrop) = &overlays[0] else {
             panic!("expected pause backdrop");
         };
@@ -1055,21 +1199,27 @@ mod tests {
             panic!("expected paused title");
         };
         assert_eq!(title.text, "PAUSED");
-        assert_eq!((title.x, title.y, title.scale), (93, 76, 2));
+        assert_eq!((title.x, title.y, title.scale), (93, 72, 2));
         assert_eq!(title.color, rgb([255, 255, 255]));
         let Overlay::Text(save) = &overlays[2] else {
             panic!("expected save item");
         };
         assert_eq!(save.text, "> SAVE");
-        assert_eq!((save.x, save.y, save.scale), (110, 98, 1));
+        assert_eq!((save.x, save.y, save.scale), (110, 94, 1));
         assert_eq!(save.color, rgb([255, 255, 255]));
         let Overlay::Text(load) = &overlays[3] else {
             panic!("expected load item");
         };
         assert_eq!(load.text, "  LOAD");
-        assert_eq!((load.x, load.y, load.scale), (110, 107, 1));
+        assert_eq!((load.x, load.y, load.scale), (110, 103, 1));
         assert_eq!(load.color, rgb([180, 180, 190]));
-        let lines: Vec<&TextOverlay> = overlays[4..]
+        let Overlay::Text(settings) = &overlays[4] else {
+            panic!("expected settings item");
+        };
+        assert_eq!(settings.text, "  SETTINGS");
+        assert_eq!((settings.x, settings.y, settings.scale), (98, 112, 1));
+        assert_eq!(settings.color, rgb([180, 180, 190]));
+        let lines: Vec<&TextOverlay> = overlays[5..]
             .iter()
             .map(|overlay| {
                 let Overlay::Text(text) = overlay else {
@@ -1080,11 +1230,11 @@ mod tests {
             .collect();
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[0].text, "ENTER RESUME");
-        assert_eq!((lines[0].x, lines[0].y, lines[0].scale), (92, 122, 1));
+        assert_eq!((lines[0].x, lines[0].y, lines[0].scale), (92, 127, 1));
         assert_eq!(lines[1].text, "F5 SAVE");
-        assert_eq!((lines[1].x, lines[1].y, lines[1].scale), (107, 131, 1));
+        assert_eq!((lines[1].x, lines[1].y, lines[1].scale), (107, 136, 1));
         assert_eq!(lines[2].text, "F9 LOAD");
-        assert_eq!((lines[2].x, lines[2].y, lines[2].scale), (107, 140, 1));
+        assert_eq!((lines[2].x, lines[2].y, lines[2].scale), (107, 145, 1));
         assert_eq!(lines[0].color, rgb([180, 180, 190]));
 
         let wide = pause_menu_overlays(384, 224, &PauseMenu::new(), &hints);
@@ -1092,11 +1242,11 @@ mod tests {
             panic!("expected paused title");
         };
         assert_eq!(title.x, 157);
-        let Overlay::Text(first_line) = &wide[4] else {
+        let Overlay::Text(first_line) = &wide[5] else {
             panic!("expected first hint line");
         };
         assert_eq!(first_line.x, 156);
-        let Overlay::Text(third_line) = &wide[6] else {
+        let Overlay::Text(third_line) = &wide[7] else {
             panic!("expected third hint line");
         };
         assert_eq!(third_line.x, 171);
@@ -1107,7 +1257,7 @@ mod tests {
             load: "F7".to_owned(),
         };
         let overlays = pause_menu_overlays(384, 224, &PauseMenu::new(), &rebound);
-        let texts: Vec<String> = overlays[4..]
+        let texts: Vec<String> = overlays[5..]
             .iter()
             .map(|overlay| match overlay {
                 Overlay::Text(text) => text.text.clone(),
@@ -1115,7 +1265,7 @@ mod tests {
             })
             .collect();
         assert_eq!(texts, ["TAB RESUME", "F6 SAVE", "F7 LOAD"]);
-        let Overlay::Text(first_line) = &overlays[4] else {
+        let Overlay::Text(first_line) = &overlays[5] else {
             panic!("expected rebound first line");
         };
         assert_eq!(first_line.x, 162);
@@ -1129,7 +1279,7 @@ mod tests {
             load: " LeftBracket ".to_owned(),
         };
         let overlays = pause_menu_overlays(256, 224, &PauseMenu::new(), &hints);
-        let lines: Vec<&TextOverlay> = overlays[4..]
+        let lines: Vec<&TextOverlay> = overlays[5..]
             .iter()
             .map(|overlay| {
                 let Overlay::Text(text) = overlay else {
@@ -1142,9 +1292,9 @@ mod tests {
             lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(),
             ["NUMPADASTERISK RESUME", "RIGHTBRACKET SAVE", "LEFTBRACKET LOAD"]
         );
-        assert_eq!((lines[0].x, lines[0].y), (65, 122));
-        assert_eq!((lines[1].x, lines[1].y), (77, 131));
-        assert_eq!((lines[2].x, lines[2].y), (80, 140));
+        assert_eq!((lines[0].x, lines[0].y), (65, 127));
+        assert_eq!((lines[1].x, lines[1].y), (77, 136));
+        assert_eq!((lines[2].x, lines[2].y), (80, 145));
         for line in &lines {
             let width = i32::try_from(line.text.chars().count() * 6 - 1).unwrap_or(i32::MAX);
             assert!(
@@ -1172,12 +1322,20 @@ mod tests {
     }
 
     #[test]
-    fn pause_menu_defaults_to_save_and_toggles_between_save_and_load() {
+    fn pause_menu_cycles_save_load_and_settings() {
         let mut menu = PauseMenu::new();
         assert_eq!(menu.selected(), PauseMenuItem::Save);
-        menu.toggle();
+        menu.next();
         assert_eq!(menu.selected(), PauseMenuItem::Load);
-        menu.toggle();
+        menu.next();
+        assert_eq!(menu.selected(), PauseMenuItem::Settings);
+        menu.next();
+        assert_eq!(menu.selected(), PauseMenuItem::Save);
+        menu.previous();
+        assert_eq!(menu.selected(), PauseMenuItem::Settings);
+        menu.previous();
+        assert_eq!(menu.selected(), PauseMenuItem::Load);
+        menu.previous();
         assert_eq!(menu.selected(), PauseMenuItem::Save);
     }
 
@@ -1195,7 +1353,15 @@ mod tests {
             .collect();
         assert_eq!(
             texts.iter().map(|text| text.text.as_str()).collect::<Vec<_>>(),
-            ["PAUSED", "> SAVE", "  LOAD", "ENTER RESUME", "F5 SAVE", "F9 LOAD"]
+            [
+                "PAUSED",
+                "> SAVE",
+                "  LOAD",
+                "  SETTINGS",
+                "ENTER RESUME",
+                "F5 SAVE",
+                "F9 LOAD"
+            ]
         );
         let selected = texts.iter().find(|text| text.text == "> SAVE").expect("selected SAVE");
         let unselected = texts
@@ -1218,7 +1384,7 @@ mod tests {
             );
         }
 
-        menu.toggle();
+        menu.next();
         let toggled = pause_menu_overlays(256, 224, &menu, &hints);
         let toggled_texts: Vec<&TextOverlay> = toggled
             .iter()
@@ -1237,6 +1403,83 @@ mod tests {
             .expect("unselected SAVE");
         assert_eq!(selected.color, rgb([255, 255, 255]));
         assert_eq!(unselected.color, rgb([180, 180, 190]));
+    }
+
+    #[test]
+    fn settings_menu_overlays_center_title_rows_and_hint_with_toggle_states() {
+        let overlays = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true);
+        assert_eq!(overlays.len(), 6);
+        let Overlay::Rect(backdrop) = &overlays[0] else {
+            panic!("expected settings backdrop");
+        };
+        assert_eq!(
+            (backdrop.x, backdrop.y, backdrop.width, backdrop.height),
+            (0, 0, 256, 224)
+        );
+        let Overlay::Text(title) = &overlays[1] else {
+            panic!("expected settings title");
+        };
+        assert_eq!(title.text, "SETTINGS");
+        assert_eq!((title.x, title.y, title.scale), (81, 81, 2));
+        let Overlay::Text(map) = &overlays[2] else {
+            panic!("expected map overlay item");
+        };
+        assert_eq!(map.text, "> MAP OVERLAY: OFF");
+        assert_eq!((map.x, map.y, map.scale), (74, 103, 1));
+        assert_eq!(map.color, rgb([255, 255, 255]));
+        let Overlay::Text(hud) = &overlays[3] else {
+            panic!("expected hud text item");
+        };
+        assert_eq!(hud.text, "  HUD TEXT: ON");
+        assert_eq!((hud.x, hud.y, hud.scale), (86, 112, 1));
+        assert_eq!(hud.color, rgb([180, 180, 190]));
+        let Overlay::Text(back) = &overlays[4] else {
+            panic!("expected back item");
+        };
+        assert_eq!(back.text, "  BACK");
+        assert_eq!((back.x, back.y, back.scale), (110, 121, 1));
+        let Overlay::Text(hint) = &overlays[5] else {
+            panic!("expected settings hint");
+        };
+        assert_eq!(hint.text, "A TOGGLE  START RESUME");
+        assert_eq!((hint.x, hint.y, hint.scale), (62, 136, 1));
+
+        let wide = settings_menu_overlays(384, 224, &SettingsMenu::new(), true, false);
+        let Overlay::Text(title) = &wide[1] else {
+            panic!("expected wide settings title");
+        };
+        assert_eq!(title.x, 145);
+        let Overlay::Text(map) = &wide[2] else {
+            panic!("expected wide map item");
+        };
+        assert_eq!(map.text, "> MAP OVERLAY: ON");
+        assert_eq!(map.x, 141);
+        let Overlay::Text(hud) = &wide[3] else {
+            panic!("expected wide hud item");
+        };
+        assert_eq!(hud.text, "  HUD TEXT: OFF");
+        let Overlay::Text(hint) = &wide[5] else {
+            panic!("expected wide hint");
+        };
+        assert_eq!(hint.x, 126);
+    }
+
+    #[test]
+    fn settings_menu_cycles_map_overlay_hud_text_and_back() {
+        let mut menu = SettingsMenu::new();
+        assert_eq!(menu.selected(), SettingsMenuItem::MapOverlay);
+        menu.next();
+        assert_eq!(menu.selected(), SettingsMenuItem::HudText);
+        menu.next();
+        assert_eq!(menu.selected(), SettingsMenuItem::Back);
+        menu.next();
+        assert_eq!(menu.selected(), SettingsMenuItem::MapOverlay);
+        menu.previous();
+        assert_eq!(menu.selected(), SettingsMenuItem::Back);
+        menu.previous();
+        assert_eq!(menu.selected(), SettingsMenuItem::HudText);
+        menu.previous();
+        assert_eq!(menu.selected(), SettingsMenuItem::MapOverlay);
     }
 
     #[test]

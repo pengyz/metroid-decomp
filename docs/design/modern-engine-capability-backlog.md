@@ -52,6 +52,7 @@
 | **2027-01-01 切片 18 已落地（部分）**：`game-app` 暂停叠加层（切片 18 `pause_overlays` 已由切片 20 `pause_menu_overlays` 取代：全屏暗底、居中 `PAUSED`、菜单与三行居中 `PauseKeyHints::hint_lines()` 提示，键名随 `--rebind`/配置更新且 256 宽下最长合法键名完整可见；暂停时显示，仅 `map_overlay_enabled && activity().is_map()` 时由 `pause_map_overlays` 接管；`toggle_map` 在未启用地图叠加时拒绝切换；关闭地图叠加同步清除已打开的暂停大地图） | 仍缺菜单/设置/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 20 已落地（部分）**：`game-app` 暂停菜单（`PauseMenu`/`PauseMenuItem` + `pause_menu_overlays`，SAVE/LOAD 上下选择、A 确认，暂停时显示、暂停地图接管；`SimSession::take_pause_menu_action` 交组合根执行存档/读档；脚本/TAS 回放只取走动作不执行宿主存档/读档，headless 不消费） | 仍缺设置菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 21 已落地（部分）**：`game-shell-pc` `PcInput::pressed_screenshot()`（F12 固定截图键，Esc/F12 为系统保留键不可重绑）；`game-pc` `--screenshot-dir DIR`（默认 `./screenshots`，相对 cwd，同名覆盖；仅窗口模式）与 `write_screenshot`（可见帧 8-bit RGB PNG `screenshot-<step:06>.png`，失败提示不中断；0 尺寸/目录不可创建拒绝）；仍缺 vsync/帧率策略与录制 | 仍缺全屏/滤波/完整呈现管线 |
+| **2027-01-01 切片 22 已落地（部分）**：暂停菜单增 SETTINGS 项与设置子菜单（`SettingsMenu`/`SettingsMenuItem`/`settings_menu_overlays`）；可开关地图叠加（minimap/pause map，默认关闭）与 HUD 文本读数（默认开启）；UP/DOWN 导航、A 切换/BACK 返回、START 同帧不切换、打开暂停地图时关闭设置 | 仍缺持久化配置、音量/显示选项、完整 HUD/UI 状态机与真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
 
 ## 4. 音频

@@ -1350,3 +1350,74 @@ fn area_banner_text(session: &SimSession) -> Option<String> {
         Overlay::Text(_) | Overlay::Rect(_) => None,
     })
 }
+
+#[test]
+fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_menu() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    let texts = |overlays: &[Overlay]| -> Vec<String> {
+        overlays
+            .iter()
+            .filter_map(|overlay| match overlay {
+                Overlay::Text(text) => Some(text.text.clone()),
+                Overlay::Rect(_) => None,
+            })
+            .collect()
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+    session.step_pad(0, 0);
+
+    session.step_pad(PadState::UP, 0);
+    assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> SETTINGS"));
+    session.step_pad(PadState::A, 0);
+    let settings = texts(&session.scene_overlays());
+    assert!(settings.iter().any(|text| text == "SETTINGS"));
+    assert!(settings.iter().any(|text| text == "> MAP OVERLAY: OFF"));
+    assert!(settings.iter().any(|text| text == "  HUD TEXT: ON"));
+
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert!(session.map_overlay_enabled());
+    session.step_pad(PadState::DOWN, 0);
+    let settings = texts(&session.scene_overlays());
+    assert!(settings.iter().any(|text| text == "  MAP OVERLAY: ON"));
+    assert!(settings.iter().any(|text| text == "> HUD TEXT: ON"));
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert!(!session.hud_text_enabled());
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> HUD TEXT: OFF"));
+
+    session.step_pad(0, 0);
+    session.step_pad(PadState::DOWN, 0);
+    assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    let paused = texts(&session.scene_overlays());
+    assert!(paused.iter().any(|text| text == "PAUSED"));
+    assert!(paused.iter().any(|text| text == "> SETTINGS"));
+    assert!(!paused.iter().any(|text| text == "SETTINGS"));
+
+    session.step_pad(PadState::START, 0);
+    assert!(!session.sim().paused());
+    assert!(!texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text.contains("ENERGY")));
+}
+
+#[test]
+fn session_settings_toggle_is_ignored_when_start_is_pressed_same_frame() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+    session.step_pad(0, 0);
+    session.step_pad(PadState::UP, 0);
+    session.step_pad(PadState::A, 0);
+    session.step_pad(0, 0);
+    session.step_pad(PadState::START | PadState::A, 0);
+    assert!(!session.sim().paused());
+    assert!(!session.map_overlay_enabled());
+}

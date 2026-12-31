@@ -5,7 +5,7 @@ use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{
     area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, pause_menu_overlays,
-    save_feedback_overlays, SaveFeedback,
+    save_feedback_overlays, settings_menu_overlays, SaveFeedback,
 };
 use crate::view::{screen_kind, screen_view_wide};
 
@@ -51,12 +51,22 @@ impl SimSession {
             }
         }
         if self.activity().is_paused() && !(self.map_overlay_enabled && self.activity().is_map()) {
-            overlays.extend(pause_menu_overlays(
-                self.viewport.width,
-                self.viewport.height,
-                &self.pause_menu,
-                &self.pause_hints,
-            ));
+            if self.settings_open {
+                overlays.extend(settings_menu_overlays(
+                    self.viewport.width,
+                    self.viewport.height,
+                    &self.settings_menu,
+                    self.map_overlay_enabled,
+                    self.hud_text_enabled,
+                ));
+            } else {
+                overlays.extend(pause_menu_overlays(
+                    self.viewport.width,
+                    self.viewport.height,
+                    &self.pause_menu,
+                    &self.pause_hints,
+                ));
+            }
         }
         if let Some(feedback) = self.save_feedback.as_ref() {
             overlays.extend(save_feedback_overlays(feedback));
@@ -66,7 +76,7 @@ impl SimSession {
                 overlays.extend(area_banner_overlays(banner));
             }
         }
-        if self.game_mode().in_game() && !self.activity().is_paused() {
+        if self.hud_text_enabled && self.game_mode().in_game() && !self.activity().is_paused() {
             if let Some(player) = self.sim.player() {
                 overlays.extend(hud_text_overlays(player.health.energy, player.missiles));
             }

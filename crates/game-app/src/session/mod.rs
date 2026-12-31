@@ -15,7 +15,9 @@ use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
 
-use crate::ui::{route_pad_input, AreaBanner, PauseKeyHints, PauseMenu, PauseMenuItem, SaveFeedback};
+use crate::ui::{
+    route_pad_input, AreaBanner, PauseKeyHints, PauseMenu, PauseMenuItem, SaveFeedback, SettingsMenu, SettingsMenuItem,
+};
 use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
 
 mod render;
@@ -67,6 +69,9 @@ pub struct SimSession {
     last_area: u8,
     pause_hints: PauseKeyHints,
     pause_menu: PauseMenu,
+    settings_menu: SettingsMenu,
+    settings_open: bool,
+    hud_text_enabled: bool,
     menu_edges: EdgeDecoder,
     menu_open: bool,
     pending_pause_action: Option<PauseMenuItem>,
@@ -116,6 +121,9 @@ impl SimSession {
             last_area,
             pause_hints: PauseKeyHints::default(),
             pause_menu: PauseMenu::default(),
+            settings_menu: SettingsMenu::default(),
+            settings_open: false,
+            hud_text_enabled: true,
             menu_edges: EdgeDecoder::new(),
             menu_open: false,
             pending_pause_action: None,
@@ -230,21 +238,57 @@ impl SimSession {
             if !self.menu_open {
                 self.menu_open = true;
                 self.pause_menu = PauseMenu::default();
+                self.settings_menu = SettingsMenu::default();
+                self.settings_open = false;
                 self.pending_pause_action = None;
                 self.menu_edges = EdgeDecoder::new();
                 // 首帧按住视为按下沿；这里只记录历史并丢弃首帧边沿。
                 self.menu_edges.decode(buttons_from_pad_bits(joy1));
             } else {
                 let edges = self.menu_edges.decode(buttons_from_pad_bits(joy1));
-                if edges.is_pressed(ModernButton::Up) || edges.is_pressed(ModernButton::Down) {
-                    self.pause_menu.toggle();
-                }
-                if edges.is_pressed(ModernButton::Jump) {
-                    self.pending_pause_action = Some(self.pause_menu.selected());
+                let start_pressed = edges.is_pressed(ModernButton::Start);
+                if self.settings_open {
+                    if edges.is_pressed(ModernButton::Up) {
+                        self.settings_menu.previous();
+                    } else if edges.is_pressed(ModernButton::Down) {
+                        self.settings_menu.next();
+                    }
+                    if edges.is_pressed(ModernButton::Jump) && !start_pressed {
+                        match self.settings_menu.selected() {
+                            SettingsMenuItem::MapOverlay => {
+                                let enabled = self.map_overlay_enabled;
+                                self.set_map_overlay_enabled(!enabled);
+                            }
+                            SettingsMenuItem::HudText => {
+                                self.hud_text_enabled = !self.hud_text_enabled;
+                            }
+                            SettingsMenuItem::Back => {
+                                self.settings_open = false;
+                            }
+                        }
+                    }
+                } else {
+                    if edges.is_pressed(ModernButton::Up) {
+                        self.pause_menu.previous();
+                    } else if edges.is_pressed(ModernButton::Down) {
+                        self.pause_menu.next();
+                    }
+                    if edges.is_pressed(ModernButton::Jump) && !start_pressed {
+                        match self.pause_menu.selected() {
+                            PauseMenuItem::Save | PauseMenuItem::Load => {
+                                self.pending_pause_action = Some(self.pause_menu.selected());
+                            }
+                            PauseMenuItem::Settings => {
+                                self.settings_open = true;
+                                self.settings_menu = SettingsMenu::default();
+                            }
+                        }
+                    }
                 }
             }
         } else {
             self.menu_open = false;
+            self.settings_open = false;
             self.pending_pause_action = None;
             self.menu_edges.reset();
         }
@@ -253,6 +297,7 @@ impl SimSession {
         let events = self.step(&input);
         if self.activity_for_input() != Activity::Paused {
             self.menu_open = false;
+            self.settings_open = false;
             self.pending_pause_action = None;
             self.menu_edges.reset();
         }
@@ -307,6 +352,9 @@ impl SimSession {
     pub fn toggle_map(&mut self) {
         if self.map_overlay_enabled && self.activity_for_input().is_paused() {
             self.map_open = !self.map_open;
+            if self.map_open {
+                self.settings_open = false;
+            }
         }
     }
 
@@ -323,6 +371,16 @@ impl SimSession {
     /// 地图叠加是否启用。
     pub fn map_overlay_enabled(&self) -> bool {
         self.map_overlay_enabled
+    }
+
+    /// 启用/关闭左下角 HUD 文本读数（默认开启）。
+    pub fn set_hud_text_enabled(&mut self, enabled: bool) {
+        self.hud_text_enabled = enabled;
+    }
+
+    /// HUD 文本读数是否启用。
+    pub fn hud_text_enabled(&self) -> bool {
+        self.hud_text_enabled
     }
 
     /// 只读仿真态（测试/观测用）。

@@ -730,6 +730,7 @@ fn run_window(
                 match action {
                     PauseMenuItem::Save => apply_save(&mut session, &mut storage, save_slot),
                     PauseMenuItem::Load => apply_load(&mut session, &mut storage, save_slot),
+                    PauseMenuItem::Settings => {}
                 }
             }
         }
