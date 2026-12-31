@@ -15,7 +15,7 @@
 
 本仓按**概念所有权**拆 crate：`game-core` 是规则、状态、内容模型与引擎语义（视口/相机/地图投影/模式）的唯一所有者；
 `game-data` 负责 ROM 原始数据解析；`pack-tool` 负责 ROM → 资产包转换；`game-render` 是中立呈现契约，
-`game-render-nes` / `game-audio-apu` 是后端；`game-app` 负责会话装配，`game-pc` 与 `game-contract` 是组合根。
+`game-render-nes` / `game-render-modern` / `game-audio-apu` 是后端；`game-app` 负责会话装配，`game-pc` 与 `game-contract` 是组合根。
 保真时代遗留的按层拆 crate（`game-engine`、`game-domain`）已按 D0.1 / D0.2 清理。
 
 ## 分层总览
@@ -52,13 +52,14 @@
 | `game-core` | 规则、状态、内容模型与引擎语义：玩家、敌人、门/电梯/滚屏、相机/地图投影/模式/视口、密码、流程、结局、领域值对象与纯编解码 | `game-data` |
 | `game-data` | ROM 原始数据解析（房间/结构/metatile/CHR、敌人表、世界图、声音表） | 无内部依赖 |
 | `game-render` | 中立呈现契约：场景/视图数据与 `Renderer`/`AudioRenderer` trait | `game-core` |
-| `game-render-nes` | NES 保真呈现后端（PPU/OAM/VRAM/GFX/场景投影） | `game-data` + `game-render` |
+| `game-render-nes` | NES 保真呈现后端（PPU/OAM/VRAM/GFX/场景投影；`--index-face` 诊断仍用） | `game-data` + `game-render` |
+| `game-render-modern` | 现代呈现后端（无 NES 每线 8 精灵/OAM 抢占限制；暂用 game-data GFX 资产源） | `game-data` + `game-render` |
 | `game-audio-apu` | 保真音频后端：2A03 APU 状态机与混音 | `game-render` + `game-core` |
 | `game-app` | 应用装配：会话、驱动、脚本、UI、core 状态到 `SceneView` 的投影 | `game-platform` + `game-core` + `game-data` + `game-render` |
 | `game-platform` | 平台壳 trait（video/audio/input/clock）与泛型运行环 | 零内部依赖 |
 | `game-shell/game-shell-pc` | PC 平台壳实现（minifb 窗口/键盘/时钟） | `game-platform` |
 | `game-contract` | 表现层契约测试台：manifest/观测器/headless 采集 | 组合根 |
-| `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-nes` + `game-shell-pc` |
+| `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-modern` + `game-render-nes`（仅 `--index-face` 诊断）+ `game-shell-pc` |
 | `game-tools` | 观察面工具 Rust 基座（dump/state/事件读取） | 工具，独立 |
 | `pack-tool` | ROM 资产提取（ROM → 资产包） | `game-data`（extract feature） |
 
@@ -83,7 +84,7 @@
 - 玩法规则、敌人行为、关卡流程、密码校验 → `game-core`。
 - 类型、枚举、存档格式、密码格式、进度结构 → `game-core` 对应概念模块。
 - 视口几何、相机机制、小地图投影、模式镜像 → `game-core`（D0.1 自 game-engine 并入）。
-- 场景/视图数据结构、Renderer 接口 → `game-render`；NES 像素呈现 → `game-render-nes`；APU → `game-audio-apu`。
+- 场景/视图数据结构、Renderer 接口 → `game-render`；NES 像素呈现（含 `--index-face` 诊断）→ `game-render-nes`；现代像素呈现（默认）→ `game-render-modern`；APU → `game-audio-apu`。
 - 会话驱动、输入路由、存档读写、UI 叠加层、core→SceneView 投影 → `game-app`。
 - 窗口、平台壳、运行环 → `game-shell/game-shell-pc`、`game-platform`、`game-pc`。
 - 契约测试台、manifest、headless 观测 → `game-contract`。
