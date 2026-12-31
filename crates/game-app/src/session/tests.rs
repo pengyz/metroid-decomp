@@ -892,7 +892,7 @@ fn session_render_injects_scene_overlays_and_feedback_expires_after_default_fram
 
 #[test]
 fn save_reports_not_in_game_with_distinct_message() {
-    let Some(mut session) = test_session() else {
+    let Some(session) = test_session() else {
         return;
     };
     let mut storage = MemoryStorage { slots: HashMap::new() };
@@ -1047,4 +1047,49 @@ fn session_forwards_audio_events_to_renderer() {
         order[..first_write].iter().filter(|call| **call == "event").count(),
         forwarded_events.len()
     );
+}
+
+#[test]
+fn session_shows_area_banner_on_area_change_and_expires_after_180_frames() {
+    let Some(mut session) = SimSession::new(
+        Box::new(RecordingRenderer {
+            seen: Rc::new(RefCell::new(None)),
+        }),
+        Box::new(StubProjection),
+        Box::new(StubAudio),
+    ) else {
+        return;
+    };
+    for tick in 1..=801u32 {
+        let held = if tick == 310 || tick == 350 {
+            Buttons {
+                start: true,
+                ..Buttons::none()
+            }
+        } else {
+            Buttons::none()
+        };
+        let _ = session.step(&InputFrame {
+            held,
+            player2: Buttons::none(),
+        });
+    }
+    assert_eq!(session.sim().mode(), Mode::Game);
+    assert!(area_banner_text(&session).is_none());
+    assert!(session.sim_mut().place_room(1, 8, 11, 1, 128, 112));
+    let _ = session.step(&InputFrame::default());
+    assert_eq!(area_banner_text(&session).as_deref(), Some("Norfair"));
+    for _ in 0..179 {
+        let _ = session.step(&InputFrame::default());
+    }
+    assert_eq!(area_banner_text(&session).as_deref(), Some("Norfair"));
+    let _ = session.step(&InputFrame::default());
+    assert!(area_banner_text(&session).is_none());
+}
+
+fn area_banner_text(session: &SimSession) -> Option<String> {
+    session.scene_overlays().into_iter().find_map(|overlay| match overlay {
+        Overlay::Text(text) => Some(text.text),
+        Overlay::Rect(_) => None,
+    })
 }

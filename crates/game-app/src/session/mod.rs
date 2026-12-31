@@ -14,7 +14,7 @@ use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
 
-use crate::ui::{route_pad_input, SaveFeedback};
+use crate::ui::{route_pad_input, AreaBanner, SaveFeedback};
 use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, MapProjection};
 
 mod render;
@@ -62,6 +62,8 @@ pub struct SimSession {
     map_open: bool,
     map_overlay_enabled: bool,
     save_feedback: Option<SaveFeedback>,
+    area_banner: Option<AreaBanner>,
+    last_area: u8,
     world_page_cache: HashMap<(u8, u8, u8), Option<PageGrid>>,
 }
 
@@ -87,6 +89,7 @@ impl SimSession {
         smooth: bool,
     ) -> Self {
         audio.start();
+        let last_area = sim.world().area.raw();
         Self {
             sim,
             renderer,
@@ -103,6 +106,8 @@ impl SimSession {
             map_open: false,
             map_overlay_enabled: false,
             save_feedback: None,
+            area_banner: None,
+            last_area,
             world_page_cache: HashMap::new(),
         }
     }
@@ -168,7 +173,32 @@ impl SimSession {
             self.progress = Progress::new();
             self.map_open = false;
         }
+        self.update_area_banner();
         events
+    }
+
+    fn update_area_banner(&mut self) {
+        if self.sim.mode() != Mode::Game {
+            self.area_banner = None;
+            self.last_area = self.sim.world().area.raw();
+            return;
+        }
+        let area = self.sim.world().area.raw();
+        if area != self.last_area {
+            self.last_area = area;
+            self.area_banner = game_core::content::installed_area_definition(area)
+                .map(|definition| definition.name)
+                .map(|name| name.trim().to_owned())
+                .filter(|name| !name.is_empty())
+                .map(AreaBanner::new);
+            return;
+        }
+        if let Some(banner) = self.area_banner.as_mut() {
+            banner.tick();
+            if !banner.active() {
+                self.area_banner = None;
+            }
+        }
     }
 
     /// 按两路手柄原始位形步进一帧（按当前活动做输入路由；默认 Explore 原样透传）。
@@ -183,6 +213,7 @@ impl SimSession {
     pub fn lag_frame(&mut self) {
         self.last_sound_writes.clear();
         self.audio.render_frame(&mut self.pending_audio);
+        self.update_area_banner();
     }
 
     /// 顶层模式（由规则内核的模式与暂停/门过渡/载房/死亡只读状态推导；不改变模拟 tick）。

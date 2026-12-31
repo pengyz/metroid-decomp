@@ -3,7 +3,7 @@
 use game_core::sound::ToneWrite;
 use game_render::{Overlay, Renderer, Scene};
 
-use crate::ui::{minimap_overlays, pause_map_overlays, save_feedback_overlays, SaveFeedback};
+use crate::ui::{area_banner_overlays, minimap_overlays, pause_map_overlays, save_feedback_overlays, SaveFeedback};
 use crate::view::{screen_kind, screen_view_wide};
 
 use super::SimSession;
@@ -49,6 +49,9 @@ impl SimSession {
         }
         if let Some(feedback) = self.save_feedback.as_ref() {
             overlays.extend(save_feedback_overlays(feedback));
+        }
+        if let Some(banner) = self.area_banner.as_ref() {
+            overlays.extend(area_banner_overlays(banner));
         }
         overlays
     }

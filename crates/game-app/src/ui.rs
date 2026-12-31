@@ -65,6 +65,59 @@ pub struct SaveFeedback {
     pub remaining_frames: u8,
 }
 
+/// 区域名横幅默认显示帧数（约 3 秒 @60Hz）。
+pub const AREA_BANNER_FRAMES: u16 = 180;
+
+/// 进入新区域时短暂显示的区域名横幅（不进入 sim 状态）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AreaBanner {
+    name: String,
+    remaining_frames: u16,
+}
+
+impl AreaBanner {
+    /// 以区域名创建横幅，显示 `AREA_BANNER_FRAMES` 帧。
+    #[must_use]
+    pub fn new(name: String) -> Self {
+        Self {
+            name,
+            remaining_frames: AREA_BANNER_FRAMES,
+        }
+    }
+
+    /// 横幅文本。
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// 是否仍在显示。
+    #[must_use]
+    pub fn active(&self) -> bool {
+        self.remaining_frames > 0
+    }
+
+    /// 消耗一帧。
+    pub fn tick(&mut self) {
+        self.remaining_frames = self.remaining_frames.saturating_sub(1);
+    }
+}
+
+/// 区域名横幅叠加层：位于视口上部偏下（避开 NES HUD 顶部两行）。
+#[must_use]
+pub fn area_banner_overlays(banner: &AreaBanner) -> Vec<Overlay> {
+    if !banner.active() {
+        return Vec::new();
+    }
+    vec![Overlay::Text(TextOverlay {
+        x: 8,
+        y: 32,
+        text: banner.name().to_owned(),
+        color: rgb([255, 255, 255]),
+        scale: 1,
+    })]
+}
+
 impl SaveFeedback {
     /// 默认反馈帧数（约 0.5 秒 @60Hz）。
     pub const DEFAULT_FRAMES: u8 = 30;
@@ -791,5 +844,26 @@ mod tests {
             draw_minimap(&mut empty, 0, 0, &p, 0, 0, 1),
             Err(OverlayError::EmptyFrame)
         );
+    }
+
+    #[test]
+    fn area_banner_overlay_uses_area_name_and_expires_after_its_frames() {
+        let mut banner = AreaBanner::new("Norfair".to_owned());
+        let overlays = area_banner_overlays(&banner);
+        assert_eq!(
+            overlays,
+            vec![Overlay::Text(TextOverlay {
+                x: 8,
+                y: 32,
+                text: "Norfair".to_owned(),
+                color: rgb([255, 255, 255]),
+                scale: 1,
+            })]
+        );
+        for _ in 0..AREA_BANNER_FRAMES {
+            banner.tick();
+        }
+        assert!(!banner.active());
+        assert!(area_banner_overlays(&banner).is_empty());
     }
 }
