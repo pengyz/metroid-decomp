@@ -260,6 +260,12 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
             AssetKind::Palette,
             assets::intro_star_palettes(),
         ),
+        (
+            game_core::content::NES_RUNTIME_PACK_ASSET_ID,
+            "nes.runtime_pack",
+            AssetKind::Other,
+            assets::runtime_pack_bytes(),
+        ),
     ] {
         assets_vec.push(AssetRef {
             id,
@@ -534,7 +540,7 @@ mod tests {
         assert!(pack.validate().is_ok());
         assert_eq!(pack.checksum.len(), 64);
         assert!(pack.verify_checksum());
-        assert_eq!(pack.assets.len(), 19);
+        assert_eq!(pack.assets.len(), 20);
         assert_eq!(pack.assets[0].id, 0);
         assert_eq!(pack.assets[0].kind, AssetKind::Tileset);
         assert_eq!(pack.assets[1].kind, AssetKind::Palette);
@@ -552,6 +558,9 @@ mod tests {
         assert_eq!(pack.assets[14].name, "nes.pal.offs");
         assert_eq!(pack.assets[18].name, "nes.intro_star_palettes");
         assert_eq!(pack.assets[18].kind, AssetKind::Palette);
+        assert_eq!(pack.assets[19].id, 19);
+        assert_eq!(pack.assets[19].name, "nes.runtime_pack");
+        assert_eq!(pack.assets[19].kind, AssetKind::Other);
         let (again, again_report) = convert_from_assets().expect("second conversion");
         assert_eq!(pack.checksum, again.checksum);
         assert_eq!(report, again_report);

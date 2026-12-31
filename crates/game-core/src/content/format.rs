@@ -649,6 +649,9 @@ pub const NES_START_SCREEN_ASSET_ID: u16 = 16;
 pub const NES_INTRO_STARS_DATA_ASSET_ID: u16 = 17;
 /// NES 固定资产 id：开场星星调色板（8×10B）。
 pub const NES_INTRO_STAR_PALETTES_ASSET_ID: u16 = 18;
+/// NES 固定资产 id：完整运行时资产包（`game-data` pack 原始字节；过渡期让现存
+/// `game_data::assets` 表访问器从 ContentPack 字节初始化，不再依赖磁盘 `assets/metroid.pack`）。
+pub const NES_RUNTIME_PACK_ASSET_ID: u16 = 19;
 
 /// 资产引用（v2 全局资产表条目；`id` 为稳定逻辑编号）。
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -15,7 +15,7 @@ use std::path::Path;
 use std::collections::BTreeMap;
 
 use game_core::content::runtime::install_content_pack;
-use game_core::content::ContentPack;
+use game_core::content::{ContentPack, NES_RUNTIME_PACK_ASSET_ID};
 
 use crate::content_assets::{install_loaded_assets, load_dev_assets, release_assets};
 
@@ -76,13 +76,36 @@ pub fn load_content_pack(path: &Path) -> io::Result<ContentPack> {
     load_bundle(path).map(|(pack, _assets)| pack)
 }
 
+/// 把 ContentPack 携带的 NES 运行时资产包安装到 `game-data` 的全局包视图。
+///
+/// 过渡期桥接：`game-core` 仍通过 `game_data::assets::*` 读取 NES 数据表；从
+/// ContentPack 的 `nes.runtime_pack` 资产安装后，这些读取不再依赖磁盘上的
+/// `assets/metroid.pack`。若全局包已加载且与内容包字节不一致，明确报错而不是静默
+/// 使用旧包（避免开发机资产包污染发布包内容）。
+fn install_runtime_pack_asset(assets: &BTreeMap<u16, Vec<u8>>) -> io::Result<()> {
+    let Some(bytes) = assets.get(&NES_RUNTIME_PACK_ASSET_ID) else {
+        return Ok(());
+    };
+    if let Some(existing) = game_data::pack::current_bytes() {
+        if existing != bytes.as_slice() {
+            return Err(invalid(
+                "已加载的 NES 运行时资产包与内容包中的 nes.runtime_pack 不一致".to_string(),
+            ));
+        }
+        return Ok(());
+    }
+    game_data::pack::init_from_bytes(bytes.clone()).map_err(|e| invalid(format!("安装 NES 运行时资产包失败: {e}")))
+}
+
 /// 加载并安装运行时内容包与其全局资产字节；加载/校验失败时保持原已安装状态不变。
 ///
-/// 安装顺序：先安装内容包（校验与运行时锁竞态失败都会在此返回，此时尚未写资产表），
-/// 再以不会失败的写锁替换写入全局资产字节（锁中毒会恢复内部值）。运行时只在启动时
-/// 单次安装，不支持并发安装/热切换；并发读者可能短暂观察到新 pack 与旧资产的中间态。
+/// 安装顺序：先验证并安装内容包携带的 NES 运行时资产包（若存在）→ 安装内容包
+/// （校验与运行时锁竞态失败都会在此返回，此时尚未写资产表）→ 以不会失败的写锁
+/// 替换写入全局资产字节（锁中毒会恢复内部值）。运行时只在启动时单次安装，不支持
+/// 并发安装/热切换；并发读者可能短暂观察到新 pack 与旧资产的中间态。
 pub fn install_content_pack_from_path(path: &Path) -> io::Result<ContentPack> {
     let (pack, assets) = load_bundle(path)?;
+    install_runtime_pack_asset(&assets)?;
     install_content_pack(pack.clone()).map_err(|e| invalid(format!("安装内容包 {} 失败: {e}", path.display())))?;
     install_loaded_assets(assets);
     Ok(pack)

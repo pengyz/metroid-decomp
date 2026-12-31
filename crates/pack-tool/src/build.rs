@@ -19,8 +19,8 @@ use game_core::content::{
     AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, FrameTable, RoomCellRef,
     RoomDefinition, RoomInstance, TileCell, CONTENT_SCHEMA_VERSION, NES_ENEMY_SPRITES_ASSET_ID_BASE,
     NES_GFX_INFO_ASSET_ID, NES_INTRO_SCREEN_ASSET_ID, NES_INTRO_STARS_DATA_ASSET_ID, NES_INTRO_STAR_PALETTES_ASSET_ID,
-    NES_PALETTE_ASSET_ID_BASE, NES_PAL_DATA_ASSET_ID, NES_PAL_OFFS_ASSET_ID, NES_SPRITES_ASSET_ID,
-    NES_START_SCREEN_ASSET_ID, NES_TILESET_ASSET_ID,
+    NES_PALETTE_ASSET_ID_BASE, NES_PAL_DATA_ASSET_ID, NES_PAL_OFFS_ASSET_ID, NES_RUNTIME_PACK_ASSET_ID,
+    NES_SPRITES_ASSET_ID, NES_START_SCREEN_ASSET_ID, NES_TILESET_ASSET_ID,
 };
 use game_core::hash::sha256_hex;
 #[cfg(test)]
@@ -567,6 +567,12 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
                 "nes.intro_star_palettes",
                 AssetKind::Palette,
                 assets::intro_star_palettes(),
+            ),
+            (
+                NES_RUNTIME_PACK_ASSET_ID,
+                "nes.runtime_pack",
+                AssetKind::Other,
+                assets::runtime_pack_bytes(),
             ),
         ] {
             push_asset(

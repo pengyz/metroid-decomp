@@ -558,6 +558,12 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
             AssetKind::Palette,
             assets::intro_star_palettes(),
         ),
+        (
+            game_core::content::NES_RUNTIME_PACK_ASSET_ID,
+            "nes.runtime_pack",
+            AssetKind::Other,
+            assets::runtime_pack_bytes(),
+        ),
     ] {
         content_assets.push(AssetRef {
             id,

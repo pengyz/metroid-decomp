@@ -1049,6 +1049,14 @@ pub fn is_ready() -> bool {
     PACK.get().is_some()
 }
 
+/// 当前已加载资产包的原始字节（未加载时 `None`）。
+///
+/// 供内容构建与运行时把完整资产包随 ContentPack 分发；返回已泄漏的 `'static`
+/// 切片，不复制字节。已加载的包在进程生命周期内不变。
+pub fn current_bytes() -> Option<&'static [u8]> {
+    PACK.get().map(|view| view.bytes)
+}
+
 /// 先按 [`init_from_env`] 的同一候选路径表惰性加载一次，再回答是否就绪。
 ///
 /// 与各取段访问器（`get` → `ensure_loaded`）走同一条加载路径且幂等，因此它的返回值

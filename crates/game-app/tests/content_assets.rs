@@ -1,7 +1,9 @@
 //! 集成测试：真实内容包（dev bundle）安装后资产字节对运行时可见。
 
 use game_app::{clear_content_assets, install_content_pack_from_path, installed_content_assets};
-use game_core::content::{is_content_pack_installed, NES_GFX_INFO_ASSET_ID, NES_TILESET_ASSET_ID};
+use game_core::content::{
+    is_content_pack_installed, NES_GFX_INFO_ASSET_ID, NES_RUNTIME_PACK_ASSET_ID, NES_TILESET_ASSET_ID,
+};
 
 #[test]
 fn installing_dev_bundle_exposes_global_assets_to_runtime() {
@@ -17,6 +19,14 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     for asset in &pack.assets {
         assert_eq!(assets.get(&asset.id).map(Vec::len), Some(asset.byte_len as usize));
     }
+
+    let runtime_pack = assets.get(&NES_RUNTIME_PACK_ASSET_ID).expect("NES 运行时资产包");
+    assert_eq!(
+        game_data::pack::current_bytes(),
+        Some(runtime_pack.as_slice()),
+        "安装内容包后 game-data 全局包视图应来自 nes.runtime_pack 资产"
+    );
+    assert_eq!(game_data::assets::world_map().len(), 32 * 32);
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);

@@ -33,6 +33,11 @@ pub fn ensure_ready() -> bool {
     pack::ensure_ready()
 }
 
+/// 当前已加载资产包的原始字节（包未就绪时 panic；调用前应先 [`ensure_ready`]）。
+pub fn runtime_pack_bytes() -> &'static [u8] {
+    pack::current_bytes().expect("资产包尚未初始化")
+}
+
 // ---- gfx（`GFXInfo` 29 项 + 数据体）-----------------------------------------------
 
 /// `GFXInfo` 全表 29 项 × 7 B（`LoadGFX: ; 07:C7AB` 的 `ldy #7*id / lda GFXInfo,y`）。
