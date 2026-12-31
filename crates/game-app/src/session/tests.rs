@@ -937,6 +937,27 @@ fn session_render_injects_scene_overlays_and_feedback_expires_after_default_fram
 }
 
 #[test]
+fn set_volume_clamps_out_of_range_to_max() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    session.set_volume(0);
+    assert_eq!(session.volume(), 0);
+    session.set_volume(2);
+    assert_eq!(session.volume(), 2);
+    session.set_volume(game_app_volume_max());
+    assert_eq!(session.volume(), game_app_volume_max());
+    session.set_volume(5);
+    assert_eq!(session.volume(), game_app_volume_max(), "越界音量钳制到最高档");
+    session.set_volume(u8::MAX);
+    assert_eq!(session.volume(), game_app_volume_max(), "u8::MAX 钳制到最高档");
+}
+
+const fn game_app_volume_max() -> u8 {
+    crate::ui::VOLUME_MAX
+}
+
+#[test]
 fn save_reports_not_in_game_with_distinct_message() {
     let Some(session) = test_session() else {
         return;

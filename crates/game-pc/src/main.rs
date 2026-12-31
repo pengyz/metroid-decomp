@@ -411,14 +411,16 @@ fn write_wav(path: &Path, pcm: &[i16]) -> io::Result<()> {
     f.flush()
 }
 
-/// 按音量档位（0..=4）缩放 PCM：4=100%，0=静音（整数截断）。
+/// 按音量档位（0..=VOLUME_MAX）缩放 PCM：最高档=100%，0=静音（整数截断）。
+/// 档位上限来自 `game_app::ui::VOLUME_MAX`（与配置/UI/会话共享，由跨 crate 测试守护）。
 fn scale_pcm(samples: &mut [i16], volume: u8) {
-    let gain = i32::from(volume.min(4));
-    if gain == 4 {
+    let max = i32::from(game_app::ui::VOLUME_MAX);
+    let gain = i32::from(volume.min(game_app::ui::VOLUME_MAX));
+    if gain == max {
         return;
     }
     for sample in samples {
-        *sample = (i32::from(*sample) * gain / 4) as i16;
+        *sample = (i32::from(*sample) * gain / max) as i16;
     }
 }
 
@@ -1066,7 +1068,11 @@ mod tests {
 
         let mut over = vec![100i16];
         scale_pcm(&mut over, 9);
-        assert_eq!(over, vec![100], "越界档位按 4 处理（防御）");
+        assert_eq!(over, vec![100], "越界档位按 VOLUME_MAX 处理（防御）");
+
+        let mut at_max = vec![100i16, -100, 12345];
+        scale_pcm(&mut at_max, game_app::ui::VOLUME_MAX);
+        assert_eq!(at_max, vec![100, -100, 12345], "最高档应保持原样");
 
         for (volume, expected) in [(1u8, 25i16), (3, 75)] {
             let mut samples = vec![100i16, -100, 1, -1];
