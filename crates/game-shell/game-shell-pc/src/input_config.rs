@@ -257,13 +257,16 @@ pub fn parse_key_name(name: &str) -> Result<Key, String> {
     if trimmed.eq_ignore_ascii_case("Escape") {
         return Err("Escape 为窗口退出保留键，不能绑定到输入动作".into());
     }
+    if trimmed.eq_ignore_ascii_case("F12") {
+        return Err("F12 为截图保留键，不能绑定到输入动作".into());
+    }
     KEY_NAMES
         .iter()
         .find(|(candidate, _)| candidate.eq_ignore_ascii_case(trimmed))
         .map(|(_, key)| *key)
         .ok_or_else(|| {
             format!(
-                "未知键名 {trimmed:?}（支持 A-Z、0-9、F1-F12、方向键、Enter/Space/Tab/Backspace/Delete/Insert/Home/End/PageUp/PageDown、修饰键与常见标点；Escape 为窗口退出保留键）"
+                "未知键名 {trimmed:?}（支持 A-Z、0-9、F1-F11、方向键、Enter/Space/Tab/Backspace/Delete/Insert/Home/End/PageUp/PageDown、修饰键与常见标点；Escape 为窗口退出保留键，F12 为截图保留键）"
             )
         })
 }
@@ -327,7 +330,6 @@ const KEY_NAMES: &[(&str, Key)] = &[
     ("F9", Key::F9),
     ("F10", Key::F10),
     ("F11", Key::F11),
-    ("F12", Key::F12),
     ("Up", Key::Up),
     ("Down", Key::Down),
     ("Left", Key::Left),
@@ -513,6 +515,16 @@ mod tests {
         let mut config = InputConfig::default();
         let err = config.rebind("start", "Escape").expect_err("Escape 不能绑定");
         assert!(err.contains("退出保留键"), "错误应说明保留键: {err}");
+        assert_eq!(config.bindings.start, "Enter", "失败的重绑定不改动配置");
+    }
+
+    #[test]
+    fn f12_is_reserved_for_screenshot_and_rejected() {
+        assert!(parse_key_name("F12").unwrap_err().contains("截图保留键"));
+        assert!(parse_key_name("f12").is_err());
+        let mut config = InputConfig::default();
+        let err = config.rebind("start", "F12").expect_err("F12 不能绑定");
+        assert!(err.contains("截图保留键"), "错误应说明保留键: {err}");
         assert_eq!(config.bindings.start, "Enter", "失败的重绑定不改动配置");
     }
 

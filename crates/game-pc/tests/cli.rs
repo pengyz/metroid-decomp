@@ -111,6 +111,46 @@ fn headless_script_routes_p1_and_p2() {
 }
 
 #[test]
+fn screenshot_dir_is_window_only_and_requires_value() {
+    let out = run(&["--headless", "--screenshot-dir", "/tmp/verifier-shot-check"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("仅支持窗口模式"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = run(&["--screenshot-dir"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("需要一个目录"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn f12_is_not_rebindable() {
+    let dir = temp_dir("f12-reserved");
+    let config = dir.join("config.json");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--config",
+        config.to_str().unwrap(),
+        "--rebind",
+        "start=F12",
+    ]);
+    assert!(!out.status.success(), "F12 为截图保留键，不得重绑");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("截图保留键"), "stderr={stderr}");
+    assert!(!config.exists(), "失败的重绑定不得写出配置");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn borderless_and_topmost_are_window_only() {
     for flag in ["--borderless", "--topmost"] {
         let out = run(&["--headless", flag]);

@@ -998,6 +998,30 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("metroid-decomp-shot-bad-{}", std::process::id()));
         let err = write_screenshot(&dir, 1, &[1, 2, 3], 2, 2).expect_err("尺寸不匹配应拒绝");
         assert!(err.to_string().contains("尺寸"), "{err}");
+        let err = write_screenshot(&dir, 1, &[], 0, 2).expect_err("零宽应拒绝");
+        assert!(err.to_string().contains("尺寸"), "{err}");
+        let err = write_screenshot(&dir, 1, &[], 2, 0).expect_err("零高应拒绝");
+        assert!(err.to_string().contains("尺寸"), "{err}");
+        let file = dir.join("not-a-dir");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, b"x").unwrap();
+        let err = write_screenshot(&file, 1, &[1, 2, 3], 1, 1).expect_err("目录不可创建应失败");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists, "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_screenshot_supports_widescreen_width() {
+        let dir = std::env::temp_dir().join(format!("metroid-decomp-shot-wide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rgb = vec![7u8; 384 * 224 * 3];
+        let path = write_screenshot(&dir, 7, &rgb, 384, 224).expect("宽视口截图");
+        let decoder = png::Decoder::new(std::io::BufReader::new(File::open(&path).expect("打开截图")));
+        let mut reader = decoder.read_info().expect("读 PNG 头");
+        let mut buf = vec![0u8; reader.output_buffer_size().expect("输出缓冲大小")];
+        let info = reader.next_frame(&mut buf).expect("解码截图");
+        assert_eq!((info.width, info.height), (384, 224));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
