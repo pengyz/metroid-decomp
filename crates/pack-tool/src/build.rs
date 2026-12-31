@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 use game_core::content::CellSpecials;
 use game_core::content::{
     AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, FrameTable, RoomCellRef,
-    RoomDefinition, RoomInstance, TileCell, CONTENT_SCHEMA_VERSION,
+    RoomDefinition, RoomInstance, TileCell, CONTENT_SCHEMA_VERSION, NES_GFX_INFO_ASSET_ID, NES_PALETTE_ASSET_ID_BASE,
+    NES_SPRITES_ASSET_ID, NES_TILESET_ASSET_ID,
 };
 use game_core::hash::sha256_hex;
 #[cfg(test)]
@@ -26,18 +27,20 @@ use game_data::assets;
 
 use crate::convert::{convert_from_assets, NES_ROM_SHA256};
 use crate::graph::build_room_graph;
-use crate::pack_format::{encode_pack, Blob};
+use crate::pack_format::{encode_pack, AssetIndex, AssetIndexEntry, Blob};
 use crate::source::{
     self, AssetDeclaration, CellOverride, ContentManifest, LayoutSource, MapCellSource, MapSource, MergedContent,
     Origin, RawOnlyCellSource, RoomSource, SeedProvenance, SourceBundle, TileMeta, TilesetSource, TilesetSourceKind,
 };
 
 /// NES tileset 资产 id。
-pub const NES_TILESET_ID: u16 = 0;
+pub const NES_TILESET_ID: u16 = NES_TILESET_ASSET_ID;
 /// NES palette 资产 id 起始（1..=5 → palette bank 0..=4）。
-pub const NES_PALETTE_ID_BASE: u16 = 1;
+pub const NES_PALETTE_ID_BASE: u16 = NES_PALETTE_ASSET_ID_BASE;
 /// NES 精灵页资产 id。
-pub const NES_SPRITES_ID: u16 = 6;
+pub const NES_SPRITES_ID: u16 = NES_SPRITES_ASSET_ID;
+/// NES GFXInfo 转运描述表资产 id。
+pub const NES_GFX_INFO_ID: u16 = NES_GFX_INFO_ASSET_ID;
 /// 项目资产 id 下界。
 pub const PROJECT_ASSET_ID_BASE: u16 = 1000;
 /// NES tileset 元数据中的阻挡阈值（tile id >= 160 可通行）。
@@ -488,6 +491,20 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
             AssetKind::SpritePage,
             sprite,
             AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha_value.clone(),
+            },
+            None,
+            None,
+            "bin",
+        )?;
+        push_asset(
+            &mut assets_table,
+            &mut blobs,
+            NES_GFX_INFO_ID,
+            "nes.gfxinfo",
+            AssetKind::Other,
+            assets::gfx_info(),
+            AssetSource::GeneratedFromRom {
                 rom_sha256: rom_sha_value,
             },
             None,
@@ -647,42 +664,6 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
         report,
         blobs: unique_blobs,
     })
-}
-
-/// dev 资产索引条目。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AssetIndexEntry {
-    /// 全局资产 id。
-    pub id: u16,
-    /// 资产名称。
-    pub name: String,
-    /// 内容 sha256。
-    pub sha256: String,
-    /// 资产类别。
-    pub kind: AssetKind,
-    /// 字节长度。
-    pub byte_len: u32,
-    /// 资产来源。
-    pub source: AssetSource,
-    /// 许可。
-    pub license: Option<String>,
-    /// 署名。
-    pub attribution: Option<String>,
-    /// dev assets 目录内文件名。
-    pub file: String,
-}
-
-/// dev bundle 的 `assets/index.json`。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AssetIndex {
-    /// 内容 schema 版本。
-    pub schema_version: u32,
-    /// 包格式版本。
-    pub pack_format_version: u16,
-    /// 内容包 canonical checksum。
-    pub content_checksum: String,
-    /// 资产条目（按 id 升序）。
-    pub assets: Vec<AssetIndexEntry>,
 }
 
 /// 写出 dev/release 产物（`out/dev/` 或 `out/content.pak` + `out/report.json`）。

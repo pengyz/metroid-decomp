@@ -17,14 +17,18 @@ use crate::manifest::Provision;
 use crate::observer::{apply_provisions, ModernObserver};
 
 fn screenshot_renderer(area: u8) -> io::Result<ModernRenderer> {
-    ModernRenderer::for_area(area)
-        .or_else(ModernRenderer::new)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "game-contract 截图渲染器初始化失败（game-data 资产未就绪）",
-            )
-        })
+    let assets = game_app::installed_content_assets().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "game-contract 截图渲染器初始化失败（内容包资产未安装）",
+        )
+    })?;
+    ModernRenderer::for_area_with_assets(&assets, area).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "game-contract 截图渲染器初始化失败（内容包缺少 NES 图形资产）",
+        )
+    })
 }
 
 /// 保证当前进程已安装内容包。
@@ -64,12 +68,7 @@ pub fn ensure_content_pack() -> io::Result<()> {
 
 fn create_session() -> io::Result<SimSession> {
     ensure_content_pack()?;
-    let renderer = ModernRenderer::new().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "game-contract 渲染器初始化失败（game-data 资产未就绪）",
-        )
-    })?;
+    let renderer = screenshot_renderer(0)?;
     SimSession::new(
         Box::new(renderer),
         Box::new(NesSceneProjection::new()),
@@ -198,6 +197,7 @@ mod tests {
         if !game_data::assets::ensure_ready() {
             return;
         }
+        ensure_content_pack().expect("安装测试内容包");
         let palette = RoomPalette::for_area(0).expect("area0 palette");
         let (palette_background, palette_sprite, backdrop) = palette.colors();
         let scene = Scene {

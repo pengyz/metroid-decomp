@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AssetKind, ContentPack, CONTENT_SCHEMA_VERSION};
+use super::{AssetKind, AssetSource, ContentPack, CONTENT_SCHEMA_VERSION};
 use crate::hash::sha256_hex;
 
 /// 包魔数。
@@ -54,6 +54,44 @@ pub struct PackIndexAsset {
     pub offset: u64,
     /// blob 扩展名。
     pub ext: String,
+}
+
+/// dev 资产索引条目（`dev/assets/index.json`，与 ContentPack 全局资产表对应）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssetIndexEntry {
+    /// 全局资产 id。
+    pub id: u16,
+    /// 资产名称。
+    pub name: String,
+    /// 内容 sha256。
+    pub sha256: String,
+    /// 资产类别。
+    pub kind: AssetKind,
+    /// 字节长度。
+    pub byte_len: u32,
+    /// 资产来源。
+    pub source: AssetSource,
+    /// 许可。
+    pub license: Option<String>,
+    /// 署名。
+    pub attribution: Option<String>,
+    /// dev assets 目录内文件名（`<sha256>.<ext>`）。
+    pub file: String,
+}
+
+/// dev bundle 的 `assets/index.json`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssetIndex {
+    /// 内容 schema 版本。
+    pub schema_version: u32,
+    /// 包格式版本。
+    pub pack_format_version: u16,
+    /// 内容包 canonical checksum。
+    pub content_checksum: String,
+    /// 资产条目（按 id 升序）。
+    pub assets: Vec<AssetIndexEntry>,
 }
 
 /// 包内规范 JSON 索引。

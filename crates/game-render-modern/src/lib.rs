@@ -1,7 +1,8 @@
 //! 现代呈现后端（Stage B）：`game_render::Renderer` 的现代语义实现。
 //!
-//! 首版仍消费 `game-data` 烘焙的 GFX/CHR 图案表（像素资产管线后续迁移到
-//! ContentPack 资产），但不再保留 NES PPU 硬件限制：
+//! 像素数据来自已安装的 `ContentPack` 全局资产（id 0 的 GFX 数据体 + id 7 的
+//! GFXInfo 转运描述表，运行时按 GFX 描述符集合构建 CHR 图案表），不再读取
+//! 运行时 ContentPack 全局资产（CHR 源 id0 + GFXInfo 表 id7，GFXInfo 仅用 `game-data::parse_gfx_info` 解析）。不再保留 NES PPU 硬件限制：
 //!
 //! - 不限制每扫描线 8 颗精灵；
 //! - 不保留低 OAM 编号优先占像素的 `claimed` 掩码，精灵按场景列表顺序绘制，
@@ -16,8 +17,12 @@
 //! 证据：`docs/spec/scroll-work-accounting.md`、`docs/design/repo-map.md`；
 //! 现代渲染切片的验收为单元/集成测试与 `gates/cli.py check`。
 
-use game_data::assets;
-use game_render::{Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT};
+use std::collections::BTreeMap;
+
+use game_render::{
+    Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT,
+    NES_GFX_INFO_ASSET_ID, NES_TILESET_ASSET_ID,
+};
 
 /// 输出帧宽（NES NTSC 可见宽；宽视口由 `render_scrolled_viewport` 覆盖）。
 pub const WIDTH: u32 = 256;
@@ -145,72 +150,68 @@ fn gfx_ids_for_area(area: u8) -> Option<&'static [u8]> {
     }
 }
 
-/// 现代呈现后端：持有只读装载的图案表。
+/// 现代呈现后端：持有从内容包资产构建的只读图案表。
 pub struct ModernRenderer {
     chr: Vec<u8>,
     gfx_ids: Vec<u8>,
+    gfx_data: Vec<u8>,
+    gfx_info: Vec<u8>,
+}
+
+fn build_chr(gfx_data: &[u8], gfx_info: &[u8], ids: &[u8]) -> Option<Vec<u8>> {
+    let (entries, _) = game_data::parse_gfx_info(gfx_info, 29)?;
+    let mut offsets = Vec::with_capacity(entries.len());
+    let mut offset = 0usize;
+    for entry in &entries {
+        offsets.push(offset);
+        offset = offset.checked_add(usize::from(entry.size))?;
+    }
+    if offset != gfx_data.len() {
+        return None;
+    }
+    let mut chr = vec![0u8; CHR_SIZE];
+    for &id in ids {
+        let idx = usize::from(id);
+        let entry = entries.get(idx)?;
+        let start = offsets[idx];
+        let block = gfx_data.get(start..start + usize::from(entry.size))?;
+        let dest = usize::from(entry.dest);
+        if dest >= CHR_SIZE {
+            continue;
+        }
+        let n = block.len().min(CHR_SIZE - dest);
+        chr[dest..dest + n].copy_from_slice(&block[..n]);
+    }
+    Some(chr)
 }
 
 impl ModernRenderer {
-    /// 装载 Brinstar 初始图案表（资产未就绪或表损坏返回 `None`）。
-    pub fn new() -> Option<Self> {
-        if !assets::ensure_ready() {
-            return None;
-        }
-        let (entries, _) = game_data::parse_gfx_info(assets::gfx_info(), 29)?;
-        let mut chr = vec![0u8; CHR_SIZE];
-        for &id in BRINSTAR_GFX {
-            let entry = entries.get(usize::from(id))?;
-            let block = assets::gfx_block(usize::from(id))?;
-            let dest = usize::from(entry.dest);
-            if dest >= CHR_SIZE {
-                continue;
-            }
-            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
-            chr[dest..dest + n].copy_from_slice(&block[..n]);
-        }
-        Some(Self {
-            chr,
-            gfx_ids: BRINSTAR_GFX.to_vec(),
-        })
-    }
-
-    /// 按区域装载该区域的初始图案表；区域号越界、资产未就绪或表损坏返回 `None`。
-    pub fn for_area(area: u8) -> Option<Self> {
-        let ids = gfx_ids_for_area(area)?;
-        Self::with_gfx_ids(ids)
-    }
-
-    /// 按显式 GFX 描述符 id 集合装载图案表。
-    pub fn with_gfx_ids(ids: &[u8]) -> Option<Self> {
-        if !assets::ensure_ready() {
-            return None;
-        }
-        let (entries, _) = game_data::parse_gfx_info(assets::gfx_info(), 29)?;
-        let mut chr = vec![0u8; CHR_SIZE];
-        for &id in ids {
-            let entry = entries.get(usize::from(id))?;
-            let block = assets::gfx_block(usize::from(id))?;
-            let dest = usize::from(entry.dest);
-            if dest >= CHR_SIZE {
-                continue;
-            }
-            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
-            chr[dest..dest + n].copy_from_slice(&block[..n]);
-        }
+    /// 从已安装内容包的全局资产按显式 GFX 描述符 id 集合构建图案表。
+    /// 资产缺失/损坏或 id 越界返回 `None`。
+    pub fn from_content_assets(assets: &BTreeMap<u16, Vec<u8>>, ids: &[u8]) -> Option<Self> {
+        let gfx_data = assets.get(&NES_TILESET_ASSET_ID)?;
+        let gfx_info = assets.get(&NES_GFX_INFO_ASSET_ID)?;
+        let chr = build_chr(gfx_data, gfx_info, ids)?;
         Some(Self {
             chr,
             gfx_ids: ids.to_vec(),
+            gfx_data: gfx_data.clone(),
+            gfx_info: gfx_info.clone(),
         })
+    }
+
+    /// 按区域从内容包资产构建该区域初始图案表；区域号越界、资产缺失或表损坏返回 `None`。
+    pub fn for_area_with_assets(assets: &BTreeMap<u16, Vec<u8>>, area: u8) -> Option<Self> {
+        Self::from_content_assets(assets, gfx_ids_for_area(area)?)
     }
 
     fn select_gfx_ids(&mut self, ids: &[u8]) {
         if self.gfx_ids == ids {
             return;
         }
-        if let Some(other) = Self::with_gfx_ids(ids) {
-            self.chr = other.chr;
-            self.gfx_ids = other.gfx_ids;
+        if let Some(chr) = build_chr(&self.gfx_data, &self.gfx_info, ids) {
+            self.chr = chr;
+            self.gfx_ids = ids.to_vec();
         }
     }
 
@@ -456,6 +457,8 @@ mod tests {
         ModernRenderer {
             chr,
             gfx_ids: Vec::new(),
+            gfx_data: Vec::new(),
+            gfx_info: Vec::new(),
         }
     }
 
@@ -704,13 +707,34 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "需要本机 NES 资产包 assets/metroid.pack"]
     fn area_gfx_sets_are_area_specific_and_reject_unknown_area() {
-        assert!(assets::ensure_ready(), "需要 assets/metroid.pack");
-        let brinstar = ModernRenderer::for_area(0).expect("Brinstar GFX");
-        let norfair = ModernRenderer::for_area(1).expect("Norfair GFX");
+        let assets = synthetic_content_assets();
+        let brinstar = ModernRenderer::for_area_with_assets(&assets, 0).expect("Brinstar GFX");
+        let norfair = ModernRenderer::for_area_with_assets(&assets, 1).expect("Norfair GFX");
         assert_ne!(brinstar.chr, norfair.chr);
-        assert!(ModernRenderer::for_area(5).is_none());
-        assert!(ModernRenderer::new().is_some());
+        assert!(ModernRenderer::for_area_with_assets(&assets, 5).is_none());
+        assert!(ModernRenderer::from_content_assets(&BTreeMap::new(), BRINSTAR_GFX).is_none());
+        let mut renderer = ModernRenderer::for_area_with_assets(&assets, 0).expect("Brinstar GFX");
+        let before = renderer.chr.clone();
+        renderer.select(ScreenKind::Game, 1);
+        assert_ne!(renderer.chr, before, "select 应切换到区域图案表");
+    }
+
+    fn synthetic_content_assets() -> BTreeMap<u16, Vec<u8>> {
+        let mut info = vec![0u8; 29 * 7];
+        let mut data = Vec::new();
+        for id in 0..29usize {
+            let entry = &mut info[id * 7..id * 7 + 7];
+            entry[0] = 0;
+            entry[1..3].copy_from_slice(&0u16.to_le_bytes());
+            let dest = (0x1000u16).wrapping_add((id as u16) * 16);
+            entry[3..5].copy_from_slice(&dest.to_le_bytes());
+            entry[5..7].copy_from_slice(&16u16.to_le_bytes());
+            data.extend((0..16).map(|i| (id as u8).wrapping_mul(3).wrapping_add(i as u8)));
+        }
+        let mut assets = BTreeMap::new();
+        assets.insert(NES_TILESET_ASSET_ID, data);
+        assets.insert(NES_GFX_INFO_ASSET_ID, info);
+        assets
     }
 }

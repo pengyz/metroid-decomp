@@ -61,14 +61,18 @@ fn fail(msg: impl AsRef<str>) -> ! {
 }
 
 fn area_renderer(area: u8) -> io::Result<ModernRenderer> {
-    ModernRenderer::for_area(area)
-        .or_else(ModernRenderer::new)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "现代渲染器初始化失败（资产未就绪）"))
+    let assets = game_app::installed_content_assets()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "现代渲染器初始化失败（内容包资产未安装）"))?;
+    ModernRenderer::for_area_with_assets(&assets, area).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "现代渲染器初始化失败（内容包缺少 NES 图形资产）",
+        )
+    })
 }
 
 fn create_session() -> io::Result<SimSession> {
-    let renderer = ModernRenderer::new()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "现代渲染器初始化失败（资产未就绪）"))?;
+    let renderer = area_renderer(0)?;
     SimSession::new(
         Box::new(renderer),
         Box::new(NesSceneProjection::new()),

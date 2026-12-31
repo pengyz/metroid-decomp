@@ -175,6 +175,7 @@ dependencies = [
  "game-data",
  "game-platform",
  "game-render",
+ "serde_json",
 ]
 
 [[package]]

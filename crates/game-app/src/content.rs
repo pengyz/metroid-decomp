@@ -12,53 +12,72 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use game_core::content::pack_format::decode_pack;
+use std::collections::BTreeMap;
+
 use game_core::content::runtime::install_content_pack;
 use game_core::content::ContentPack;
+
+use crate::content_assets::{install_loaded_assets, load_dev_assets, release_assets};
 
 fn invalid(msg: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg)
 }
 
-/// 读取并校验内容包但不安装：目录按 dev bundle 处理，文件按 release `.pak` 处理。
-pub fn load_content_pack(path: &Path) -> io::Result<ContentPack> {
+fn load_dev_bundle(path: &Path) -> io::Result<(ContentPack, BTreeMap<u16, Vec<u8>>)> {
+    let content_path = path.join("content.json");
+    let json = fs::read_to_string(&content_path).map_err(|e| {
+        io::Error::new(
+            e.kind(),
+            format!("读取 dev 内容包 {} 失败: {e}", content_path.display()),
+        )
+    })?;
+    let pack = ContentPack::from_json(&json)
+        .map_err(|e| invalid(format!("解析 dev 内容包 {} 失败: {e}", content_path.display())))?;
+    if let Err(errors) = pack.validate() {
+        return Err(invalid(format!(
+            "dev 内容包 {} 校验失败: {}",
+            content_path.display(),
+            errors.join("; ")
+        )));
+    }
+    if !pack.verify_checksum() {
+        return Err(invalid(format!(
+            "dev 内容包 {} canonical checksum 校验失败",
+            content_path.display()
+        )));
+    }
+    let assets = load_dev_assets(path, &pack)?;
+    Ok((pack, assets))
+}
+
+fn load_bundle(path: &Path) -> io::Result<(ContentPack, BTreeMap<u16, Vec<u8>>)> {
     if path.is_dir() {
-        let content_path = path.join("content.json");
-        let json = fs::read_to_string(&content_path).map_err(|e| {
-            io::Error::new(
-                e.kind(),
-                format!("读取 dev 内容包 {} 失败: {e}", content_path.display()),
-            )
-        })?;
-        let pack = ContentPack::from_json(&json)
-            .map_err(|e| invalid(format!("解析 dev 内容包 {} 失败: {e}", content_path.display())))?;
-        if let Err(errors) = pack.validate() {
-            return Err(invalid(format!(
-                "dev 内容包 {} 校验失败: {}",
-                content_path.display(),
-                errors.join("; ")
-            )));
-        }
-        if !pack.verify_checksum() {
-            return Err(invalid(format!(
-                "dev 内容包 {} canonical checksum 校验失败",
-                content_path.display()
-            )));
-        }
-        Ok(pack)
+        load_dev_bundle(path)
     } else {
         let bytes =
             fs::read(path).map_err(|e| io::Error::new(e.kind(), format!("读取内容包 {} 失败: {e}", path.display())))?;
-        let (pack, _blobs) =
-            decode_pack(&bytes).map_err(|e| invalid(format!("解码内容包 {} 失败: {e}", path.display())))?;
-        Ok(pack)
+        let (pack, blobs) = game_core::content::pack_format::decode_pack(&bytes)
+            .map_err(|e| invalid(format!("解码内容包 {} 失败: {e}", path.display())))?;
+        let assets = release_assets(&pack, &blobs)?;
+        Ok((pack, assets))
     }
 }
 
-/// 加载并安装运行时内容包；失败时保持原已安装状态不变。
+/// 读取并校验内容包及其资产字节但不安装：目录按 dev bundle 处理，文件按 release `.pak` 处理。
+pub fn load_content_bundle(path: &Path) -> io::Result<(ContentPack, BTreeMap<u16, Vec<u8>>)> {
+    load_bundle(path)
+}
+
+/// 读取并校验内容包（不加载资产字节）但不安装。
+pub fn load_content_pack(path: &Path) -> io::Result<ContentPack> {
+    load_bundle(path).map(|(pack, _assets)| pack)
+}
+
+/// 加载并安装运行时内容包与其全局资产字节；失败时保持原已安装状态不变。
 pub fn install_content_pack_from_path(path: &Path) -> io::Result<ContentPack> {
-    let pack = load_content_pack(path)?;
+    let (pack, assets) = load_bundle(path)?;
     install_content_pack(pack.clone()).map_err(|e| invalid(format!("安装内容包 {} 失败: {e}", path.display())))?;
+    install_loaded_assets(assets)?;
     Ok(pack)
 }
 
@@ -67,11 +86,12 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    use game_core::content::pack_format::{encode_pack, Blob};
+    use game_core::content::pack_format::{encode_pack, AssetIndex, AssetIndexEntry, Blob, PACK_FORMAT_VERSION};
     use game_core::content::{
-        AreaDefinition, AreaMapGrid, ContentPack, RoomCellRef, RoomDefinition, RoomGraph, RoomInstance, RoomType,
-        TileCell, CONTENT_SCHEMA_VERSION,
+        AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, RoomCellRef, RoomDefinition,
+        RoomGraph, RoomInstance, RoomType, TileCell, CONTENT_SCHEMA_VERSION,
     };
+    use game_core::hash::sha256_hex;
     use game_core::{AreaId, RoomKey};
 
     fn temp_dir(tag: &str) -> PathBuf {
@@ -79,6 +99,64 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("创建临时目录");
         dir
+    }
+
+    fn write_dev_bundle(dir: &Path, pack: &ContentPack, blobs: &[Blob]) {
+        fs::write(dir.join("content.json"), pack.to_json()).expect("写 dev bundle");
+        let asset_dir = dir.join("assets");
+        fs::create_dir_all(&asset_dir).expect("建 assets 目录");
+        let by_sha: std::collections::BTreeMap<&str, &Blob> =
+            blobs.iter().map(|blob| (blob.sha256.as_str(), blob)).collect();
+        let entries = pack
+            .assets
+            .iter()
+            .map(|asset| {
+                let blob = by_sha.get(asset.sha256.as_str()).expect("blob 存在");
+                AssetIndexEntry {
+                    id: asset.id,
+                    name: asset.name.clone(),
+                    sha256: asset.sha256.clone(),
+                    kind: asset.kind,
+                    byte_len: asset.byte_len,
+                    source: asset.source.clone(),
+                    license: asset.license.clone(),
+                    attribution: asset.attribution.clone(),
+                    file: format!("{}.{}", blob.sha256, blob.ext),
+                }
+            })
+            .collect();
+        let index = AssetIndex {
+            schema_version: pack.schema_version,
+            pack_format_version: PACK_FORMAT_VERSION,
+            content_checksum: pack.checksum.clone(),
+            assets: entries,
+        };
+        fs::write(
+            asset_dir.join("index.json"),
+            serde_json::to_string_pretty(&index).expect("序列化资产索引"),
+        )
+        .expect("写资产索引");
+        for blob in blobs {
+            fs::write(asset_dir.join(format!("{}.{}", blob.sha256, blob.ext)), &blob.bytes).expect("写 blob");
+        }
+    }
+
+    fn pack_with_one_asset(bytes: &[u8]) -> ContentPack {
+        let mut pack = tiny_pack();
+        pack.assets.push(AssetRef {
+            id: 1000,
+            name: "hero".to_string(),
+            kind: AssetKind::Image,
+            sha256: sha256_hex(bytes),
+            byte_len: bytes.len() as u32,
+            source: AssetSource::ProjectFile {
+                path: "hero.bin".to_string(),
+            },
+            license: Some("CC0".to_string()),
+            attribution: None,
+        });
+        pack.reseal();
+        pack
     }
 
     fn tiny_pack() -> ContentPack {
@@ -137,7 +215,7 @@ mod tests {
     fn loads_valid_dev_bundle_directory() {
         let dir = temp_dir("dev");
         let pack = tiny_pack();
-        fs::write(dir.join("content.json"), pack.to_json()).expect("写 dev bundle");
+        write_dev_bundle(&dir, &pack, &[]);
         let loaded = load_content_pack(&dir).expect("加载 dev bundle");
         assert_eq!(loaded, pack);
         let _ = fs::remove_dir_all(&dir);
@@ -170,6 +248,47 @@ mod tests {
 
         let missing = dir.join("missing");
         assert!(load_content_pack(&missing).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn loads_dev_and_release_asset_bytes_and_rejects_tampering() {
+        let dir = temp_dir("assets");
+        let bytes = b"hero-sprite-bytes".to_vec();
+        let pack = pack_with_one_asset(&bytes);
+        let blob = Blob {
+            sha256: sha256_hex(&bytes),
+            bytes: bytes.clone(),
+            ext: "bin".to_string(),
+        };
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        let (loaded, assets) = load_content_bundle(&dir).expect("加载 dev bundle + 资产");
+        assert_eq!(loaded, pack);
+        assert_eq!(assets.get(&1000), Some(&bytes));
+
+        let release = dir.join("content.pak");
+        fs::write(
+            &release,
+            encode_pack(&pack, std::slice::from_ref(&blob)).expect("编码 release"),
+        )
+        .expect("写 release");
+        let (loaded, assets) = load_content_bundle(&release).expect("加载 release + 资产");
+        assert_eq!(loaded, pack);
+        assert_eq!(assets.get(&1000), Some(&bytes));
+
+        let blob_path = dir.join("assets").join(format!("{}.bin", blob.sha256));
+        fs::write(&blob_path, b"tampered").expect("篡改 blob");
+        assert!(load_content_bundle(&dir).is_err());
+
+        fs::write(&blob_path, &bytes).expect("恢复 blob");
+        let index_path = dir.join("assets/index.json");
+        let mut index: AssetIndex =
+            serde_json::from_str(&fs::read_to_string(&index_path).expect("读索引")).expect("解析索引");
+        index.assets[0].byte_len += 1;
+        fs::write(&index_path, serde_json::to_string(&index).expect("写索引")).expect("写坏索引");
+        assert!(load_content_bundle(&dir).is_err());
+
+        fs::remove_file(&index_path).expect("删索引");
+        assert!(load_content_bundle(&dir).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -70,7 +70,7 @@
 - `game-app` 不依赖具体呈现/音频/平台后端（后端经 trait 注入）。
 - `game-pc`、`game-contract` 是组合根；`game-pc` 不直接依赖 core/data/render/domain。
 - 生产逻辑（`crates/*/src/`）禁止 `std::env::var*` 诊断钩子；strict 目录禁 NES 机器标识符与地址字面量。
-- 现代渲染过渡债务（2026-12-31）：`game-pc` 默认会话与 `game-contract` 仍注入 `NesSceneProjection`，后续由现代场景投影替换；`game-render-modern` 暂用 `game-data` GFX/CHR 源；`game-render-modern` 与 `game-render-nes` 的 GFX id/标题 GFX 集合常量重复（待共享常量源）；`data/status/layer-ledger.json` 的 `game-render-modern.admission.zero_diff_evidence` 暂沿用 NES 模板路径（现代渲染不以 FCEUX 零差为验收，后续补现代证据或改口径）。
+- 现代渲染过渡债务（2026-12-31）：`game-pc` 默认会话与 `game-contract` 仍注入 `NesSceneProjection`，后续由现代场景投影替换；`game-render-modern` 已改为从运行时 ContentPack 全局资产（id0 `nes.tileset.0` + id7 `nes.gfxinfo`）构建 CHR（2026-12-31），`NesSceneProjection` 仍暂用 `game-data` GFX/CHR/精灵页；`game-render-modern` 与 `game-render-nes` 的 GFX id/标题 GFX 集合常量重复（待共享常量源）；`data/status/layer-ledger.json` 的 `game-render-modern.admission.zero_diff_evidence` 暂沿用 NES 模板路径（现代渲染不以 FCEUX 零差为验收，后续补现代证据或改口径）。
 
 ## 概念所有权
 

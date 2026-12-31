@@ -7,7 +7,7 @@
 ```
 target/content/dev/
   content.json          # 规范 ContentPack JSON（schema v2，含 checksum；无报告字段）
-  assets/index.json     # 资产 id/name/kind/sha256/byte_len/source/license/attribution + blob 文件路径
+  assets/index.json     # 资产 id/name/kind/sha256/byte_len/source/license/attribution + blob 文件路径（AssetIndex/AssetIndexEntry，见 pack_format.rs）
   assets/<sha256>.<ext> # content-addressed blobs（按 sha256 去重；ext: png/json/bin 等）
 target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 ```
@@ -44,6 +44,13 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 - 完整性：`integrity_sha256` 校验失败报错；截断/多余字节报错；`content_schema_version != CONTENT_SCHEMA_VERSION` 报错。
 - 确定性：同输入两次构建字节全等（index 键序/资产排序/对齐/尾部 hash 全部确定性）。
 - release 构建也写包外 `target/content/report.json`（BuildReport）；不嵌入 `ContentPack`。
+
+## 2.1 运行时资产加载（2026-12-31 现代渲染内容资产切片）
+
+- `game-app::load_content_bundle(path)`：目录按 dev bundle 读 `content.json` + `assets/index.json` + 各 blob；文件按 release `.pak` 解码 blobs；返回 `(ContentPack, BTreeMap<u16, Vec<u8>>)`（资产 id → 原始字节）。
+- 校验：pack `validate`/`verify_checksum`；dev `index.schema_version/pack_format_version/content_checksum` 与 pack 一致，条目与 `ContentPack.assets` 逐字段一致，blob 文件名 `<sha256>.<ext>` 安全（无路径分隔/`..`，扩展名 ASCII 字母数字），blob 长度与 sha256 与资产表一致；release blob 长度与 sha256 校验。
+- `install_content_pack_from_path(path)` 同时安装 pack 与全局资产字节（`game-app::installed_content_assets()`）；失败保持原安装状态。
+- NES 固定资产 `7=nes.gfxinfo`（29×7B，`kind=Other`，`GeneratedFromRom`）随内容包携带，供 `game-render-modern` 构建 CHR；dev 与 release 产物均含该 blob。
 
 ## 3. 校验清单
 

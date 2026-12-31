@@ -156,7 +156,7 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
     let mut assets_vec = Vec::new();
     let gfx = assets::gfx_data();
     assets_vec.push(AssetRef {
-        id: 0,
+        id: game_core::content::NES_TILESET_ASSET_ID,
         name: "nes.tileset.0".to_string(),
         kind: AssetKind::Tileset,
         sha256: game_core::hash::sha256_hex(gfx),
@@ -170,7 +170,7 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
     for bank in 0..AREA_COUNT {
         let stream = assets::palette_stream(bank, 0).unwrap_or(&[]);
         assets_vec.push(AssetRef {
-            id: 1 + bank as u16,
+            id: game_core::content::NES_PALETTE_ASSET_ID_BASE + bank as u16,
             name: format!("nes.palette.{bank}"),
             kind: AssetKind::Palette,
             sha256: game_core::hash::sha256_hex(stream),
@@ -184,11 +184,24 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
     }
     let sprites = assets::sprite_data();
     assets_vec.push(AssetRef {
-        id: 6,
+        id: game_core::content::NES_SPRITES_ASSET_ID,
         name: "nes.sprites".to_string(),
         kind: AssetKind::SpritePage,
         sha256: game_core::hash::sha256_hex(sprites),
         byte_len: sprites.len() as u32,
+        source: AssetSource::GeneratedFromRom {
+            rom_sha256: rom_sha256.clone(),
+        },
+        license: None,
+        attribution: None,
+    });
+    let gfx_info = assets::gfx_info();
+    assets_vec.push(AssetRef {
+        id: game_core::content::NES_GFX_INFO_ASSET_ID,
+        name: "nes.gfxinfo".to_string(),
+        kind: AssetKind::Other,
+        sha256: game_core::hash::sha256_hex(gfx_info),
+        byte_len: gfx_info.len() as u32,
         source: AssetSource::GeneratedFromRom {
             rom_sha256: rom_sha256.clone(),
         },
@@ -455,12 +468,15 @@ mod tests {
         assert!(pack.validate().is_ok());
         assert_eq!(pack.checksum.len(), 64);
         assert!(pack.verify_checksum());
-        assert_eq!(pack.assets.len(), 7);
+        assert_eq!(pack.assets.len(), 8);
         assert_eq!(pack.assets[0].id, 0);
         assert_eq!(pack.assets[0].kind, AssetKind::Tileset);
         assert_eq!(pack.assets[1].kind, AssetKind::Palette);
         assert_eq!(pack.assets[6].id, 6);
         assert_eq!(pack.assets[6].kind, AssetKind::SpritePage);
+        assert_eq!(pack.assets[7].id, 7);
+        assert_eq!(pack.assets[7].kind, AssetKind::Other);
+        assert_eq!(pack.assets[7].name, "nes.gfxinfo");
         let (again, again_report) = convert_from_assets().expect("second conversion");
         assert_eq!(pack.checksum, again.checksum);
         assert_eq!(report, again_report);

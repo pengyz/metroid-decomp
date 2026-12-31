@@ -5,13 +5,15 @@
 #![forbid(unsafe_code)]
 
 pub mod content;
+pub mod content_assets;
 pub mod driver;
 pub mod script;
 pub mod session;
 pub mod ui;
 pub mod view;
 
-pub use content::{install_content_pack_from_path, load_content_pack};
+pub use content::{install_content_pack_from_path, load_content_bundle, load_content_pack};
+pub use content_assets::{clear_content_assets, installed_content_assets};
 
 /// 单元测试用：保证内容包已安装（经 `game-data` 测试夹具缓存；仅 `cfg(test)`）。
 #[cfg(test)]

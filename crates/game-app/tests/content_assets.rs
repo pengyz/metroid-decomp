@@ -1,0 +1,25 @@
+//! 集成测试：真实内容包（dev bundle）安装后资产字节对运行时可见。
+
+use game_app::{clear_content_assets, install_content_pack_from_path, installed_content_assets};
+use game_core::content::{is_content_pack_installed, NES_GFX_INFO_ASSET_ID, NES_TILESET_ASSET_ID};
+
+#[test]
+fn installing_dev_bundle_exposes_global_assets_to_runtime() {
+    let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包");
+    let pack = install_content_pack_from_path(&bundle).expect("安装内容包");
+    assert!(is_content_pack_installed());
+    assert!(!pack.assets.is_empty(), "真实 NES 内容包应携带全局资产");
+
+    let assets = installed_content_assets().expect("安装内容包后应可见资产字节");
+    assert!(assets.contains_key(&NES_TILESET_ASSET_ID));
+    let gfx_info = assets.get(&NES_GFX_INFO_ASSET_ID).expect("GFXInfo 资产");
+    assert_eq!(gfx_info.len(), 29 * 7);
+    for asset in &pack.assets {
+        assert_eq!(assets.get(&asset.id).map(Vec::len), Some(asset.byte_len as usize));
+    }
+
+    let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
+    assert_eq!(loaded, pack);
+    assert_eq!(loaded_assets.len(), pack.assets.len());
+    clear_content_assets();
+}

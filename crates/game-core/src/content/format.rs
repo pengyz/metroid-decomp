@@ -627,6 +627,15 @@ pub enum AssetSource {
     },
 }
 
+/// NES 固定资产 id：tileset 图块数据体（`GFXData` 全量平面）。
+pub const NES_TILESET_ASSET_ID: u16 = 0;
+/// NES 固定资产 id 基址：5 个区域调色板流（0..5 → 1..=5）。
+pub const NES_PALETTE_ASSET_ID_BASE: u16 = 1;
+/// NES 固定资产 id：精灵数据页。
+pub const NES_SPRITES_ASSET_ID: u16 = 6;
+/// NES 固定资产 id：GFX 转运描述表（29 项 × 7B；运行时构建 CHR 用）。
+pub const NES_GFX_INFO_ASSET_ID: u16 = 7;
+
 /// 资产引用（v2 全局资产表条目；`id` 为稳定逻辑编号）。
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AssetRef {
