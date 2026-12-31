@@ -302,6 +302,10 @@ pub fn project_entering(layout: &PageGrid, room_visible: bool) -> (Scene, [u8; 3
 }
 
 /// 开场场景：起始房间背景（`PageGrid` 直转）+ 可选正面 Samus + 淡入调色板。
+///
+/// 开场/进入窗的淡入由 NES 调色板流驱动（`intro_palette_bytes`）；项目 PNG tileset
+/// 是原始 RGB，不参与该淡入。因此这两类画面固定不带 `tilesets`（背景走 NES CHR），
+/// 只有 Game 画面与宽视口路径由现代渲染器绘制项目 tileset。
 pub fn project_intro(layout: &PageGrid, samus: Option<&game_render::PlayerView>, stage: u8) -> (Scene, [u8; 32]) {
     let Some(bytes) = intro_palette_bytes(stage) else {
         return (black_scene(), BLACK_PALETTE);

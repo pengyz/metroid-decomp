@@ -394,8 +394,6 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
         }
         ScreenKind::Intro => {
             let room = sim.room_state();
-            let pack = installed_content_pack();
-            let tileset = room_layout_tileset(pack.as_deref(), room);
             let timer = sim.intro_timer();
             let stage = samus_palette_stage(timer);
             let draw = stage > 0 && frame % 2 == 0;
@@ -417,17 +415,15 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
             };
             ScreenView::Intro(IntroView {
                 area: sim.world().area.raw(),
-                layout: page_grid_with_tileset(&room.layout, tileset),
+                layout: page_grid(&room.layout),
                 samus,
                 samus_palette_stage: stage,
             })
         }
         ScreenKind::Entering => {
             let room = sim.room_state();
-            let pack = installed_content_pack();
-            let tileset = room_layout_tileset(pack.as_deref(), room);
             ScreenView::Entering(EnteringView {
-                layout: page_grid_with_tileset(&room.layout, tileset),
+                layout: page_grid(&room.layout),
                 room_visible: sim.entering_remaining() <= 1,
             })
         }

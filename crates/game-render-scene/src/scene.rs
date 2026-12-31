@@ -1240,9 +1240,9 @@ impl SceneProjection for ModernSceneProjection {
 mod tests {
     use super::*;
     use game_render::{
-        AssetKind, AssetRef, AssetSource, ContentPack, DoorKind, DoorSide, DoorView, ElevatorView, FrameElement,
-        FrameTable, ModernAim, ModernPose, PlayerView, ProjectileView, RoomGraph, ShotDirection,
-        CONTENT_SCHEMA_VERSION,
+        AssetKind, AssetRef, AssetSource, ContentPack, DoorKind, DoorSide, DoorView, ElevatorView, EnteringView,
+        FrameElement, FrameTable, IntroView, ModernAim, ModernPose, PlayerView, ProjectileView, RoomGraph,
+        ShotDirection, CONTENT_SCHEMA_VERSION,
     };
     use std::sync::Arc;
 
@@ -2967,5 +2967,38 @@ mod tests {
             assert_eq!(stored, &frame, "data/content 与 AUTHORED_FRAMES 不一致：{}", frame.name);
         }
         assert_eq!(table.frames.len(), 208, "帧表应含 5 下蹲 + 198 瞄准 + 5 弹丸");
+    }
+
+    #[test]
+    fn intro_and_entering_projections_drop_project_tilesets_for_nes_fade() {
+        if !assets_ready_for_test() {
+            return;
+        }
+        let layout = game_render::PageGrid {
+            columns: 1,
+            rows: 1,
+            cells: vec![TileRef { tile: 0, palette: 0 }],
+            tileset: Some(1000),
+        };
+        let mut projection = ModernSceneProjection::new();
+        for screen in [
+            ScreenView::Intro(IntroView {
+                area: 0,
+                layout: layout.clone(),
+                samus: None,
+                samus_palette_stage: 0,
+            }),
+            ScreenView::Entering(EnteringView {
+                layout: layout.clone(),
+                room_visible: true,
+            }),
+        ] {
+            let (scene, _, _) = projection.project(&screen);
+            assert!(
+                scene.background.tilesets.is_empty(),
+                "Intro/Entering 走 NES 调色板淡入，不应传递项目 tileset"
+            );
+            assert_eq!(scene.background.cells.len(), 1);
+        }
     }
 }
