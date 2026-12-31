@@ -1738,6 +1738,20 @@ def gate_asset_pack() -> tuple[str, str]:
             return FAIL, ("ContentPack 构建校验失败（data/content + target/seed → release MDPK）：\n  - "
                           + "\n  - ".join(tail))
         return PASS, "ContentPack 构建校验通过（release MDPK；data/content + target/seed）"
+    if manifest_ok != seed_ok:
+        if manifest_ok:
+            missing = "target/seed/content.json"
+            hint = ("`cargo run -q -p pack-tool -- import-nes --out target/seed --force "
+                    "--rom 'rom/Metroid (USA).nes'`")
+        else:
+            missing = "data/content/manifest.json"
+            hint = "`data/content/manifest.json`（作者内容源清单）"
+        return SKIP, (
+            f"ContentPack 内容不完整（缺 {missing}）；补齐方式：{hint}，"
+            "再运行 `cargo run -q -p pack-tool -- build --profile release --content data/content "
+            "--seed target/seed/content.json --out target/content --force`；"
+            "不回退历史 pack 校验"
+        )
     skip = asset_pack_skip_detail(rom_ok, pack_ok)
     if skip:
         return SKIP, skip
@@ -3799,9 +3813,11 @@ def cmd_selftest(_args) -> int:
     with tempfile.TemporaryDirectory(prefix="asset-pack-selftest-") as td:
         root = Path(td)
         (root / "data/content").mkdir(parents=True)
-        (root / "data/content/manifest.json").write_text("{}", encoding="utf-8")
+        manifest = root / "data/content/manifest.json"
+        manifest.write_text("{}", encoding="utf-8")
         (root / "target/seed").mkdir(parents=True)
-        (root / "target/seed/content.json").write_text("{}", encoding="utf-8")
+        seed = root / "target/seed/content.json"
+        seed.write_text("{}", encoding="utf-8")
         calls = []
 
         class _Proc:
@@ -3818,11 +3834,49 @@ def cmd_selftest(_args) -> int:
             globals()["ROOT"] = root
             subprocess.run = _fake_run
             v, det = gate_asset_pack()
+            check("asset-pack ContentPack 无 ROM 环境进入 build 且不传 --rom",
+                  v == PASS and calls and "build" in calls[0] and "--rom" not in calls[0],
+                  f"{v}: {det}")
+            (root / "rom").mkdir()
+            (root / "rom/Metroid (USA).nes").write_bytes(b"")
+            calls.clear()
+            v, det = gate_asset_pack()
+            check("asset-pack 有 ROM 时 build 追加 --rom",
+                  v == PASS and calls and "--rom" in calls[0], f"{v}: {det}")
+
+            class _FailProc:
+                returncode = 1
+                stdout = "boom"
+                stderr = "oops"
+
+            def _fail_run(cmd, **kwargs):
+                calls.append(cmd)
+                return _FailProc()
+
+            calls.clear()
+            subprocess.run = _fail_run
+            v, det = gate_asset_pack()
+            check("asset-pack ContentPack build 失败 ⇒ FAIL",
+                  v == FAIL and calls and "build" in calls[0], f"{v}: {det}")
+
+            (root / "assets").mkdir()
+            (root / "assets/metroid.pack").write_text("legacy", encoding="utf-8")
+            seed.unlink()
+            calls.clear()
+            subprocess.run = _fake_run
+            v, det = gate_asset_pack()
+            check("asset-pack 仅 manifest 缺 seed ⇒ 显式 SKIP（不退回历史 verify）",
+                  v == SKIP and "import-nes" in det and not calls, f"{v}: {det}")
+
+            seed.write_text("{}", encoding="utf-8")
+            manifest.unlink()
+            calls.clear()
+            v, det = gate_asset_pack()
+            check("asset-pack 仅 seed 缺 manifest ⇒ 显式 SKIP",
+                  v == SKIP and "manifest.json" in det and not calls, f"{v}: {det}")
         finally:
             globals()["ROOT"] = orig_root
             subprocess.run = orig_run
-        check("asset-pack ContentPack 分支优先于历史 pack SKIP（无 legacy pack 也进构建）",
-              v == PASS and calls and "build" in calls[0], f"{v}: {det}")
     v, det = gate_asset_pack()
     check("asset-pack 门禁实跑（本仓：verify 通过或显式 SKIP）",
           v in (PASS, SKIP), f"{v}: {det}")

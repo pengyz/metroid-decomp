@@ -42,7 +42,7 @@
 > 【2026-12-31 Task 6 退役】NES 保真门禁 `l4`/`completeness-ratchet`/`bankvars` 已从默认 `check` 退役（脚本保留为历史证据）；`SLOW_GATES` 现为空。
 理由：①440s 挂在 commit 上只会诱导 `--no-verify` 绕过——门禁最坏结局不是慢，是被绕过；
 ②挪到 pre-push 只是换等待位置、总等待不减（实测 push 仍 449.62s）；
-③l4 失败面是 pixel/矩阵级回归，属里程碑/CI 验收点，不与每次提交同频。
+③l4 失败面是 pixel/矩阵级回归，属历史里程碑验收点（该门已于 2026-12-31 Task 6 退役，见上），不与每次提交同频。
 每门耗时恒显式回显（`[PASS] 名称 ( 4.16s, ENABLED, …)`），超预算时 PASS 行附提示。
 
 > 锚点与基线位置：ROM sha256 锚点 = `rom/SHA256SUMS`（若存在）否则 `data/status/baselines/SHA256SUMS`
