@@ -47,7 +47,7 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 
 ## 2.1 运行时资产加载（2026-12-31 现代渲染内容资产切片）
 - 项目 tileset 资产（`id >= 1000`，`kind=tileset`）：`game-app::load_content_bundle` 已把 blob 收进全局资产表；`game-render-modern` 解码 PNG（宽高非零且为 8 的倍数，支持 RGBA/RGB/灰度+alpha/灰度，`EXPAND|STRIP_16` 后 RGBA 化；alpha=0 透明，alpha>0 按不透明实色绘制、不做混合）生成每格背景瓦片，透明像素露出 backdrop/下层的合成按 `TileGrid.tilesets` 逐格选择；PNG 格式非法、尺寸非法、颜色类型不支持/资产缺失时回退 NES CHR 渲染（不因项目纹理损坏中断启动）。
-- 项目精灵页资产（`id >= 1000`，`kind=sprite_page`，2026-12-31 路线图切片 9）：帧表 `FrameElement.asset` 可引用项目 SpritePage PNG（8×8 瓦片，PNG 语义同项目 tileset：宽高非零且为 8 的倍数、RGBA/RGB/灰度+alpha/灰度、alpha=0 透明、alpha>0 不透明实色、不重映射 NES 调色板、`flip_h`/`flip_v` 翻转）；`ContentPack::validate` 校验帧元素资产存在且 `kind=sprite_page`。现代渲染器按 `Sprite.asset` 选择项目 PNG 精灵页并在 `draw_sprite` 中绘制，缺失/非法/未注册时回退 NES CHR 精灵；`asset: None` 仍走 NES CHR（`nes.sprites` id6）。
+- 项目精灵页资产（帧元素 index 必须小于 256；`Sprite.tile` 的 bit 8 保留给 `SMALL_SPRITE_FLAG`）（`id >= 1000`，`kind=sprite_page`，2026-12-31 路线图切片 9）：帧表 `FrameElement.asset` 可引用项目 SpritePage PNG（8×8 瓦片，PNG 语义同项目 tileset：宽高非零且为 8 的倍数、RGBA/RGB/灰度+alpha/灰度、alpha=0 透明、alpha>0 不透明实色、不重映射 NES 调色板、`flip_h`/`flip_v` 翻转）；`ContentPack::validate` 校验帧元素资产存在且 `kind=sprite_page`。现代渲染器按 `Sprite.asset` 选择项目 PNG 精灵页并在 `draw_sprite` 中绘制，缺失/非法/未注册时回退 NES CHR 精灵；`asset: None` 仍走 NES CHR（`nes.sprites` id6）。
 
 
 - `game-app::load_content_bundle(path)`：目录按 dev bundle 读 `content.json` + `assets/index.json` + 各 blob；文件按 release `.pak` 解码 blobs；返回 `(ContentPack, BTreeMap<u16, Vec<u8>>)`（资产 id → 原始字节）。

@@ -16,8 +16,9 @@ pub(crate) const TABLE_NAME: &str = "samus_modern";
 
 /// 从已安装内容包中取现代帧表。
 ///
-/// 帧表元素当前只有 `asset == 6`（NES 精灵页）一种几何来源；资产表未登记
-/// 精灵页资产时整张表不可用，渲染回退 NES 路径（避免静默按错误 tile 绘制）。
+/// 帧表元素可引用 `asset == 6`（NES 精灵页）或项目 `SpritePage`（id >= 1000）；
+/// 该表仍要求资产 6 已登记才启用（未登记时整张表不可用，渲染回退 NES 路径）。
+/// 元素支持集与 `index < 256` 由 `ContentPack::validate` 强制。
 pub(crate) fn frame_table(content: Option<&ContentPack>) -> Option<&FrameTable> {
     let content = content?;
     if !content

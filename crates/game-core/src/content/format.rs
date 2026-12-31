@@ -679,9 +679,9 @@ pub struct AssetRef {
 /// 帧表元素（现代动作帧的已解析几何；数值类型，无 render 依赖）。
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FrameElement {
-    /// 资产 id（NES 精灵页为 6）。
+    /// 资产 id（NES 精灵页为 6；项目精灵页为 >=1000 的 `SpritePage` 资产）。
     pub asset: u16,
-    /// 资产内图块/元素索引。
+    /// 资产内图块/元素索引（< 256；`Sprite.tile` 的 bit8 保留给 `SMALL_SPRITE_FLAG`）。
     pub index: u16,
     /// 调色板行。
     pub palette: u8,
@@ -937,6 +937,18 @@ impl ContentPack {
                             "frame table {} frame {} asset {} is not a sprite page",
                             table.name, frame.name, element.asset
                         )),
+                    }
+                    if element.asset != NES_SPRITES_ASSET_ID && element.asset < PROJECT_ASSET_ID_BASE {
+                        errors.push(format!(
+                            "frame table {} frame {} asset {} is not supported (must be 6 or >= {})",
+                            table.name, frame.name, element.asset, PROJECT_ASSET_ID_BASE
+                        ));
+                    }
+                    if element.index >= 256 {
+                        errors.push(format!(
+                            "frame table {} frame {} element index {} must be < 256 (bit 8 is reserved for the small sprite flag)",
+                            table.name, frame.name, element.index
+                        ));
                     }
                 }
                 if let Some(bbox) = &frame.bbox {
@@ -1343,6 +1355,97 @@ mod tests {
             frames: Vec::new(),
             checksum: "sha256:test".to_string(),
         }
+    }
+
+    fn pack_with_frame_element(asset: u16, kind: AssetKind, index: u16) -> ContentPack {
+        let mut pack = tiny_pack();
+        let source = if asset < PROJECT_ASSET_ID_BASE {
+            AssetSource::GeneratedFromRom {
+                rom_sha256: "00".repeat(32),
+            }
+        } else {
+            AssetSource::ProjectFile {
+                path: "assets/sprites.png".to_string(),
+            }
+        };
+        let license = (asset >= PROJECT_ASSET_ID_BASE).then(|| "CC0".to_string());
+        pack.assets.push(AssetRef {
+            id: asset,
+            name: format!("asset.{asset}"),
+            kind,
+            sha256: "11".repeat(32),
+            byte_len: 1,
+            source,
+            license,
+            attribution: None,
+        });
+        pack.frames.push(FrameTable {
+            name: "modern".to_string(),
+            frames: vec![Frame {
+                name: "idle".to_string(),
+                elements: vec![FrameElement {
+                    asset,
+                    index,
+                    palette: 0,
+                    x: 0,
+                    y: 0,
+                    flip_h: false,
+                    flip_v: false,
+                    layer: 0,
+                }],
+                bbox: None,
+            }],
+        });
+        pack
+    }
+
+    #[test]
+    fn frame_element_rejects_unsupported_assets_and_out_of_range_indices() {
+        // asset 6 + 项目 SpritePage 均可用（index < 256）。
+        assert!(
+            pack_with_frame_element(NES_SPRITES_ASSET_ID, AssetKind::SpritePage, 255)
+                .validate()
+                .is_ok()
+        );
+        assert!(pack_with_frame_element(1000, AssetKind::SpritePage, 0)
+            .validate()
+            .is_ok());
+        // asset 8 是 SpritePage 但不在支持集。
+        let errs = pack_with_frame_element(8, AssetKind::SpritePage, 0)
+            .validate()
+            .unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("is not supported")), "{errs:?}");
+        // 非 SpritePage。
+        let errs = pack_with_frame_element(1000, AssetKind::Tileset, 0)
+            .validate()
+            .unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("is not a sprite page")), "{errs:?}");
+        // 缺失资产。
+        let mut pack = tiny_pack();
+        pack.frames.push(FrameTable {
+            name: "modern".to_string(),
+            frames: vec![Frame {
+                name: "idle".to_string(),
+                elements: vec![FrameElement {
+                    asset: 1001,
+                    index: 0,
+                    palette: 0,
+                    x: 0,
+                    y: 0,
+                    flip_h: false,
+                    flip_v: false,
+                    layer: 0,
+                }],
+                bbox: None,
+            }],
+        });
+        let errs = pack.validate().unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("references missing asset")), "{errs:?}");
+        // index>=256 与 SMALL_SPRITE_FLAG 冲突。
+        let errs = pack_with_frame_element(1000, AssetKind::SpritePage, 256)
+            .validate()
+            .unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("index 256 must be < 256")), "{errs:?}");
     }
 
     #[test]

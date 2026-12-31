@@ -1047,6 +1047,59 @@ mod tests {
     }
 
     #[test]
+    fn project_png_sprite_flip_out_of_bounds_and_partial_alpha_are_solid() {
+        let mut renderer = synthetic_renderer();
+        let mut tiles = vec![[0u8; 4]; 128];
+        tiles[0] = [11, 22, 33, 255];
+        tiles[7] = [44, 55, 66, 255];
+        tiles[1] = [77, 88, 99, 128];
+        renderer.project_sheets.insert(1000, ProjectSheet { tiles });
+        let mut s = scene();
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 0,
+            palette: 0,
+            flip_horizontal: true,
+            flip_vertical: false,
+            priority: true,
+            asset: Some(1000),
+            ..Sprite::default()
+        });
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [44, 55, 66], "水平翻转取 tile 最右列");
+        assert_eq!(pixel(&frame, 7, 0), [11, 22, 33]);
+        assert_eq!(
+            pixel(&frame, 6, 0),
+            [77, 88, 99],
+            "半透明像素按不透明实色绘制（翻转后位于 x=6）"
+        );
+
+        let mut out_of_bounds = scene();
+        out_of_bounds.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 5,
+            palette: 0,
+            priority: true,
+            asset: Some(1000),
+            ..Sprite::default()
+        });
+        let frame = renderer.render(&out_of_bounds);
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30], "越界 tile 不绘制");
+    }
+
+    #[test]
+    fn decode_project_sheets_only_decodes_project_ids() {
+        let mut assets = BTreeMap::new();
+        assets.insert(999, encode_rgba_png(8, 8, &vec![[1, 2, 3, 255]; 64]));
+        assets.insert(1000, encode_rgba_png(8, 8, &vec![[1, 2, 3, 255]; 64]));
+        let sheets = decode_project_sheets(&assets);
+        assert_eq!(sheets.len(), 1);
+        assert!(sheets.contains_key(&1000));
+    }
+
+    #[test]
     fn missing_project_sprite_sheet_falls_back_to_nes_chr() {
         let mut s = scene();
         s.palette_sprite[0][1] = Rgb { r: 44, g: 55, b: 66 };
