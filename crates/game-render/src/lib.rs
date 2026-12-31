@@ -19,7 +19,9 @@ pub use game_core::{DoorKind, DoorSide, Facing, ModernAim, ModernPose, ShotDirec
 pub use game_core::viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 
 pub use renderer::{crop_visible_rgb, AudioRenderer, Renderer};
-pub use scene::{CameraOffset, ColorRect, Frame, Overlay, Rgb, Scene, Sprite, TileGrid, WideView, WorldPage};
+pub use scene::{
+    CameraOffset, ColorRect, Frame, Overlay, Rgb, Scene, Sprite, TextOverlay, TileGrid, WideView, WorldPage,
+};
 pub use view::{
     DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,
     PageGrid, PlayerView, ProjectileView, SceneProjection, SceneView, ScreenKind, ScreenView, SkreeProjectileView,

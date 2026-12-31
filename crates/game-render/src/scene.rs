@@ -48,10 +48,23 @@ pub struct ColorRect {
     pub color: Rgb,
 }
 
+/// 视口像素坐标系下的文本叠加层图元（现代 UI 文本；NES 诊断后端忽略）。
+/// 文本按 5×7 位图字体逐字符绘制，`x`/`y` 为左上角，`scale` 为整数缩放倍数
+/// （0 与 1 均按 1 绘制），支持 `\n` 换行；坐标相对可见视口。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TextOverlay {
+    pub x: i32,
+    pub y: i32,
+    pub text: String,
+    pub color: Rgb,
+    pub scale: u8,
+}
+
 /// 语义叠加层图元：在背景与精灵之上绘制，坐标相对可见视口。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Overlay {
     Rect(ColorRect),
+    Text(TextOverlay),
 }
 
 /// 连续世界取景中的一个世界图格（地图格坐标 → 房间布局页）。
@@ -157,6 +170,21 @@ mod tests {
         s.overlays.push(Overlay::Rect(rect));
         assert_eq!(s.overlays.len(), 1);
         assert_eq!(s.overlays[0], Overlay::Rect(rect));
+    }
+
+    #[test]
+    fn scene_overlay_text_is_recorded() {
+        let mut s = scene();
+        let text = TextOverlay {
+            x: 4,
+            y: 6,
+            text: "HP 99".to_string(),
+            color: Rgb { r: 255, g: 255, b: 255 },
+            scale: 2,
+        };
+        s.overlays.push(Overlay::Text(text.clone()));
+        assert_eq!(s.overlays.len(), 1);
+        assert_eq!(s.overlays[0], Overlay::Text(text));
     }
 
     #[test]

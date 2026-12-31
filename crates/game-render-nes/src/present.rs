@@ -524,21 +524,26 @@ impl NesRenderer {
 /// 帧缓冲顶部 overscan 行数（NES 224 高视口时为 8）。
 fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, overlays: &[Overlay]) {
     for overlay in overlays {
-        let Overlay::Rect(rect) = overlay;
-        let color = [rect.color.r, rect.color.g, rect.color.b];
-        for py in 0..i32::from(rect.height) {
-            let y = rect.y + y_base + py;
-            if y < 0 || y >= height as i32 {
-                continue;
-            }
-            for px in 0..i32::from(rect.width) {
-                let x = rect.x + px;
-                if x < 0 || x >= width as i32 {
-                    continue;
+        match overlay {
+            Overlay::Rect(rect) => {
+                let color = [rect.color.r, rect.color.g, rect.color.b];
+                for py in 0..i32::from(rect.height) {
+                    let y = rect.y + y_base + py;
+                    if y < 0 || y >= height as i32 {
+                        continue;
+                    }
+                    for px in 0..i32::from(rect.width) {
+                        let x = rect.x + px;
+                        if x < 0 || x >= width as i32 {
+                            continue;
+                        }
+                        let idx = (y as usize * width + x as usize) * 3;
+                        rgb[idx..idx + 3].copy_from_slice(&color);
+                    }
                 }
-                let idx = (y as usize * width + x as usize) * 3;
-                rgb[idx..idx + 3].copy_from_slice(&color);
             }
+            // NES 诊断后端不解释现代 UI 文本，保持像素输出不变。
+            Overlay::Text(_) => {}
         }
     }
 }
@@ -714,6 +719,24 @@ mod tests {
         // 索引面保持 NES 256×240 尺寸不变。
         let index = renderer.index_frame(&scene, 0, 0, &[0x0F; 32]);
         assert_eq!(index.len(), 256 * 240);
+    }
+
+    #[test]
+    fn overlay_text_is_ignored_by_nes_renderer() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        let base = renderer.render_scrolled_viewport(&scene, 0, 0, NES_VIEWPORT);
+        scene
+            .overlays
+            .push(game_render::Overlay::Text(game_render::TextOverlay {
+                x: 0,
+                y: 0,
+                text: "A".to_string(),
+                color: Rgb { r: 255, g: 0, b: 0 },
+                scale: 1,
+            }));
+        let with_text = renderer.render_scrolled_viewport(&scene, 0, 0, NES_VIEWPORT);
+        assert_eq!(base.rgb, with_text.rgb);
     }
 
     #[test]

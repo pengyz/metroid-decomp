@@ -547,22 +547,135 @@ fn draw_sprite(
 /// 帧缓冲顶部 overscan 行数（NES 224 高视口时为 8）。
 fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, overlays: &[Overlay]) {
     for overlay in overlays {
-        let Overlay::Rect(rect) = overlay;
-        let color = [rect.color.r, rect.color.g, rect.color.b];
-        for py in 0..i32::from(rect.height) {
-            let y = rect.y + y_base + py;
-            if y < 0 || y >= height as i32 {
+        match overlay {
+            Overlay::Rect(rect) => {
+                let color = [rect.color.r, rect.color.g, rect.color.b];
+                for py in 0..i32::from(rect.height) {
+                    let y = rect.y + y_base + py;
+                    if y < 0 || y >= height as i32 {
+                        continue;
+                    }
+                    for px in 0..i32::from(rect.width) {
+                        let x = rect.x + px;
+                        if x < 0 || x >= width as i32 {
+                            continue;
+                        }
+                        let idx = (y as usize * width + x as usize) * 3;
+                        rgb[idx..idx + 3].copy_from_slice(&color);
+                    }
+                }
+            }
+            Overlay::Text(text) => paint_text(rgb, width, height, y_base, text),
+        }
+    }
+}
+
+/// 5×7 位图字体（大写字母、数字、常用标点；每行 5 位，位 4 为最左列）。
+fn glyph(c: char) -> &'static [u8; 7] {
+    const BLANK: [u8; 7] = [0; 7];
+    match c.to_ascii_uppercase() {
+        'A' => &[0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+        'B' => &[0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
+        'C' => &[0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
+        'D' => &[0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110],
+        'E' => &[0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
+        'F' => &[0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
+        'G' => &[0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110],
+        'H' => &[0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+        'I' => &[0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+        'J' => &[0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100],
+        'K' => &[0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
+        'L' => &[0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
+        'M' => &[0b10001, 0b11011, 0b10101, 0b10001, 0b10001, 0b10001, 0b10001],
+        'N' => &[0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
+        'O' => &[0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+        'P' => &[0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
+        'Q' => &[0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101],
+        'R' => &[0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
+        'S' => &[0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
+        'T' => &[0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
+        'U' => &[0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+        'V' => &[0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
+        'W' => &[0b10001, 0b10001, 0b10001, 0b10001, 0b10101, 0b11011, 0b10001],
+        'X' => &[0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001],
+        'Y' => &[0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
+        'Z' => &[0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111],
+        '0' => &[0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+        '1' => &[0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+        '2' => &[0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111],
+        '3' => &[0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110],
+        '4' => &[0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+        '5' => &[0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+        '6' => &[0b01110, 0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+        '7' => &[0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+        '8' => &[0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+        '9' => &[0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
+        '!' => &[0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100],
+        '.' => &[0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00110, 0b00110],
+        ',' => &[0b00000, 0b00000, 0b00000, 0b00000, 0b00110, 0b00110, 0b01100],
+        ':' => &[0b00000, 0b00110, 0b00110, 0b00000, 0b00110, 0b00110, 0b00000],
+        '-' => &[0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
+        '+' => &[0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000],
+        '/' => &[0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000],
+        '(' => &[0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010],
+        ')' => &[0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000],
+        '?' => &[0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b00000, 0b00100],
+        '%' => &[0b11001, 0b11010, 0b00010, 0b00100, 0b01000, 0b01011, 0b10011],
+        '=' => &[0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
+        '[' => &[0b01110, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b01110],
+        ']' => &[0b01110, 0b00010, 0b00010, 0b00010, 0b00010, 0b00010, 0b01110],
+        '_' => &[0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111],
+        '*' => &[0b00000, 0b10101, 0b01110, 0b11111, 0b01110, 0b10101, 0b00000],
+        '<' => &[0b00010, 0b00100, 0b01000, 0b10000, 0b01000, 0b00100, 0b00010],
+        '>' => &[0b01000, 0b00100, 0b00010, 0b00001, 0b00010, 0b00100, 0b01000],
+        '\'' => &[0b00100, 0b00100, 0b01000, 0b00000, 0b00000, 0b00000, 0b00000],
+        _ => &BLANK,
+    }
+}
+
+/// 将文本叠加层画到帧缓冲（`y_base` 与矩形叠加层一致）。
+fn paint_text(rgb: &mut [u8], width: usize, height: usize, y_base: i32, text: &game_render::TextOverlay) {
+    let color = [text.color.r, text.color.g, text.color.b];
+    let scale = i32::from(text.scale.max(1));
+    let mut cursor_x = text.x;
+    let mut cursor_y = text.y;
+    for ch in text.text.chars() {
+        match ch {
+            '\n' => {
+                cursor_x = text.x;
+                cursor_y += 8 * scale;
                 continue;
             }
-            for px in 0..i32::from(rect.width) {
-                let x = rect.x + px;
-                if x < 0 || x >= width as i32 {
+            '\r' => continue,
+            '\t' => {
+                cursor_x += 4 * 6 * scale;
+                continue;
+            }
+            _ => {}
+        }
+        let rows = glyph(ch);
+        for (row_index, bits) in rows.iter().enumerate() {
+            for col in 0..5 {
+                if bits & (1 << (4 - col)) == 0 {
                     continue;
                 }
-                let idx = (y as usize * width + x as usize) * 3;
-                rgb[idx..idx + 3].copy_from_slice(&color);
+                for dy in 0..scale {
+                    let y = cursor_y + y_base + row_index as i32 * scale + dy;
+                    if y < 0 || y >= height as i32 {
+                        continue;
+                    }
+                    for dx in 0..scale {
+                        let x = cursor_x + col * scale + dx;
+                        if x < 0 || x >= width as i32 {
+                            continue;
+                        }
+                        let idx = (y as usize * width + x as usize) * 3;
+                        rgb[idx..idx + 3].copy_from_slice(&color);
+                    }
+                }
             }
         }
+        cursor_x += 6 * scale;
     }
 }
 
@@ -755,6 +868,67 @@ mod tests {
         let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
         assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
         assert_eq!(pixel(&frame, 0, 8), [99, 98, 97]);
+    }
+
+    #[test]
+    fn text_overlay_draws_glyphs_with_scale_and_visible_y_base() {
+        use game_render::TextOverlay;
+        let mut s = scene();
+        s.overlays.push(Overlay::Text(TextOverlay {
+            x: 10,
+            y: 0,
+            text: "A".to_string(),
+            color: Rgb { r: 200, g: 100, b: 50 },
+            scale: 1,
+        }));
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
+        // 'A' 第 0 行 0b01110：列 1..=3 有像素；y_base=8。
+        assert_eq!(pixel(&frame, 10, 8), [10, 20, 30]);
+        assert_eq!(pixel(&frame, 11, 8), [200, 100, 50]);
+        assert_eq!(pixel(&frame, 12, 8), [200, 100, 50]);
+        assert_eq!(pixel(&frame, 13, 8), [200, 100, 50]);
+
+        s.overlays[0] = Overlay::Text(TextOverlay {
+            x: 10,
+            y: 0,
+            text: "A".to_string(),
+            color: Rgb { r: 200, g: 100, b: 50 },
+            scale: 2,
+        });
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
+        // scale=2：列 1 覆盖 x=12..=13，列 2 覆盖 x=14..=15；第 0 行覆盖 y=8..=9。
+        assert_eq!(pixel(&frame, 12, 8), [200, 100, 50]);
+        assert_eq!(pixel(&frame, 13, 9), [200, 100, 50]);
+        assert_eq!(pixel(&frame, 14, 8), [200, 100, 50]);
+    }
+
+    #[test]
+    fn text_overlay_handles_newlines_clipping_and_unknown_chars() {
+        use game_render::TextOverlay;
+        let mut s = scene();
+        s.overlays.push(Overlay::Text(TextOverlay {
+            x: -1,
+            y: 0,
+            text: "A\nB".to_string(),
+            color: Rgb { r: 255, g: 0, b: 0 },
+            scale: 1,
+        }));
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
+        // A 第 0 行列 1 在 x=0、y=8；B 第 0 行列 1 在 x=0、y=16。
+        assert_eq!(pixel(&frame, 0, 8), [255, 0, 0]);
+        assert_eq!(pixel(&frame, 0, 16), [255, 0, 0]);
+
+        let mut s = scene();
+        s.overlays.push(Overlay::Text(TextOverlay {
+            x: 0,
+            y: 0,
+            text: "a~".to_string(),
+            color: Rgb { r: 1, g: 2, b: 3 },
+            scale: 1,
+        }));
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
+        // 小写 'a' 按 'A' 绘制；未知 '~' 留空但前进 6 列。
+        assert_eq!(pixel(&frame, 1, 8), [1, 2, 3]);
     }
 
     #[test]

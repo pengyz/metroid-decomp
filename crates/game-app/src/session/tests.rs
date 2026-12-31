@@ -795,6 +795,12 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
                 && rect.x + i32::from(rect.width) <= i32::from(WIDESCREEN_VIEWPORT.width)
                 && rect.y + i32::from(rect.height) <= i32::from(WIDESCREEN_VIEWPORT.height)
         }
+        Overlay::Text(text) => {
+            text.x >= 0
+                && text.y >= 0
+                && text.x < i32::from(WIDESCREEN_VIEWPORT.width)
+                && text.y < i32::from(WIDESCREEN_VIEWPORT.height)
+        }
     }));
     assert!(
         overlays
