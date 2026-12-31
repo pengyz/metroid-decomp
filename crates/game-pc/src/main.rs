@@ -39,7 +39,7 @@ fn usage() -> &'static str {
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
-     --borderless 无系统边框；--topmost 窗口置顶（均仅窗口模式）
+     --borderless 无系统边框；--topmost 窗口置顶（仅 Windows/macOS 生效，Linux 忽略；均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
      --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口；\n\
@@ -146,6 +146,10 @@ struct CliArgs {
 }
 
 fn parse_args() -> CliArgs {
+    parse_args_from(std::env::args().skip(1))
+}
+
+fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut headless = false;
     let mut scale = DEFAULT_SCALE;
     let mut fps = DEFAULT_FPS;
@@ -166,7 +170,6 @@ fn parse_args() -> CliArgs {
     let mut rebinds: Vec<String> = Vec::new();
     let mut borderless = false;
     let mut topmost = false;
-    let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--help" | "-h" => {
@@ -321,6 +324,10 @@ fn apply_rebinds(config: &mut InputConfig, rebinds: &[String]) -> Result<(), Str
         config.rebind(action, key)?;
     }
     Ok(())
+}
+
+fn window_options(borderless: bool, topmost: bool) -> PcWindowOptions {
+    PcWindowOptions { borderless, topmost }
 }
 
 fn parse_viewport_arg(value: &str) -> Result<ViewportGeometry, String> {
@@ -578,13 +585,17 @@ fn run_window(
     let mut session = create_session()?;
     session.set_viewport(viewport);
     session.set_map_overlay_enabled(map_overlay.enabled);
+    #[cfg(target_os = "linux")]
+    if topmost {
+        eprintln!("[window] --topmost 在 Linux/minifb 0.27 下不生效（仅 Windows/macOS 支持）；继续运行");
+    }
     let mut shell = PcShell::with_frame_options(
         "Metroid (modern)",
         scale,
         fps,
         usize::from(viewport.width),
         usize::from(viewport.height),
-        PcWindowOptions { borderless, topmost },
+        window_options(borderless, topmost),
     )?;
     shell.input().set_bindings(bindings);
     if !shell.audio.start_live() {
@@ -784,6 +795,22 @@ mod tests {
             "默认会话必须使用不提供 NES 索引面的现代渲染器"
         );
         assert!(nes.render_index().is_some(), "NES 诊断会话必须仍提供索引面");
+    }
+
+    #[test]
+    fn parse_args_and_window_options_carry_borderless_and_topmost() {
+        let args = parse_args_from(["--borderless", "--topmost"].into_iter().map(String::from));
+        assert!(args.borderless);
+        assert!(args.topmost);
+        let opts = window_options(args.borderless, args.topmost);
+        assert!(opts.borderless);
+        assert!(opts.topmost);
+        let defaults = parse_args_from(std::iter::empty());
+        assert!(!defaults.borderless);
+        assert!(!defaults.topmost);
+        let opts = window_options(defaults.borderless, defaults.topmost);
+        assert!(!opts.borderless);
+        assert!(!opts.topmost);
     }
 
     #[test]

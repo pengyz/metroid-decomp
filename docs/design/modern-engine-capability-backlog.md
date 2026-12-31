@@ -61,7 +61,7 @@
 | 现状 | 需要增加 |
 |---|---|
 | `game-shell-pc` 已支持 `PcShell::with_frame_size` 动态帧尺寸与 F5/F9 边沿检测；键盘仍映射到 NES `PadState`（`crates/game-shell/game-shell-pc/src/lib.rs`）；2026-12-31 路线图切片 13 增键位重绑定与 JSON 配置持久化（`input_config.rs`：`--config`/`--rebind`、原子保存、冲突校验），默认键位不变 | **输入设备层**：手柄、现代按钮（X/Y/L/R 等）与 intent 映射；设置 UI/用户数据目录（键位/音量/视频） |
-| `game-platform` `VideoSink` 仍以 256×240 为主；`game-shell-pc` 已支持动态帧尺寸与无边框/置顶选项（2027-01-01 切片 17） | **动态视频面**：缩放/全屏/滤波、用户数据目录（`--save-dir` 已有默认 `./saves`）、窗口与帧钟策略 |
+| `game-platform` `VideoSink` 仍以 256×240 为主；`game-shell-pc` 已支持动态帧尺寸与无边框/置顶选项（2027-01-01 切片 17；`--topmost` 仅 Windows/macOS 生效，Linux/minifb 0.27 忽略并提示） | **动态视频面**：缩放/全屏/滤波、用户数据目录（`--save-dir` 已有默认 `./saves`）、窗口与帧钟策略 |
 | 无设置/存档持久化 | **配置存储**：原子写入、用户数据目录、设置（键位/音量/视频）；与存档分开 |
 
 ## 6. 工具、验证与调试
