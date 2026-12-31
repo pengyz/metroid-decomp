@@ -24,7 +24,9 @@ use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 use game_render_modern::{install_content_assets, ModernRenderer, ModernSceneProjection};
 use game_render_nes::present::NesRenderer;
-use game_shell_pc::{CompiledInputBindings, InputConfig, PcShell, PcWindowOptions, UiSettings};
+use game_shell_pc::{
+    CompiledInputBindings, InputConfig, PcShell, PcWindowOptions, UiSettings, INPUT_CONFIG_SAVE_SLOT_COUNT,
+};
 
 const DEFAULT_SCALE: usize = 2;
 const DEFAULT_FPS: u32 = 60;
@@ -587,6 +589,24 @@ fn pause_key_hints(config: &InputConfig) -> PauseKeyHints {
     }
 }
 
+fn resolve_save_slot(cli_slot: Option<u8>, config_slot: u8) -> Result<u8, String> {
+    let slot = cli_slot.unwrap_or(config_slot);
+    if slot >= SAVE_SLOT_COUNT {
+        return Err(format!("设置 save_slot={slot} 超出范围 0..={}", SAVE_SLOT_COUNT - 1));
+    }
+    Ok(slot)
+}
+
+fn apply_save_current(session: &mut SimSession, storage: &mut FileSaveStorage) {
+    let slot = session.save_slot();
+    apply_save(session, storage, slot);
+}
+
+fn apply_load_current(session: &mut SimSession, storage: &mut FileSaveStorage) {
+    let slot = session.save_slot();
+    apply_load(session, storage, slot);
+}
+
 fn apply_save(session: &mut SimSession, storage: &mut FileSaveStorage, save_slot: u8) {
     match session.save_to(storage, save_slot) {
         Ok(()) => {
@@ -740,15 +760,13 @@ fn run_window(
             break;
         }
         if shell.input().pressed_save() {
-            let slot = session.save_slot();
-            apply_save(&mut session, &mut storage, slot);
+            apply_save_current(&mut session, &mut storage);
         }
         if shell.input().pressed_map_toggle() && session.map_overlay_enabled() {
             session.toggle_map();
         }
         if shell.input().pressed_load() {
-            let slot = session.save_slot();
-            apply_load(&mut session, &mut storage, slot);
+            apply_load_current(&mut session, &mut storage);
         }
         step_count += 1;
         if has_script && script.is_lag(step_count) {
@@ -777,10 +795,9 @@ fn run_window(
         if let Some(action) = session.take_pause_menu_action() {
             // 脚本/TAS 回放必须保持确定性：取走动作但不执行宿主磁盘存档/读档。
             if !has_script {
-                let slot = session.save_slot();
                 match action {
-                    PauseMenuItem::Save => apply_save(&mut session, &mut storage, slot),
-                    PauseMenuItem::Load => apply_load(&mut session, &mut storage, slot),
+                    PauseMenuItem::Save => apply_save_current(&mut session, &mut storage),
+                    PauseMenuItem::Load => apply_load_current(&mut session, &mut storage),
                     PauseMenuItem::Settings => {}
                 }
             }
@@ -869,14 +886,13 @@ fn main() {
         }
     };
     let pause_hints = pause_key_hints(&input_config);
-    let save_slot = args.save_slot.unwrap_or(input_config.settings.save_slot);
-    if save_slot >= SAVE_SLOT_COUNT {
-        eprintln!(
-            "game-pc: 设置 save_slot={save_slot} 超出范围 0..={}",
-            SAVE_SLOT_COUNT - 1
-        );
-        std::process::exit(1);
-    }
+    let save_slot = match resolve_save_slot(args.save_slot, input_config.settings.save_slot) {
+        Ok(slot) => slot,
+        Err(error) => {
+            eprintln!("game-pc: {error}");
+            std::process::exit(1);
+        }
+    };
     let r = if args.headless {
         run_headless(
             args.frames,
@@ -999,6 +1015,55 @@ mod tests {
         assert_eq!(loaded.settings.save_slot, 1, "脚本模式不应把存档槽落盘");
         assert!(session.hud_text_enabled(), "脚本模式下运行状态仍应切换");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolve_save_slot_prefers_cli_and_validates_config() {
+        assert_eq!(resolve_save_slot(None, 0), Ok(0));
+        assert_eq!(resolve_save_slot(None, 2), Ok(2));
+        assert_eq!(resolve_save_slot(Some(2), 0), Ok(2), "CLI --save-slot 应覆盖配置值");
+        assert_eq!(resolve_save_slot(Some(0), 2), Ok(0), "CLI --save-slot 0 应覆盖配置 2");
+        let err = resolve_save_slot(None, 3).unwrap_err();
+        assert!(err.contains("save_slot=3"), "{err}");
+        assert_eq!(
+            INPUT_CONFIG_SAVE_SLOT_COUNT, SAVE_SLOT_COUNT,
+            "shell 与 core 存档槽常量必须一致"
+        );
+    }
+
+    #[test]
+    fn parse_args_save_slot_defaults_none_and_accepts_valid_value() {
+        let default = parse_args_from(std::iter::empty());
+        assert_eq!(default.save_slot, None);
+        let parsed = parse_args_from(["--save-slot".to_string(), "2".to_string()].into_iter());
+        assert_eq!(parsed.save_slot, Some(2));
+    }
+
+    #[test]
+    fn apply_save_and_load_current_use_session_save_slot() {
+        use game_platform::PadState;
+        let _guard = TEST_INSTALL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
+        game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
+        let mut session = create_session().expect("modern session");
+        for frame in 1..=801u64 {
+            let pad = if frame == 310 || frame == 350 {
+                PadState::START
+            } else {
+                0
+            };
+            session.step_pad(pad, 0);
+        }
+        assert!(session.game_mode().in_game());
+        session.set_save_slot(2);
+        let dir = std::env::temp_dir().join(format!("metroid-save-slot-current-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = FileSaveStorage::new(dir.clone());
+        apply_save_current(&mut session, &mut storage);
+        assert_eq!(storage.list_slots().unwrap(), vec![2], "保存应写入会话当前槽位 2");
+        apply_load_current(&mut session, &mut storage);
+        assert_eq!(session.save_slot(), 2, "读档后仍使用会话当前槽位");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

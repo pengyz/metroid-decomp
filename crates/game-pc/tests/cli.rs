@@ -314,3 +314,13 @@ fn partial_rebind_failure_does_not_write_and_missing_content_does_not_create_con
     assert!(!config2.exists(), "缺少 --content 失败时不得写出配置");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn save_slot_rejects_out_of_range_and_non_numeric() {
+    let out = run(&["--save-slot", "3"]);
+    assert_eq!(out.status.code(), Some(2), "越界存档槽应 fail 退出码 2");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--save-slot 需要 0..=2"));
+    let out = run(&["--save-slot", "abc"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--save-slot 需要 0..=2"));
+}

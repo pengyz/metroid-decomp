@@ -1408,6 +1408,14 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
         .iter()
         .any(|text| text == "> SAVE SLOT: 1"));
     session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.save_slot(), 2);
+    assert!(session.take_settings_changed(), "2 次切换应置位设置修改标志");
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.save_slot(), 0, "SAVE SLOT 应从 2 回绕到 0");
+    assert!(session.take_settings_changed(), "回绕切换应置位设置修改标志");
+    session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));
     assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
