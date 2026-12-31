@@ -21,6 +21,10 @@ use serde::{Deserialize, Serialize};
 /// 当前输入配置 schema 版本。
 pub const INPUT_CONFIG_SCHEMA_VERSION: u32 = 1;
 
+/// 配置中允许的存档槽数量（与 game-core::save::SAVE_SLOT_COUNT 保持一致；
+/// game-shell-pc 不依赖 game-core，故在此独立声明并校验）。
+pub const INPUT_CONFIG_SAVE_SLOT_COUNT: u8 = 3;
+
 /// 输入配置根。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,6 +54,8 @@ pub struct UiSettings {
     pub map_overlay: bool,
     /// 启用左下角 HUD 文本读数（默认开启）。
     pub hud_text: bool,
+    /// 暂停菜单 SAVE/LOAD 使用的存档槽（0..INPUT_CONFIG_SAVE_SLOT_COUNT，默认 0）。
+    pub save_slot: u8,
 }
 
 impl Default for UiSettings {
@@ -57,6 +63,7 @@ impl Default for UiSettings {
         Self {
             map_overlay: false,
             hud_text: true,
+            save_slot: 0,
         }
     }
 }
@@ -146,6 +153,13 @@ impl InputConfig {
             return Err(format!(
                 "不支持的输入配置 schema_version={}（期望 {}）",
                 self.schema_version, INPUT_CONFIG_SCHEMA_VERSION
+            ));
+        }
+        if self.settings.save_slot >= INPUT_CONFIG_SAVE_SLOT_COUNT {
+            return Err(format!(
+                "设置 save_slot={} 超出范围 0..={}",
+                self.settings.save_slot,
+                INPUT_CONFIG_SAVE_SLOT_COUNT - 1
             ));
         }
         let b = &self.bindings;
@@ -514,6 +528,7 @@ mod tests {
         let config = InputConfig::default();
         assert!(!config.settings.map_overlay, "默认地图叠加应关闭");
         assert!(config.settings.hud_text, "默认 HUD 文本应开启");
+        assert_eq!(config.settings.save_slot, 0, "默认存档槽应为 0");
 
         let mut legacy = serde_json::to_value(InputConfig::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("settings");
@@ -529,11 +544,16 @@ mod tests {
         let loaded: InputConfig = serde_json::from_value(partial).unwrap();
         assert!(loaded.settings.map_overlay);
         assert!(loaded.settings.hud_text, "settings 缺 hud_text 字段应回落到默认值 true");
+        assert_eq!(
+            loaded.settings.save_slot, 0,
+            "settings 缺 save_slot 字段应回落到默认值 0"
+        );
 
         let path = temp_config_path("settings");
         let mut config = InputConfig::default();
         config.settings.map_overlay = true;
         config.settings.hud_text = false;
+        config.settings.save_slot = 2;
         config.save_atomic(&path).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded.settings, config.settings);
@@ -557,6 +577,10 @@ mod tests {
         let mut bad_schema = InputConfig::default();
         bad_schema.schema_version = 2;
         assert!(bad_schema.compile().unwrap_err().contains("schema_version"));
+
+        let mut bad_slot = InputConfig::default();
+        bad_slot.settings.save_slot = 3;
+        assert!(bad_slot.compile().unwrap_err().contains("save_slot"));
 
         let mut bad_key = InputConfig::default();
         bad_key.bindings.a = "NOPE".into();

@@ -1375,6 +1375,7 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     assert!(settings.iter().any(|text| text == "SETTINGS"));
     assert!(settings.iter().any(|text| text == "> MAP OVERLAY: OFF"));
     assert!(settings.iter().any(|text| text == "  HUD TEXT: ON"));
+    assert!(settings.iter().any(|text| text == "  SAVE SLOT: 0"));
 
     session.step_pad(0, 0);
     session.step_pad(PadState::A, 0);
@@ -1393,6 +1394,19 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
         .iter()
         .any(|text| text == "> HUD TEXT: OFF"));
 
+    session.step_pad(0, 0);
+    session.step_pad(PadState::DOWN, 0);
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> SAVE SLOT: 0"));
+    assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.save_slot(), 1);
+    assert!(session.take_settings_changed(), "切换存档槽应置位设置修改标志");
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> SAVE SLOT: 1"));
     session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));

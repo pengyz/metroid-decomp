@@ -225,6 +225,8 @@ pub enum SettingsMenuItem {
     MapOverlay,
     /// 左下角能量/导弹文本读数开关。
     HudText,
+    /// 暂停菜单 SAVE/LOAD 使用的存档槽（0..=2，A 循环切换）。
+    SaveSlot,
     /// 返回暂停菜单。
     Back,
 }
@@ -250,21 +252,23 @@ impl SettingsMenu {
         self.selected
     }
 
-    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → BACK → MAP OVERLAY）。
+    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → SAVE SLOT → BACK → MAP OVERLAY）。
     pub fn next(&mut self) {
         self.selected = match self.selected {
             SettingsMenuItem::MapOverlay => SettingsMenuItem::HudText,
-            SettingsMenuItem::HudText => SettingsMenuItem::Back,
+            SettingsMenuItem::HudText => SettingsMenuItem::SaveSlot,
+            SettingsMenuItem::SaveSlot => SettingsMenuItem::Back,
             SettingsMenuItem::Back => SettingsMenuItem::MapOverlay,
         };
     }
 
-    /// 循环移到上一项（MAP OVERLAY → BACK → HUD TEXT → MAP OVERLAY）。
+    /// 循环移到上一项（MAP OVERLAY → BACK → SAVE SLOT → HUD TEXT → MAP OVERLAY）。
     pub fn previous(&mut self) {
         self.selected = match self.selected {
             SettingsMenuItem::MapOverlay => SettingsMenuItem::Back,
             SettingsMenuItem::HudText => SettingsMenuItem::MapOverlay,
-            SettingsMenuItem::Back => SettingsMenuItem::HudText,
+            SettingsMenuItem::SaveSlot => SettingsMenuItem::HudText,
+            SettingsMenuItem::Back => SettingsMenuItem::SaveSlot,
         };
     }
 }
@@ -337,7 +341,7 @@ pub fn pause_menu_overlays(width: u16, height: u16, menu: &PauseMenu, hints: &Pa
     overlays
 }
 
-/// 设置菜单叠加层：全屏暗底 + 居中 SETTINGS + 三行设置项（`> ` 标记选中）+ 一行操作提示。
+/// 设置菜单叠加层：全屏暗底 + 居中 SETTINGS + 四行设置项（`> ` 标记选中）+ 一行操作提示。
 #[must_use]
 pub fn settings_menu_overlays(
     width: u16,
@@ -345,6 +349,7 @@ pub fn settings_menu_overlays(
     menu: &SettingsMenu,
     map_overlay_enabled: bool,
     hud_text_enabled: bool,
+    save_slot: u8,
 ) -> Vec<Overlay> {
     let title = "SETTINGS";
     let title_scale = 2u8;
@@ -359,6 +364,7 @@ pub fn settings_menu_overlays(
             SettingsMenuItem::HudText,
             format!("HUD TEXT: {}", if hud_text_enabled { "ON" } else { "OFF" }),
         ),
+        (SettingsMenuItem::SaveSlot, format!("SAVE SLOT: {save_slot}")),
         (SettingsMenuItem::Back, "BACK".to_owned()),
     ];
     let menu_gap = 2usize;
@@ -1407,8 +1413,8 @@ mod tests {
 
     #[test]
     fn settings_menu_overlays_center_title_rows_and_hint_with_toggle_states() {
-        let overlays = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true);
-        assert_eq!(overlays.len(), 6);
+        let overlays = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true, 0);
+        assert_eq!(overlays.len(), 7);
         let Overlay::Rect(backdrop) = &overlays[0] else {
             panic!("expected settings backdrop");
         };
@@ -1420,31 +1426,36 @@ mod tests {
             panic!("expected settings title");
         };
         assert_eq!(title.text, "SETTINGS");
-        assert_eq!((title.x, title.y, title.scale), (81, 81, 2));
+        assert_eq!((title.x, title.y, title.scale), (81, 76, 2));
         let Overlay::Text(map) = &overlays[2] else {
             panic!("expected map overlay item");
         };
         assert_eq!(map.text, "> MAP OVERLAY: OFF");
-        assert_eq!((map.x, map.y, map.scale), (74, 103, 1));
+        assert_eq!((map.x, map.y, map.scale), (74, 98, 1));
         assert_eq!(map.color, rgb([255, 255, 255]));
         let Overlay::Text(hud) = &overlays[3] else {
             panic!("expected hud text item");
         };
         assert_eq!(hud.text, "  HUD TEXT: ON");
-        assert_eq!((hud.x, hud.y, hud.scale), (86, 112, 1));
+        assert_eq!((hud.x, hud.y, hud.scale), (86, 107, 1));
         assert_eq!(hud.color, rgb([180, 180, 190]));
-        let Overlay::Text(back) = &overlays[4] else {
+        let Overlay::Text(slot) = &overlays[4] else {
+            panic!("expected save slot item");
+        };
+        assert_eq!(slot.text, "  SAVE SLOT: 0");
+        assert_eq!((slot.x, slot.y, slot.scale), (86, 116, 1));
+        let Overlay::Text(back) = &overlays[5] else {
             panic!("expected back item");
         };
         assert_eq!(back.text, "  BACK");
-        assert_eq!((back.x, back.y, back.scale), (110, 121, 1));
-        let Overlay::Text(hint) = &overlays[5] else {
+        assert_eq!((back.x, back.y, back.scale), (110, 125, 1));
+        let Overlay::Text(hint) = &overlays[6] else {
             panic!("expected settings hint");
         };
         assert_eq!(hint.text, "A TOGGLE  START RESUME");
-        assert_eq!((hint.x, hint.y, hint.scale), (62, 136, 1));
+        assert_eq!((hint.x, hint.y, hint.scale), (62, 140, 1));
 
-        let wide = settings_menu_overlays(384, 224, &SettingsMenu::new(), true, false);
+        let wide = settings_menu_overlays(384, 224, &SettingsMenu::new(), true, false, 0);
         let Overlay::Text(title) = &wide[1] else {
             panic!("expected wide settings title");
         };
@@ -1458,7 +1469,15 @@ mod tests {
             panic!("expected wide hud item");
         };
         assert_eq!(hud.text, "  HUD TEXT: OFF");
-        let Overlay::Text(hint) = &wide[5] else {
+        let Overlay::Text(slot) = &wide[4] else {
+            panic!("expected wide save slot item");
+        };
+        assert_eq!(slot.text, "  SAVE SLOT: 0");
+        let Overlay::Text(back) = &wide[5] else {
+            panic!("expected wide back item");
+        };
+        assert_eq!(back.text, "  BACK");
+        let Overlay::Text(hint) = &wide[6] else {
             panic!("expected wide hint");
         };
         assert_eq!(hint.x, 126);
@@ -1471,11 +1490,15 @@ mod tests {
         menu.next();
         assert_eq!(menu.selected(), SettingsMenuItem::HudText);
         menu.next();
+        assert_eq!(menu.selected(), SettingsMenuItem::SaveSlot);
+        menu.next();
         assert_eq!(menu.selected(), SettingsMenuItem::Back);
         menu.next();
         assert_eq!(menu.selected(), SettingsMenuItem::MapOverlay);
         menu.previous();
         assert_eq!(menu.selected(), SettingsMenuItem::Back);
+        menu.previous();
+        assert_eq!(menu.selected(), SettingsMenuItem::SaveSlot);
         menu.previous();
         assert_eq!(menu.selected(), SettingsMenuItem::HudText);
         menu.previous();

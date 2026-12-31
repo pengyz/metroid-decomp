@@ -48,10 +48,10 @@ fn usage() -> &'static str {
      settings.map_overlay，初始关闭；本次强制开启后在设置菜单保存时按有效状态写回；小地图按每区域
      32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
-     --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（默认 0）；
+     --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（覆盖 config.json 的 settings.save_slot；未指定时取配置值，缺省 0；设置菜单切换会写回配置）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
-     --config PATH 输入配置 JSON（默认 ./config.json；文件不存在时使用默认键位）；
+     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot）；文件不存在时使用默认值）；
      --rebind ACTION=KEY 重绑定一个动作并原子写回配置（可重复；动作 a,b,select,start,up,down,left,right,save,load,map_toggle,diagonal_aim_1,diagonal_aim_2；
      例如 --rebind a=Q --rebind start=Space；键位冲突/未知键会报错且不写文件；Escape 保留为窗口退出键不可重绑定）。
      窗口默认键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
@@ -140,7 +140,7 @@ struct CliArgs {
     map_overlay: MapOverlay,
     content: Option<std::path::PathBuf>,
     save_dir: std::path::PathBuf,
-    save_slot: u8,
+    save_slot: Option<u8>,
     screenshot_dir: std::path::PathBuf,
     config: std::path::PathBuf,
     rebinds: Vec<String>,
@@ -168,7 +168,7 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut map_overlay = MapOverlay::default();
     let mut content: Option<std::path::PathBuf> = None;
     let mut save_dir = std::path::PathBuf::from("saves");
-    let mut save_slot: u8 = 0;
+    let mut save_slot: Option<u8> = None;
     let mut screenshot_dir = std::path::PathBuf::from("screenshots");
     let mut screenshot_dir_explicit = false;
     let mut config = std::path::PathBuf::from("config.json");
@@ -235,10 +235,10 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
                 save_dir = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--save-dir 需要一个目录")));
             }
             "--save-slot" => {
-                save_slot = match args.next().and_then(|v| v.parse::<u8>().ok()) {
+                save_slot = Some(match args.next().and_then(|v| v.parse::<u8>().ok()) {
                     Some(n) if n < SAVE_SLOT_COUNT => n,
                     _ => fail(format!("--save-slot 需要 0..={}", SAVE_SLOT_COUNT - 1)),
-                };
+                });
             }
             "--screenshot-dir" => {
                 screenshot_dir =
@@ -644,6 +644,7 @@ fn persist_settings(
     changed: bool,
     map_overlay: bool,
     hud_text: bool,
+    save_slot: u8,
     input_config: &mut InputConfig,
     config_path: &Path,
     has_script: bool,
@@ -651,7 +652,11 @@ fn persist_settings(
     if !changed || has_script {
         return Ok(());
     }
-    input_config.settings = UiSettings { map_overlay, hud_text };
+    input_config.settings = UiSettings {
+        map_overlay,
+        hud_text,
+        save_slot,
+    };
     input_config.save_atomic(config_path)
 }
 
@@ -666,6 +671,7 @@ fn persist_settings_if_changed(
         changed,
         session.map_overlay_enabled(),
         session.hud_text_enabled(),
+        session.save_slot(),
         input_config,
         config_path,
         has_script,
@@ -701,6 +707,7 @@ fn run_window(
     session.set_viewport(viewport);
     session.set_map_overlay_enabled(map_overlay.enabled || input_config.settings.map_overlay);
     session.set_hud_text_enabled(input_config.settings.hud_text);
+    session.set_save_slot(save_slot);
     session.set_pause_key_hints(pause_hints);
     #[cfg(target_os = "linux")]
     if topmost {
@@ -733,13 +740,15 @@ fn run_window(
             break;
         }
         if shell.input().pressed_save() {
-            apply_save(&mut session, &mut storage, save_slot);
+            let slot = session.save_slot();
+            apply_save(&mut session, &mut storage, slot);
         }
         if shell.input().pressed_map_toggle() && session.map_overlay_enabled() {
             session.toggle_map();
         }
         if shell.input().pressed_load() {
-            apply_load(&mut session, &mut storage, save_slot);
+            let slot = session.save_slot();
+            apply_load(&mut session, &mut storage, slot);
         }
         step_count += 1;
         if has_script && script.is_lag(step_count) {
@@ -768,9 +777,10 @@ fn run_window(
         if let Some(action) = session.take_pause_menu_action() {
             // 脚本/TAS 回放必须保持确定性：取走动作但不执行宿主磁盘存档/读档。
             if !has_script {
+                let slot = session.save_slot();
                 match action {
-                    PauseMenuItem::Save => apply_save(&mut session, &mut storage, save_slot),
-                    PauseMenuItem::Load => apply_load(&mut session, &mut storage, save_slot),
+                    PauseMenuItem::Save => apply_save(&mut session, &mut storage, slot),
+                    PauseMenuItem::Load => apply_load(&mut session, &mut storage, slot),
                     PauseMenuItem::Settings => {}
                 }
             }
@@ -859,6 +869,14 @@ fn main() {
         }
     };
     let pause_hints = pause_key_hints(&input_config);
+    let save_slot = args.save_slot.unwrap_or(input_config.settings.save_slot);
+    if save_slot >= SAVE_SLOT_COUNT {
+        eprintln!(
+            "game-pc: 设置 save_slot={save_slot} 超出范围 0..={}",
+            SAVE_SLOT_COUNT - 1
+        );
+        std::process::exit(1);
+    }
     let r = if args.headless {
         run_headless(
             args.frames,
@@ -879,7 +897,7 @@ fn main() {
             args.viewport,
             args.map_overlay,
             args.save_dir,
-            args.save_slot,
+            save_slot,
             args.screenshot_dir,
             bindings,
             pause_hints,
@@ -908,15 +926,16 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut config = InputConfig::default();
 
-        persist_settings(false, true, false, &mut config, &path, false).unwrap();
+        persist_settings(false, true, false, 0, &mut config, &path, false).unwrap();
         assert!(!path.exists(), "未修改设置不应创建配置");
-        persist_settings(true, true, false, &mut config, &path, true).unwrap();
+        persist_settings(true, true, false, 0, &mut config, &path, true).unwrap();
         assert!(!path.exists(), "脚本/TAS 模式不应写配置");
 
-        persist_settings(true, true, false, &mut config, &path, false).unwrap();
+        persist_settings(true, true, false, 1, &mut config, &path, false).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(loaded.settings.map_overlay);
         assert!(!loaded.settings.hud_text);
+        assert_eq!(loaded.settings.save_slot, 1);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -940,6 +959,7 @@ mod tests {
         assert!(session.activity().is_paused(), "START 应进入暂停");
 
         // 暂停菜单：UP 选 SETTINGS → A 进入 → A 切 MAP OVERLAY → DOWN → A 切 HUD TEXT
+        // → DOWN → A 切 SAVE SLOT。
         session.step_pad(0, 0);
         session.step_pad(PadState::UP, 0);
         session.step_pad(0, 0);
@@ -950,8 +970,13 @@ mod tests {
         session.step_pad(PadState::DOWN, 0);
         session.step_pad(0, 0);
         session.step_pad(PadState::A, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::DOWN, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
         assert!(session.map_overlay_enabled());
         assert!(!session.hud_text_enabled());
+        assert_eq!(session.save_slot(), 1);
 
         let path = std::env::temp_dir().join(format!("metroid-settings-session-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
@@ -960,14 +985,18 @@ mod tests {
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(loaded.settings.map_overlay, "MAP OVERLAY 切换应写回配置");
         assert!(!loaded.settings.hud_text, "HUD TEXT 切换应写回配置");
+        assert_eq!(loaded.settings.save_slot, 1, "SAVE SLOT 切换应写回配置");
         assert!(!session.take_settings_changed(), "保存后不应残留 dirty 标志");
 
-        // 脚本/TAS 模式：再切换 HUD TEXT，配置写回被跳过但运行状态生效。
+        // 脚本/TAS 模式：回到 HUD TEXT 再切换，配置写回被跳过但运行状态生效。
+        session.step_pad(0, 0);
+        session.step_pad(PadState::UP, 0);
         session.step_pad(0, 0);
         session.step_pad(PadState::A, 0);
         persist_settings_if_changed(&mut session, &mut config, &path, true).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(!loaded.settings.hud_text, "脚本模式不应把新设置落盘");
+        assert_eq!(loaded.settings.save_slot, 1, "脚本模式不应把存档槽落盘");
         assert!(session.hud_text_enabled(), "脚本模式下运行状态仍应切换");
         let _ = std::fs::remove_file(&path);
     }

@@ -72,6 +72,7 @@ pub struct SimSession {
     settings_menu: SettingsMenu,
     settings_open: bool,
     hud_text_enabled: bool,
+    save_slot: u8,
     settings_dirty: bool,
     menu_edges: EdgeDecoder,
     menu_open: bool,
@@ -125,6 +126,7 @@ impl SimSession {
             settings_menu: SettingsMenu::default(),
             settings_open: false,
             hud_text_enabled: true,
+            save_slot: 0,
             settings_dirty: false,
             menu_edges: EdgeDecoder::new(),
             menu_open: false,
@@ -266,6 +268,10 @@ impl SimSession {
                                 self.hud_text_enabled = !self.hud_text_enabled;
                                 self.settings_dirty = true;
                             }
+                            SettingsMenuItem::SaveSlot => {
+                                self.save_slot = (self.save_slot + 1) % game_core::save::SAVE_SLOT_COUNT;
+                                self.settings_dirty = true;
+                            }
                             SettingsMenuItem::Back => {
                                 self.settings_open = false;
                             }
@@ -385,6 +391,17 @@ impl SimSession {
     /// HUD 文本读数是否启用。
     pub fn hud_text_enabled(&self) -> bool {
         self.hud_text_enabled
+    }
+
+    /// 设置暂停菜单 SAVE/LOAD 使用的存档槽（0..SAVE_SLOT_COUNT）。
+    pub fn set_save_slot(&mut self, slot: u8) {
+        self.save_slot = slot % game_core::save::SAVE_SLOT_COUNT;
+    }
+
+    /// 当前暂停菜单 SAVE/LOAD 使用的存档槽。
+    #[must_use]
+    pub fn save_slot(&self) -> u8 {
+        self.save_slot
     }
 
     /// 取走本帧设置菜单是否修改了界面开关（供组合根写回配置；每帧最多一次）。
