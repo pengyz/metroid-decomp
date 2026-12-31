@@ -1,9 +1,11 @@
-//! 现代输入配置：键位重绑定与 JSON 持久化。
+//! 现代输入与界面配置：键位重绑定、界面开关与 JSON 持久化。
 //!
-//! 配置文件为版本化 JSON（`schema_version: 1` + `bindings` 表）；缺失文件时使用
+//! 配置文件为版本化 JSON（`schema_version: 1` + `bindings` 表 + 可选 `settings` 表；
+//! 旧配置缺少 `settings` 时按默认值补全）；缺失文件时使用
 //! 默认键位（NES 手柄形：X=A、Z=B、Enter=Start、RightShift=Select、方向键=方向、
-//! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）。
-//! 加载时校验 schema 版本、键名与重复绑定；`rebind` 修改后由调用方原子写回。
+//! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）与默认界面设置
+//! （地图叠加关闭、HUD 文本读数开启）。
+//! 加载时校验 schema 版本、键名与重复绑定；`rebind`/设置修改后由调用方原子写回。
 //! 配置文件属于设置（与存档目录分离），不含任何游戏进度。
 
 use std::fs;
@@ -23,6 +25,9 @@ pub const INPUT_CONFIG_SCHEMA_VERSION: u32 = 1;
 pub struct InputConfig {
     pub schema_version: u32,
     pub bindings: InputBindings,
+    /// 界面开关（地图叠加/HUD 文本读数）；旧配置文件缺省时使用默认值。
+    #[serde(default)]
+    pub settings: UiSettings,
 }
 
 impl Default for InputConfig {
@@ -30,6 +35,26 @@ impl Default for InputConfig {
         Self {
             schema_version: INPUT_CONFIG_SCHEMA_VERSION,
             bindings: InputBindings::default(),
+            settings: UiSettings::default(),
+        }
+    }
+}
+
+/// 可持久化的界面开关。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiSettings {
+    /// 启用实时小地图与暂停大地图叠加（默认关闭）。
+    pub map_overlay: bool,
+    /// 启用左下角 HUD 文本读数（默认开启）。
+    pub hud_text: bool,
+}
+
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self {
+            map_overlay: false,
+            hud_text: true,
         }
     }
 }
@@ -479,6 +504,31 @@ mod tests {
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded, config);
         assert!(!path.with_extension(format!("json.tmp.{}", std::process::id())).exists());
+        cleanup(&path);
+    }
+
+    #[test]
+    fn settings_defaults_legacy_config_and_roundtrip_are_supported() {
+        let config = InputConfig::default();
+        assert!(!config.settings.map_overlay, "默认地图叠加应关闭");
+        assert!(config.settings.hud_text, "默认 HUD 文本应开启");
+
+        let mut legacy = serde_json::to_value(InputConfig::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("settings");
+        let loaded: InputConfig = serde_json::from_value(legacy).unwrap();
+        assert_eq!(
+            loaded.settings,
+            UiSettings::default(),
+            "旧配置缺少 settings 应使用默认值"
+        );
+
+        let path = temp_config_path("settings");
+        let mut config = InputConfig::default();
+        config.settings.map_overlay = true;
+        config.settings.hud_text = false;
+        config.save_atomic(&path).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert_eq!(loaded.settings, config.settings);
         cleanup(&path);
     }
 

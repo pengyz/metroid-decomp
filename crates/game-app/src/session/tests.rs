@@ -1379,13 +1379,16 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     session.step_pad(0, 0);
     session.step_pad(PadState::A, 0);
     assert!(session.map_overlay_enabled());
+    assert!(session.take_settings_changed());
     session.step_pad(PadState::DOWN, 0);
+    assert!(!session.take_settings_changed());
     let settings = texts(&session.scene_overlays());
     assert!(settings.iter().any(|text| text == "  MAP OVERLAY: ON"));
     assert!(settings.iter().any(|text| text == "> HUD TEXT: ON"));
     session.step_pad(0, 0);
     session.step_pad(PadState::A, 0);
     assert!(!session.hud_text_enabled());
+    assert!(session.take_settings_changed());
     assert!(texts(&session.scene_overlays())
         .iter()
         .any(|text| text == "> HUD TEXT: OFF"));

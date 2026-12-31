@@ -72,6 +72,7 @@ pub struct SimSession {
     settings_menu: SettingsMenu,
     settings_open: bool,
     hud_text_enabled: bool,
+    settings_dirty: bool,
     menu_edges: EdgeDecoder,
     menu_open: bool,
     pending_pause_action: Option<PauseMenuItem>,
@@ -124,6 +125,7 @@ impl SimSession {
             settings_menu: SettingsMenu::default(),
             settings_open: false,
             hud_text_enabled: true,
+            settings_dirty: false,
             menu_edges: EdgeDecoder::new(),
             menu_open: false,
             pending_pause_action: None,
@@ -258,9 +260,11 @@ impl SimSession {
                             SettingsMenuItem::MapOverlay => {
                                 let enabled = self.map_overlay_enabled;
                                 self.set_map_overlay_enabled(!enabled);
+                                self.settings_dirty = true;
                             }
                             SettingsMenuItem::HudText => {
                                 self.hud_text_enabled = !self.hud_text_enabled;
+                                self.settings_dirty = true;
                             }
                             SettingsMenuItem::Back => {
                                 self.settings_open = false;
@@ -381,6 +385,11 @@ impl SimSession {
     /// HUD 文本读数是否启用。
     pub fn hud_text_enabled(&self) -> bool {
         self.hud_text_enabled
+    }
+
+    /// 取走本帧设置菜单是否修改了界面开关（供组合根写回配置；每帧最多一次）。
+    pub fn take_settings_changed(&mut self) -> bool {
+        std::mem::take(&mut self.settings_dirty)
     }
 
     /// 只读仿真态（测试/观测用）。

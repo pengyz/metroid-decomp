@@ -121,4 +121,6 @@
 
 - 现代暂停设置菜单（2027-01-01 路线图切片 22）：`PauseMenuItem` 增 `Settings`（SAVE/LOAD/SETTINGS 循环导航），`game-app/src/ui.rs` 增 `SettingsMenu`/`SettingsMenuItem` 与 `settings_menu_overlays`（MAP OVERLAY / HUD TEXT 开关 + BACK，暗底居中，A 切换/确认）；`SimSession` 增 `settings_menu`/`settings_open`/`hud_text_enabled`，暂停中 Up/Down 选项、A 切换设置（START 同帧不切换）、BACK 回暂停菜单、打开暂停地图时关闭设置；`scene_overlays` 设置打开时用设置叠加替换暂停菜单并让 HUD 文本读数受开关控制；`game-pc` 暂停菜单动作 match 补 `Settings` 空分支；`game-app` 新增 UI/session 4 个测试。
 
+- 现代设置持久化（2027-01-01 路线图切片 23）：`game-shell-pc/src/input_config.rs` `InputConfig` 增 `settings: UiSettings`（`map_overlay: bool` 默认 false、`hud_text: bool` 默认 true；`#[serde(default)]` 兼容旧配置），`UiSettings` 随 `config.json` 原子写回；`game-app/src/session/mod.rs` 增 `settings_dirty`/`take_settings_changed()`（设置菜单切换 MAP OVERLAY/HUD TEXT 时置位）；`game-pc/src/main.rs` `run_window` 启动时应用配置开关（`--map-overlay` 仍可强制开启），设置菜单修改后在非脚本/TAS 模式调用 `persist_settings_if_changed()` 写回 `config.json`（失败仅告警不改运行状态，脚本/TAS 只取走标志保持确定性）。
+
   - verifier-slice21 P1/P2 收口：F12 与 Esc 同为系统保留键（`input_config::parse_key_name` 拒绝 F12，`--rebind`/配置加载不可绑定；`KEY_NAMES` 不再列出 F12）；补充 `write_screenshot` 0 宽/0 高/目录不可创建、384 宽视口、headless 拒绝 `--screenshot-dir`、缺值拒绝、F12 不可重绑 CLI 测试；README 注明同名文件覆盖与相对 cwd 路径语义。

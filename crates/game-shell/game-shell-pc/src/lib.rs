@@ -16,7 +16,8 @@ use game_platform::{AudioSink, FrameClock, InputSource, PadState, PlatformShell,
 pub mod input_config;
 
 pub use input_config::{
-    pad_state_from_keys, parse_key_name, CompiledInputBindings, InputBindings, InputConfig, INPUT_CONFIG_SCHEMA_VERSION,
+    pad_state_from_keys, parse_key_name, CompiledInputBindings, InputBindings, InputConfig, UiSettings,
+    INPUT_CONFIG_SCHEMA_VERSION,
 };
 
 /// 共享窗体（视频/输入两面共用 minifb::Window——Rc<RefCell> 借用安全面）。

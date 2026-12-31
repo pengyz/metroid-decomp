@@ -24,7 +24,7 @@ use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 use game_render_modern::{install_content_assets, ModernRenderer, ModernSceneProjection};
 use game_render_nes::present::NesRenderer;
-use game_shell_pc::{CompiledInputBindings, InputConfig, PcShell, PcWindowOptions};
+use game_shell_pc::{CompiledInputBindings, InputConfig, PcShell, PcWindowOptions, UiSettings};
 
 const DEFAULT_SCALE: usize = 2;
 const DEFAULT_FPS: u32 = 60;
@@ -638,6 +638,38 @@ fn write_screenshot(dir: &Path, step: u64, rgb: &[u8], width: usize, height: usi
     Ok(path)
 }
 
+/// 把界面开关写入配置；脚本/TAS 模式只取走标志不落盘，保持确定性。
+fn persist_settings(
+    changed: bool,
+    map_overlay: bool,
+    hud_text: bool,
+    input_config: &mut InputConfig,
+    config_path: &Path,
+    has_script: bool,
+) -> Result<(), String> {
+    if !changed || has_script {
+        return Ok(());
+    }
+    input_config.settings = UiSettings { map_overlay, hud_text };
+    input_config.save_atomic(config_path)
+}
+
+fn persist_settings_if_changed(
+    session: &mut SimSession,
+    input_config: &mut InputConfig,
+    config_path: &Path,
+    has_script: bool,
+) -> Result<(), String> {
+    persist_settings(
+        session.take_settings_changed(),
+        session.map_overlay_enabled(),
+        session.hud_text_enabled(),
+        input_config,
+        config_path,
+        has_script,
+    )
+}
+
 fn run_window(
     scale: usize,
     fps: u32,
@@ -653,13 +685,16 @@ fn run_window(
     pause_hints: PauseKeyHints,
     borderless: bool,
     topmost: bool,
+    config_path: &Path,
+    input_config: &mut InputConfig,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
     let has_script = script_path.is_some() || tas_path.is_some();
     let mut session = create_session()?;
     session.set_viewport(viewport);
-    session.set_map_overlay_enabled(map_overlay.enabled);
+    session.set_map_overlay_enabled(map_overlay.enabled || input_config.settings.map_overlay);
+    session.set_hud_text_enabled(input_config.settings.hud_text);
     session.set_pause_key_hints(pause_hints);
     #[cfg(target_os = "linux")]
     if topmost {
@@ -733,6 +768,9 @@ fn run_window(
                     PauseMenuItem::Settings => {}
                 }
             }
+        }
+        if let Err(error) = persist_settings_if_changed(&mut session, input_config, config_path, has_script) {
+            eprintln!("game-pc: 保存设置失败：{error}");
         }
         session.take_audio(&mut scratch);
         shell.audio().push_frame(&scratch);
@@ -814,6 +852,7 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let pause_hints = pause_key_hints(&input_config);
     let r = if args.headless {
         run_headless(
             args.frames,
@@ -837,9 +876,11 @@ fn main() {
             args.save_slot,
             args.screenshot_dir,
             bindings,
-            pause_key_hints(&input_config),
+            pause_hints,
             args.borderless,
             args.topmost,
+            &args.config,
+            &mut input_config,
         )
     };
     if let Err(e) = r {
@@ -854,6 +895,24 @@ mod tests {
 
     /// 安装 API 只支持启动时单线程调用；同进程测试串行化全局安装。
     static TEST_INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn persist_settings_writes_config_and_skips_script_mode() {
+        let path = std::env::temp_dir().join(format!("metroid-settings-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut config = InputConfig::default();
+
+        persist_settings(false, true, false, &mut config, &path, false).unwrap();
+        assert!(!path.exists(), "未修改设置不应创建配置");
+        persist_settings(true, true, false, &mut config, &path, true).unwrap();
+        assert!(!path.exists(), "脚本/TAS 模式不应写配置");
+
+        persist_settings(true, true, false, &mut config, &path, false).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert!(loaded.settings.map_overlay);
+        assert!(!loaded.settings.hud_text);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn default_session_uses_modern_renderer_and_nes_diagnostic_exposes_index_face() {
