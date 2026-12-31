@@ -1,8 +1,8 @@
 //! 现代呈现后端（Stage B）：`game_render::Renderer` 的现代语义实现。
 //!
 //! 像素数据来自已安装的 `ContentPack` 全局资产（id 0 的 GFX 数据体 + id 7 的
-//! GFXInfo 转运描述表，运行时按 GFX 描述符集合构建 CHR 图案表），不再读取
-//! 运行时 ContentPack 全局资产（CHR 源 id0 + GFXInfo 表 id7，GFXInfo 仅用 `game-data::parse_gfx_info` 解析）。不再保留 NES PPU 硬件限制：
+//! GFXInfo 转运描述表，运行时按 GFX 描述符集合构建 CHR 图案表；GFXInfo 仅用
+//! `game-data::parse_gfx_info` 解析）。不再保留 NES PPU 硬件限制：
 //!
 //! - 不限制每扫描线 8 颗精灵；
 //! - 不保留低 OAM 编号优先占像素的 `claimed` 掩码，精灵按场景列表顺序绘制，
@@ -686,6 +686,31 @@ mod tests {
         }];
         let frame = synthetic_renderer().render_with_small_sprites(&s, &small);
         assert_eq!(pixel(&frame, 0, 0), [20, 0, 0]);
+    }
+
+    #[test]
+    fn content_chr_matches_legacy_gfx_blocks() {
+        if !game_data::assets::ensure_ready() {
+            eprintln!("SKIP: 需要本机 NES 资产包 assets/metroid.pack");
+            return;
+        }
+        let mut assets = BTreeMap::new();
+        assets.insert(NES_TILESET_ASSET_ID, game_data::assets::gfx_data().to_vec());
+        assets.insert(NES_GFX_INFO_ASSET_ID, game_data::assets::gfx_info().to_vec());
+        let renderer = ModernRenderer::for_area_with_assets(&assets, 0).expect("brinstar renderer");
+        let (entries, _) = game_data::parse_gfx_info(game_data::assets::gfx_info(), 29).unwrap();
+        let mut expected = vec![0u8; CHR_SIZE];
+        for &id in BRINSTAR_GFX {
+            let entry = &entries[usize::from(id)];
+            let block = game_data::assets::gfx_block(usize::from(id)).unwrap();
+            let dest = usize::from(entry.dest);
+            if dest >= CHR_SIZE {
+                continue;
+            }
+            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
+            expected[dest..dest + n].copy_from_slice(&block[..n]);
+        }
+        assert_eq!(renderer.chr, expected);
     }
 
     #[test]

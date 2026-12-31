@@ -13,7 +13,7 @@ use std::io;
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 
-use game_core::content::pack_format::{decode_pack, AssetIndex, AssetIndexEntry, Blob, PACK_FORMAT_VERSION};
+use game_core::content::pack_format::{AssetIndex, AssetIndexEntry, Blob, PACK_FORMAT_VERSION};
 use game_core::content::{AssetRef, ContentPack};
 use game_core::hash::sha256_hex;
 
@@ -43,12 +43,11 @@ pub fn clear_content_assets() {
     }
 }
 
-fn install_assets(assets: BTreeMap<u16, Vec<u8>>) -> io::Result<()> {
-    let mut guard = store()
-        .write()
-        .map_err(|_| io::Error::other("content assets lock poisoned"))?;
+fn install_assets(assets: BTreeMap<u16, Vec<u8>>) {
+    // 安装阶段本身不做 I/O 或校验，只在写锁上替换映射；锁中毒时恢复内部值继续写入，
+    // 保证与内容包安装的组合步骤不会在「pack 已安装、资产未安装」处失败。
+    let mut guard = store().write().unwrap_or_else(|poisoned| poisoned.into_inner());
     *guard = Some(Arc::new(assets));
-    Ok(())
 }
 
 fn verify_asset_bytes(asset: &AssetRef, bytes: &[u8]) -> io::Result<()> {
@@ -171,6 +170,6 @@ pub(crate) fn release_assets(pack: &ContentPack, blobs: &[Blob]) -> io::Result<B
 }
 
 /// 加载并安装全局资产字节（仅当内容包加载成功时会被调用）。
-pub(crate) fn install_loaded_assets(assets: BTreeMap<u16, Vec<u8>>) -> io::Result<()> {
-    install_assets(assets)
+pub(crate) fn install_loaded_assets(assets: BTreeMap<u16, Vec<u8>>) {
+    install_assets(assets);
 }

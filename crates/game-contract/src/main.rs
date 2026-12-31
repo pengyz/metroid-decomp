@@ -89,6 +89,9 @@ fn main() {
         if let Err(err) = game_app::install_content_pack_from_path(Path::new(content)) {
             fail(format!("[content] 内容包加载失败：{err}"));
         }
+        if let Some(assets) = game_app::installed_content_assets() {
+            let _ = game_render_nes::install_content_assets(&assets);
+        }
     }
 
     if script_path.is_some() && tas_sched_path.is_some() {

@@ -506,6 +506,72 @@ pub fn build_reference_from_assets() -> Result<ReferencePack, String> {
         license: None,
         attribution: None,
     });
+    for area in 0..AREA_COUNT {
+        let blob = assets::enemy_sprites_blob(area as u8);
+        content_assets.push(AssetRef {
+            id: game_core::content::NES_ENEMY_SPRITES_ASSET_ID_BASE + area as u16,
+            name: format!("nes.enemy_sprites.{area}"),
+            kind: AssetKind::SpritePage,
+            sha256: sha256_hex(blob),
+            byte_len: blob.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha256.clone(),
+            },
+            license: None,
+            attribution: None,
+        });
+    }
+    for (id, name, kind, bytes) in [
+        (
+            game_core::content::NES_PAL_DATA_ASSET_ID,
+            "nes.pal.data",
+            AssetKind::Palette,
+            assets::pal_data(),
+        ),
+        (
+            game_core::content::NES_PAL_OFFS_ASSET_ID,
+            "nes.pal.offs",
+            AssetKind::Other,
+            assets::pal_offs(),
+        ),
+        (
+            game_core::content::NES_INTRO_SCREEN_ASSET_ID,
+            "nes.vram_intro",
+            AssetKind::Other,
+            assets::vram_intro(),
+        ),
+        (
+            game_core::content::NES_START_SCREEN_ASSET_ID,
+            "nes.vram_start_continue",
+            AssetKind::Other,
+            assets::vram_start_continue(),
+        ),
+        (
+            game_core::content::NES_INTRO_STARS_DATA_ASSET_ID,
+            "nes.intro_stars_data",
+            AssetKind::Other,
+            assets::intro_stars_data(),
+        ),
+        (
+            game_core::content::NES_INTRO_STAR_PALETTES_ASSET_ID,
+            "nes.intro_star_palettes",
+            AssetKind::Palette,
+            assets::intro_star_palettes(),
+        ),
+    ] {
+        content_assets.push(AssetRef {
+            id,
+            name: name.to_string(),
+            kind,
+            sha256: sha256_hex(bytes),
+            byte_len: bytes.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha256.clone(),
+            },
+            license: None,
+            attribution: None,
+        });
+    }
     content_assets.sort_by_key(|asset| asset.id);
 
     Ok(ReferencePack {

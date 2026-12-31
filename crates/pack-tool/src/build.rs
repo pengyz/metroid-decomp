@@ -17,8 +17,10 @@ use serde::{Deserialize, Serialize};
 use game_core::content::CellSpecials;
 use game_core::content::{
     AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, FrameTable, RoomCellRef,
-    RoomDefinition, RoomInstance, TileCell, CONTENT_SCHEMA_VERSION, NES_GFX_INFO_ASSET_ID, NES_PALETTE_ASSET_ID_BASE,
-    NES_SPRITES_ASSET_ID, NES_TILESET_ASSET_ID,
+    RoomDefinition, RoomInstance, TileCell, CONTENT_SCHEMA_VERSION, NES_ENEMY_SPRITES_ASSET_ID_BASE,
+    NES_GFX_INFO_ASSET_ID, NES_INTRO_SCREEN_ASSET_ID, NES_INTRO_STARS_DATA_ASSET_ID, NES_INTRO_STAR_PALETTES_ASSET_ID,
+    NES_PALETTE_ASSET_ID_BASE, NES_PAL_DATA_ASSET_ID, NES_PAL_OFFS_ASSET_ID, NES_SPRITES_ASSET_ID,
+    NES_START_SCREEN_ASSET_ID, NES_TILESET_ASSET_ID,
 };
 use game_core::hash::sha256_hex;
 #[cfg(test)]
@@ -41,6 +43,8 @@ pub const NES_PALETTE_ID_BASE: u16 = NES_PALETTE_ASSET_ID_BASE;
 pub const NES_SPRITES_ID: u16 = NES_SPRITES_ASSET_ID;
 /// NES GFXInfo 转运描述表资产 id。
 pub const NES_GFX_INFO_ID: u16 = NES_GFX_INFO_ASSET_ID;
+/// 五区敌人精灵复合块资产 id 基址。
+pub const NES_ENEMY_SPRITES_ID_BASE: u16 = NES_ENEMY_SPRITES_ASSET_ID_BASE;
 /// 项目资产 id 下界。
 pub const PROJECT_ASSET_ID_BASE: u16 = 1000;
 /// NES tileset 元数据中的阻挡阈值（tile id >= 160 可通行）。
@@ -505,12 +509,81 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
             AssetKind::Other,
             assets::gfx_info(),
             AssetSource::GeneratedFromRom {
-                rom_sha256: rom_sha_value,
+                rom_sha256: rom_sha_value.clone(),
             },
             None,
             None,
             "bin",
         )?;
+        for area in 0..5usize {
+            push_asset(
+                &mut assets_table,
+                &mut blobs,
+                NES_ENEMY_SPRITES_ID_BASE + area as u16,
+                &format!("nes.enemy_sprites.{area}"),
+                AssetKind::SpritePage,
+                assets::enemy_sprites_blob(area as u8),
+                AssetSource::GeneratedFromRom {
+                    rom_sha256: rom_sha_value.clone(),
+                },
+                None,
+                None,
+                "bin",
+            )?;
+        }
+        for (id, name, kind, bytes) in [
+            (
+                NES_PAL_DATA_ASSET_ID,
+                "nes.pal.data",
+                AssetKind::Palette,
+                assets::pal_data(),
+            ),
+            (
+                NES_PAL_OFFS_ASSET_ID,
+                "nes.pal.offs",
+                AssetKind::Other,
+                assets::pal_offs(),
+            ),
+            (
+                NES_INTRO_SCREEN_ASSET_ID,
+                "nes.vram_intro",
+                AssetKind::Other,
+                assets::vram_intro(),
+            ),
+            (
+                NES_START_SCREEN_ASSET_ID,
+                "nes.vram_start_continue",
+                AssetKind::Other,
+                assets::vram_start_continue(),
+            ),
+            (
+                NES_INTRO_STARS_DATA_ASSET_ID,
+                "nes.intro_stars_data",
+                AssetKind::Other,
+                assets::intro_stars_data(),
+            ),
+            (
+                NES_INTRO_STAR_PALETTES_ASSET_ID,
+                "nes.intro_star_palettes",
+                AssetKind::Palette,
+                assets::intro_star_palettes(),
+            ),
+        ] {
+            push_asset(
+                &mut assets_table,
+                &mut blobs,
+                id,
+                name,
+                kind,
+                bytes,
+                AssetSource::GeneratedFromRom {
+                    rom_sha256: rom_sha_value.clone(),
+                },
+                None,
+                None,
+                "bin",
+            )?;
+        }
         assets_nes = assets_table.len();
     }
 

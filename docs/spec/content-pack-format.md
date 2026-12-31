@@ -51,6 +51,7 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 - 校验：pack `validate`/`verify_checksum`；dev `index.schema_version/pack_format_version/content_checksum` 与 pack 一致，条目与 `ContentPack.assets` 逐字段一致，blob 文件名 `<sha256>.<ext>` 安全（无路径分隔/`..`，扩展名 ASCII 字母数字），blob 长度与 sha256 与资产表一致；release blob 长度与 sha256 校验。
 - `install_content_pack_from_path(path)` 同时安装 pack 与全局资产字节（`game-app::installed_content_assets()`）；失败保持原安装状态。
 - NES 固定资产 `7=nes.gfxinfo`（29×7B，`kind=Other`，`GeneratedFromRom`）随内容包携带，供 `game-render-modern` 构建 CHR；dev 与 release 产物均含该 blob。
+- NES 投影/标题固定资产（`GeneratedFromRom`，2026-12-31 路线图切片 5 新增）：`8..=12=nes.enemy_sprites.0..4`（`SpritePage`，5 区敌人精灵复合块）、`13=nes.pal.data`（`Palette`）、`14=nes.pal.offs`（`Other`，159×8B）、`15=nes.intro_screen`（`Other`）、`16=nes.start_screen`（`Other`）、`17=nes.intro_stars_data`（`Other`，160B）、`18=nes.intro_star_palettes`（`Palette`，80B）；`game-render-nes` 的 `NesContentAssets` 从这些资产读取投影/标题/调色板数据（未安装内容资产时保留 game-data 过渡回退）。
 
 ## 3. 校验清单
 

@@ -208,6 +208,72 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
         license: None,
         attribution: None,
     });
+    for area in 0..AREA_COUNT {
+        let blob = assets::enemy_sprites_blob(area as u8);
+        assets_vec.push(AssetRef {
+            id: game_core::content::NES_ENEMY_SPRITES_ASSET_ID_BASE + area as u16,
+            name: format!("nes.enemy_sprites.{area}"),
+            kind: AssetKind::SpritePage,
+            sha256: game_core::hash::sha256_hex(blob),
+            byte_len: blob.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha256.clone(),
+            },
+            license: None,
+            attribution: None,
+        });
+    }
+    for (id, name, kind, bytes) in [
+        (
+            game_core::content::NES_PAL_DATA_ASSET_ID,
+            "nes.pal.data",
+            AssetKind::Palette,
+            assets::pal_data(),
+        ),
+        (
+            game_core::content::NES_PAL_OFFS_ASSET_ID,
+            "nes.pal.offs",
+            AssetKind::Other,
+            assets::pal_offs(),
+        ),
+        (
+            game_core::content::NES_INTRO_SCREEN_ASSET_ID,
+            "nes.vram_intro",
+            AssetKind::Other,
+            assets::vram_intro(),
+        ),
+        (
+            game_core::content::NES_START_SCREEN_ASSET_ID,
+            "nes.vram_start_continue",
+            AssetKind::Other,
+            assets::vram_start_continue(),
+        ),
+        (
+            game_core::content::NES_INTRO_STARS_DATA_ASSET_ID,
+            "nes.intro_stars_data",
+            AssetKind::Other,
+            assets::intro_stars_data(),
+        ),
+        (
+            game_core::content::NES_INTRO_STAR_PALETTES_ASSET_ID,
+            "nes.intro_star_palettes",
+            AssetKind::Palette,
+            assets::intro_star_palettes(),
+        ),
+    ] {
+        assets_vec.push(AssetRef {
+            id,
+            name: name.to_string(),
+            kind,
+            sha256: game_core::hash::sha256_hex(bytes),
+            byte_len: bytes.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: rom_sha256.clone(),
+            },
+            license: None,
+            attribution: None,
+        });
+    }
     assets_vec.sort_by_key(|asset| asset.id);
 
     let mut pack = ContentPack {
@@ -468,7 +534,7 @@ mod tests {
         assert!(pack.validate().is_ok());
         assert_eq!(pack.checksum.len(), 64);
         assert!(pack.verify_checksum());
-        assert_eq!(pack.assets.len(), 8);
+        assert_eq!(pack.assets.len(), 19);
         assert_eq!(pack.assets[0].id, 0);
         assert_eq!(pack.assets[0].kind, AssetKind::Tileset);
         assert_eq!(pack.assets[1].kind, AssetKind::Palette);
@@ -477,6 +543,15 @@ mod tests {
         assert_eq!(pack.assets[7].id, 7);
         assert_eq!(pack.assets[7].kind, AssetKind::Other);
         assert_eq!(pack.assets[7].name, "nes.gfxinfo");
+        assert_eq!(pack.assets[8].id, 8);
+        assert_eq!(pack.assets[8].name, "nes.enemy_sprites.0");
+        assert_eq!(pack.assets[8].kind, AssetKind::SpritePage);
+        assert_eq!(pack.assets[12].id, 12);
+        assert_eq!(pack.assets[13].name, "nes.pal.data");
+        assert_eq!(pack.assets[13].kind, AssetKind::Palette);
+        assert_eq!(pack.assets[14].name, "nes.pal.offs");
+        assert_eq!(pack.assets[18].name, "nes.intro_star_palettes");
+        assert_eq!(pack.assets[18].kind, AssetKind::Palette);
         let (again, again_report) = convert_from_assets().expect("second conversion");
         assert_eq!(pack.checksum, again.checksum);
         assert_eq!(report, again_report);

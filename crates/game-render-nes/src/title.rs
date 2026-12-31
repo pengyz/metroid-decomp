@@ -13,7 +13,7 @@
 //!
 //! 全部素材在构造时预解码一次；逐帧只做轻量选择。
 
-use game_data::assets::{intro_star_palettes, intro_stars_data, vram_intro, vram_start_continue};
+use crate::content_assets::{intro_star_palettes, intro_stars_data, vram_intro, vram_start_continue};
 use game_render::{MenuSelection, PageGrid, Rgb, Scene, Sprite, TileGrid, TileRef};
 
 use crate::present::{apply_palette_stream, colors_from_palette_bytes, SMALL_SPRITE_FLAG};

@@ -5,10 +5,8 @@
 //! 输入是中立 `Scene`（语义瓦片、调色板、精灵），输出 256×240 RGB 帧，用于
 //! 契约检查点截图诊断（不要求与 FCEUX 逐像素相等——像素对比是诊断，不是门禁）。
 
-use game_data::assets;
-use game_render::{
-    Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT, WIDESCREEN_VIEWPORT,
-};
+use crate::content_assets as assets;
+use game_render::{Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT};
 
 /// 输出帧宽（NES NTSC 可见宽）。
 pub const WIDTH: u32 = 256;
@@ -790,6 +788,7 @@ mod tests {
     use super::*;
     use game_data::render::render_data::NES_PALETTE;
     use game_render::TileRef;
+    use game_render::WIDESCREEN_VIEWPORT;
     use game_render::{Rgb, Scene, TileGrid, NES_VIEWPORT};
 
     fn palette_of(color: [u8; 3]) -> Rgb {

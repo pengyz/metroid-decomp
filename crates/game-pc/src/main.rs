@@ -4,7 +4,7 @@
 //!       `game-pc --headless [--content PATH] [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
-//!       不传则保持旧资产路径（迁移期安全网，Task 5 后续切片收敛为必填）。
+//!       `--content` 为必填（旧 game-data 资产回退已随 Task 6 删除）。
 //!
 //! 本入口不接受旧 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
 //! --lag-oracle/--room-draw-mode/--shot-* 等；旧 game-oracle 宿主已随 Task 8 退役）；
@@ -86,8 +86,15 @@ fn create_session() -> io::Result<SimSession> {
     })
 }
 
+fn install_nes_content_assets() {
+    if let Some(assets) = game_app::installed_content_assets() {
+        let _ = game_render_nes::install_content_assets(&assets);
+    }
+}
+
 /// `--index-face` 诊断专用：NES 调色板索引面仍由保真后端提供。
 fn create_session_nes() -> io::Result<SimSession> {
+    install_nes_content_assets();
     let renderer = NesRenderer::new()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "NES 诊断渲染器初始化失败（资产未就绪）"))?;
     SimSession::new(
@@ -620,14 +627,21 @@ fn run_window(
 
 fn main() {
     let args = parse_args();
+    if args.content.is_none() {
+        eprintln!("game-pc: 需要 --content PATH（dev bundle 目录或 release .pak）；例如 --content target/content/dev");
+        std::process::exit(1);
+    }
     if let Some(path) = &args.content {
         match game_app::install_content_pack_from_path(path) {
-            Ok(pack) => println!(
-                "game-pc: 已安装内容包 {} (rooms={}, schema={})",
-                path.display(),
-                pack.rooms.len(),
-                pack.schema_version
-            ),
+            Ok(pack) => {
+                install_nes_content_assets();
+                println!(
+                    "game-pc: 已安装内容包 {} (rooms={}, schema={})",
+                    path.display(),
+                    pack.rooms.len(),
+                    pack.schema_version
+                );
+            }
             Err(e) => {
                 eprintln!("game-pc: {e}");
                 std::process::exit(1);

@@ -98,6 +98,21 @@ static EN_SPR: LazyLock<[EnemySprites; 5]> = LazyLock::new(|| {
     })
 });
 
+/// 按区取敌帧/位复合块原始字节（`area = InArea & $0F`；越界 fail-loud）。
+///
+/// 供内容管线把五区复合块原样打包为 ContentPack 资产（不改变布局；消费侧用
+/// `crate::pack::en_spr_sections` 切分）。
+pub fn enemy_sprites_blob(area: u8) -> &'static [u8] {
+    let a = area_idx(area).unwrap_or_else(|| panic!("敌帧/位复合块：非法区号 area={area:#04X}（应为 0..=4）"));
+    match a {
+        0 => pack::get(PackKey::BrEnSprites),
+        1 => pack::get(PackKey::NoEnSprites),
+        2 => pack::get(PackKey::KrEnSprites),
+        3 => pack::get(PackKey::ToEnSprites),
+        _ => pack::get(PackKey::RiEnSprites),
+    }
+}
+
 /// 按区取敌帧/位数据面（`area = InArea & $0F`；越界 fail-loud）。
 pub fn enemy_sprites(area: u8) -> EnemySprites {
     let a = area_idx(area).unwrap_or_else(|| panic!("敌帧/位数据面：非法区号 area={area:#04X}（应为 0..=4）"));
@@ -962,6 +977,16 @@ pub fn palette_ptrs(bank: usize) -> &'static [u8] {
         Some((before, n)) => &pack::get(PackKey::PalPtrs)[before * 2..(before + n) * 2],
         None => &[],
     }
+}
+
+/// 全部调色板流的数据体（`PalData`）。
+pub fn pal_data() -> &'static [u8] {
+    pack::get(PackKey::PalData)
+}
+
+/// 全部调色板流的偏移/长度表（`PalOffs`，8B/条：offset u32 + len u32）。
+pub fn pal_offs() -> &'static [u8] {
+    pack::get(PackKey::PalOffs)
 }
 
 /// 该 bank 第 idx 条调色板记录流（`[hi][lo][ctrl][data…]`，`hi==0` 含尾）。

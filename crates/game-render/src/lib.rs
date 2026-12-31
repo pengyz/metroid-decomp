@@ -8,8 +8,9 @@ pub mod view;
 
 pub use game_core::content::{
     AssetKind, AssetRef, AssetSource, BBox, ContentPack, Frame as FrameDef, FrameElement, FrameTable, RoomGraph,
-    CONTENT_SCHEMA_VERSION, NES_GFX_INFO_ASSET_ID, NES_PALETTE_ASSET_ID_BASE, NES_SPRITES_ASSET_ID,
-    NES_TILESET_ASSET_ID,
+    CONTENT_SCHEMA_VERSION, NES_ENEMY_SPRITES_ASSET_ID_BASE, NES_GFX_INFO_ASSET_ID, NES_INTRO_SCREEN_ASSET_ID,
+    NES_INTRO_STARS_DATA_ASSET_ID, NES_INTRO_STAR_PALETTES_ASSET_ID, NES_PALETTE_ASSET_ID_BASE, NES_PAL_DATA_ASSET_ID,
+    NES_PAL_OFFS_ASSET_ID, NES_SPRITES_ASSET_ID, NES_START_SCREEN_ASSET_ID, NES_TILESET_ASSET_ID,
 };
 pub use game_core::sound::ToneWrite;
 pub use game_core::{DoorKind, DoorSide, Facing, ModernAim, ModernPose, ShotDirection, TileRef};

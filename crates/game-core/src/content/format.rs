@@ -635,6 +635,20 @@ pub const NES_PALETTE_ASSET_ID_BASE: u16 = 1;
 pub const NES_SPRITES_ASSET_ID: u16 = 6;
 /// NES 固定资产 id：GFX 转运描述表（29 项 × 7B；运行时构建 CHR 用）。
 pub const NES_GFX_INFO_ASSET_ID: u16 = 7;
+/// NES 固定资产 id 基址：五区敌人精灵复合块（8..=12）。
+pub const NES_ENEMY_SPRITES_ASSET_ID_BASE: u16 = 8;
+/// NES 固定资产 id：调色板流数据体（`PalData`）。
+pub const NES_PAL_DATA_ASSET_ID: u16 = 13;
+/// NES 固定资产 id：调色板流偏移表（`PalOffs`，8B/条）。
+pub const NES_PAL_OFFS_ASSET_ID: u16 = 14;
+/// NES 固定资产 id：标题屏开场 VRAM 流。
+pub const NES_INTRO_SCREEN_ASSET_ID: u16 = 15;
+/// NES 固定资产 id：标题屏 START/CONTINUE VRAM 流。
+pub const NES_START_SCREEN_ASSET_ID: u16 = 16;
+/// NES 固定资产 id：开场星星数据（160B）。
+pub const NES_INTRO_STARS_DATA_ASSET_ID: u16 = 17;
+/// NES 固定资产 id：开场星星调色板（8×10B）。
+pub const NES_INTRO_STAR_PALETTES_ASSET_ID: u16 = 18;
 
 /// 资产引用（v2 全局资产表条目；`id` 为稳定逻辑编号）。
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

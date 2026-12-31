@@ -3,9 +3,8 @@
 //! 调色板、对象精灵帧流与 NES 专属小精灵标记全部封装在本后端实现内；
 //! 应用层不依赖本 crate。
 
-use game_data::assets::{
-    enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data, OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE,
-};
+use crate::content_assets::{enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data};
+use game_data::assets::{OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE};
 use game_render::{
     CameraOffset, DoorKind, DoorSide, DoorView, EnemyExplosionView, EnemyView, Facing, ItemView, Scene,
     SceneProjection, SceneView, ScreenView, SkreeProjectileView, Sprite, StatueView, TileGrid, TileRef, WideView,

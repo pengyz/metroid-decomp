@@ -57,6 +57,9 @@ pub fn ensure_content_pack() -> io::Result<()> {
         }
     }
     if game_core::content::is_content_pack_installed() {
+        if let Some(assets) = game_app::installed_content_assets() {
+            let _ = game_render_nes::install_content_assets(&assets);
+        }
         Ok(())
     } else {
         Err(io::Error::new(
@@ -194,9 +197,6 @@ mod tests {
 
     #[test]
     fn screenshot_renderer_uses_area_specific_graphics() {
-        if !game_data::assets::ensure_ready() {
-            return;
-        }
         ensure_content_pack().expect("安装测试内容包");
         let palette = RoomPalette::for_area(0).expect("area0 palette");
         let (palette_background, palette_sprite, backdrop) = palette.colors();

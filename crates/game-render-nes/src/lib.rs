@@ -18,6 +18,9 @@ pub mod vram;
 
 pub use gfx::gfx_id;
 
+pub mod content_assets;
 pub mod gfx_impl;
+
+pub use content_assets::install_content_assets;
 
 // （`impl_gfx_mem!`/`unported!` 宏已随 NES 完备性/旧逻辑退役删除；GFX 端口由渲染后端自身实现。）

@@ -68,16 +68,23 @@ pub fn load_content_bundle(path: &Path) -> io::Result<(ContentPack, BTreeMap<u16
     load_bundle(path)
 }
 
-/// 读取并校验内容包（不加载资产字节）但不安装。
+/// 读取并校验内容包但不安装（不返回、不保留资产字节）。
+///
+/// dev bundle 仍会读取并校验 `assets/index.json` 与 blobs（内容包完整性的一部分）；
+/// release `.pak` 解码时由 `decode_pack` 校验 index/blob 结构与本包资产字节。
 pub fn load_content_pack(path: &Path) -> io::Result<ContentPack> {
     load_bundle(path).map(|(pack, _assets)| pack)
 }
 
-/// 加载并安装运行时内容包与其全局资产字节；失败时保持原已安装状态不变。
+/// 加载并安装运行时内容包与其全局资产字节；加载/校验失败时保持原已安装状态不变。
+///
+/// 安装顺序：先安装内容包（校验与运行时锁竞态失败都会在此返回，此时尚未写资产表），
+/// 再以不会失败的写锁替换写入全局资产字节（锁中毒会恢复内部值），因此不会出现
+/// 「pack 已换、资产仍是旧的」的半安装状态。
 pub fn install_content_pack_from_path(path: &Path) -> io::Result<ContentPack> {
     let (pack, assets) = load_bundle(path)?;
     install_content_pack(pack.clone()).map_err(|e| invalid(format!("安装内容包 {} 失败: {e}", path.display())))?;
-    install_loaded_assets(assets)?;
+    install_loaded_assets(assets);
     Ok(pack)
 }
 
@@ -250,6 +257,49 @@ mod tests {
         assert!(load_content_pack(&missing).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
+    #[test]
+    fn failed_install_preserves_previous_pack_and_assets() {
+        use crate::content_assets::{clear_content_assets, installed_content_assets};
+        use game_core::content::runtime::{clear_content_pack, installed_content_pack};
+
+        let good_dir = temp_dir("atomic-good");
+        let bad_dir = temp_dir("atomic-bad");
+        let bytes = b"good-bytes".to_vec();
+        let good_pack = pack_with_one_asset(&bytes);
+        let blob = Blob {
+            sha256: sha256_hex(&bytes),
+            bytes: bytes.clone(),
+            ext: "bin".to_string(),
+        };
+        write_dev_bundle(&good_dir, &good_pack, std::slice::from_ref(&blob));
+        let installed = install_content_pack_from_path(&good_dir).expect("安装正常内容包");
+        assert_eq!(installed.checksum, good_pack.checksum);
+        assert_eq!(
+            installed_content_pack().expect("内容包已安装").checksum,
+            good_pack.checksum
+        );
+        assert_eq!(installed_content_assets().expect("资产已安装").get(&1000), Some(&bytes));
+
+        let mut bad_pack = pack_with_one_asset(&bytes);
+        bad_pack.checksum = "sha256:tampered".to_string();
+        write_dev_bundle(&bad_dir, &bad_pack, std::slice::from_ref(&blob));
+        assert!(install_content_pack_from_path(&bad_dir).is_err());
+        assert_eq!(
+            installed_content_pack().expect("内容包仍已安装").checksum,
+            good_pack.checksum,
+            "失败安装不得替换已装内容包"
+        );
+        assert_eq!(
+            installed_content_assets().expect("资产仍已安装").get(&1000),
+            Some(&bytes),
+            "失败安装不得改动已装资产"
+        );
+        clear_content_pack();
+        clear_content_assets();
+        let _ = fs::remove_dir_all(&good_dir);
+        let _ = fs::remove_dir_all(&bad_dir);
+    }
+
     #[test]
     fn loads_dev_and_release_asset_bytes_and_rejects_tampering() {
         let dir = temp_dir("assets");
