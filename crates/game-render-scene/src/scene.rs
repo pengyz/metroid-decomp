@@ -1,7 +1,7 @@
-//! NES 后端场景投影：把应用层中立 `SceneView` 转成 `Scene`。
+//! 共享场景投影：把应用层中立 `SceneView` 转成 `Scene`。
 //!
-//! 调色板、对象精灵帧流与 NES 专属小精灵标记全部封装在本后端实现内；
-//! 应用层不依赖本 crate。
+//! 调色板、对象精灵帧流与 NES 专属小精灵标记封装在本 crate；由
+//! `game-render-nes`（NES 诊断）与 `game-render-modern`（默认现代渲染）共享。
 
 use crate::content_assets::{enemy_frame_off, enemy_frames, enemy_place_off, enemy_places, sprite_data};
 use game_data::assets::{OBJ_FRAME_PTR_TABLE, OBJ_PLACE_PTR_TABLE};

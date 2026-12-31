@@ -2,12 +2,10 @@
 name = "game-render-nes"
 version = "0.1.0"
 edition = "2021"
-description = "NES 保真呈现后端：PPU/OAM/VRAM/GFX 与场景投影"
+description = "NES 诊断呈现后端：PPU/OAM/VRAM/GFX 渲染（场景投影见 game-render-scene）"
 
 [dependencies]
 game-render-scene = { path = "../game-render-scene" }
 game-data = { path = "../game-data" }
 game-render = { path = "../game-render" }
 
-[dev-dependencies]
-serde_json = "1"

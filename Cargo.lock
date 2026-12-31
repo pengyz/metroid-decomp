@@ -244,7 +244,6 @@ dependencies = [
  "game-data",
  "game-render",
  "game-render-scene",
- "serde_json",
 ]
 
 [[package]]
@@ -254,7 +253,6 @@ dependencies = [
  "game-data",
  "game-render",
  "game-render-scene",
- "serde_json",
 ]
 
 [[package]]

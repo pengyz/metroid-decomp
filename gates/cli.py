@@ -2659,12 +2659,12 @@ DEP_BACKEND_PACKAGES = {"game-render-nes", "game-render-modern", "game-audio-apu
 # - shell 不得直接依赖 oracle（Task4 后仅允许 platform，见分层方案）；
 # - 工具 crate 不得依赖 oracle（工具不得借对拍宿主）。
 DEP_FORBIDDEN = {
-    "game-data": {"game-platform", "game-shell-pc", "game-oracle", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
-    "game-platform": {"game-data", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-shell-pc", "game-oracle", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
+    "game-data": {"game-platform", "game-shell-pc", "game-oracle", "game-core", "game-render", "game-render-nes", "game-render-modern", "game-render-scene", "game-audio-apu", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
+    "game-platform": {"game-data", "game-core", "game-render", "game-render-nes", "game-render-modern", "game-render-scene", "game-audio-apu", "game-shell-pc", "game-oracle", "game-app", "game-contract", "game-pc", "game-tools", "pack-tool", "game-leaf"},
     # Task4 后 shell 是平台库：只依赖 game-platform + minifb，其他本仓 crate 全部禁止。
-    "game-shell-pc": {"game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-core", "game-render", "game-render-nes", "game-audio-apu", "game-app", "game-contract", "game-pc"},
-    "game-tools": {"game-oracle"},
-    "pack-tool": {"game-oracle"},
+    "game-shell-pc": {"game-data", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-core", "game-render", "game-render-nes", "game-render-modern", "game-render-scene", "game-audio-apu", "game-app", "game-contract", "game-pc"},
+    "game-tools": {"game-oracle", "game-render-scene", "game-render-modern"},
+    "pack-tool": {"game-oracle", "game-render-scene", "game-render-modern"},
     # 保真呈现后端按宪章 §3.2 依赖 game-render + game-data（不再禁止 game-data）。
     "game-render-nes": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
     "game-render-modern": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
@@ -2672,13 +2672,13 @@ DEP_FORBIDDEN = {
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-core 依赖 game-data；
     # 不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。
-    "game-core": {"game-platform", "game-render", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc"},
+    "game-core": {"game-platform", "game-render", "game-render-nes", "game-render-modern", "game-render-scene", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc"},
     # 中立呈现层依赖 game-core（D0.1 引擎语义、D0.2 领域类型均归 game-core）：不得依赖数据/后端/平台。
-    "game-render": {"game-data", "game-platform", "game-render-nes", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
+    "game-render": {"game-data", "game-platform", "game-render-nes", "game-render-modern", "game-render-scene", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-leaf", "game-app", "game-contract", "game-pc", "game-audio-apu"},
     # 音频后端依赖 game-render + game-core（D0.2 声音类型归 game-core）；不得访问其它层。
-    "game-audio-apu": {"game-leaf", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-app", "game-contract", "game-pc", "game-data"},
+    "game-audio-apu": {"game-leaf", "game-platform", "game-shell-pc", "game-oracle", "game-tools", "pack-tool", "game-render-nes", "game-render-modern", "game-render-scene", "game-app", "game-contract", "game-pc", "game-data"},
     # 应用装配：只依赖 platform/game-core/render/data；禁止任何后端（含 dev/build/target）。
-    "game-app": {"game-leaf", "game-render-nes", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
+    "game-app": {"game-leaf", "game-render-nes", "game-render-modern", "game-render-scene", "game-audio-apu", "game-oracle", "game-tools", "pack-tool", "game-contract", "game-pc"},
     # 测试台组合根：允许后端与 game-core，但不得依赖旧宿主/产品入口/工具。
     "game-contract": {"game-leaf", "game-oracle", "game-pc", "game-tools", "pack-tool"},
     # 产品组合根：允许后端，但不得依赖 game-core（内核）/旧宿主/测试台/工具。
@@ -2910,6 +2910,7 @@ def selftest_dependency_direction() -> int:
             (crates / name / "Cargo.toml").unlink(missing_ok=True)
         write("game-data", '[package]\nname = "game-data"\n[dependencies]\n')
         write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
+        write("game-render-scene", '[package]\nname = "game-render-scene"\n[dependencies]\n')
         write("game-shell-pc", '[package]\nname = "game-shell-pc"\n[dependencies]\n'
                                'game-platform = { path = "../game-platform" }\n')
         write("game-core", '[package]\nname = "game-core"\n[dependencies]\n')
@@ -2933,6 +2934,15 @@ def selftest_dependency_direction() -> int:
             "game-platform" in pr and "game-shell-pc" in pr and "禁止方向" in pr for pr in red["problems"])
         print(f"[{'PASS' if red['counts']['violations']==1 else 'FAIL'}] 禁止方向 fixture（game-platform→game-shell-pc）：violations={red['counts']['violations']}")
         write("game-platform", '[package]\nname = "game-platform"\n[dependencies]\n')
+
+        # 1b) 共享呈现支持 game-render-scene 对 game-core 等非呈现层禁止（verifier-slice6 P2）。
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n'
+                           'game-render-scene = { path = "../game-render-scene" }\n')
+        scene_red = evaluate_dependency_direction(root)
+        ok = ok and scene_red["counts"]["violations"] == 1 and any(
+            "game-core" in pr and "game-render-scene" in pr and "禁止方向" in pr for pr in scene_red["problems"])
+        print(f"[{'PASS' if scene_red['counts']['violations']==1 else 'FAIL'}] game-core→game-render-scene 禁止 fixture：violations={scene_red['counts']['violations']}")
+        write("game-core", '[package]\nname = "game-core"\n[dependencies]\n')
 
         # 2) 组合根允许集正反例。
         write("game-contract", '[package]\nname = "game-contract"\n[dependencies]\n'
