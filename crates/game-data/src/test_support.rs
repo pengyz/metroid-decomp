@@ -42,8 +42,19 @@ struct DirLock(PathBuf);
 
 impl Drop for DirLock {
     fn drop(&mut self) {
+        let _ = fs::remove_file(self.0.join("owner"));
         let _ = fs::remove_dir(&self.0);
     }
+}
+
+#[cfg(target_os = "linux")]
+fn owner_exited(pid: u32) -> bool {
+    !Path::new("/proc").join(pid.to_string()).exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn owner_exited(_pid: u32) -> bool {
+    false
 }
 
 fn acquire_lock(path: &Path) -> Result<DirLock, String> {
@@ -56,16 +67,29 @@ fn acquire_lock(path: &Path) -> Result<DirLock, String> {
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 // 锁目录残留且持有进程已退出时回收，避免异常退出后固定等待到超时。
-                let stale = fs::read_to_string(path.join("owner"))
+                // 无 owner（acquire 写入前崩溃）时仅在目录超过锁超时后回收；
+                // 非 Linux 平台无法用 /proc 判断存活，只能等待超时。
+                let owner = fs::read_to_string(path.join("owner"))
                     .ok()
-                    .and_then(|pid| pid.trim().parse::<u32>().ok())
-                    .is_some_and(|pid| !Path::new("/proc").join(pid.to_string()).exists());
+                    .and_then(|pid| pid.trim().parse::<u32>().ok());
+                let stale = match owner {
+                    Some(pid) => owner_exited(pid),
+                    None => fs::metadata(path)
+                        .ok()
+                        .and_then(|metadata| metadata.modified().ok())
+                        .and_then(|modified| modified.elapsed().ok())
+                        .is_some_and(|age| age > LOCK_TIMEOUT),
+                };
                 if stale {
                     let _ = fs::remove_dir_all(path);
                     continue;
                 }
                 if Instant::now() >= deadline {
-                    return Err(format!("等待测试内容包缓存锁超时：{}", path.display()));
+                    let owner_text = owner.map(|pid| pid.to_string()).unwrap_or_else(|| "未知".to_string());
+                    return Err(format!(
+                        "等待测试内容包缓存锁超时：{}（owner={owner_text}）",
+                        path.display()
+                    ));
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -142,7 +166,7 @@ fn cache_fingerprint(root: &Path) -> Result<String, String> {
         "data/content",
         "crates/pack-tool/src",
         "crates/game-data/src",
-        "crates/game-core/src/content",
+        "crates/game-core/src",
     ] {
         hash_tree(&mut hasher, root, &root.join(dir))?;
     }

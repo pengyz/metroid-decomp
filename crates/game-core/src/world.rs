@@ -34,7 +34,7 @@ fn start_viewport() -> Viewport {
     start_viewport_for(START_AREA)
 }
 
-/// 指定区域的进入视口：地图起点坐标取区域头，方向默认向左、滚动 0。
+/// 指定区域的进入视口：地图起点坐标取已安装内容包区域定义的 `start_cell`（无内容包回退 (0,0)），方向默认向左、滚动 0。
 #[must_use]
 pub fn start_viewport_for(area: u8) -> Viewport {
     let pack_start = crate::content::installed_content_pack().and_then(|pack| {

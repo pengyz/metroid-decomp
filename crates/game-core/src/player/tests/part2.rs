@@ -967,13 +967,16 @@ fn vertical_scroll_trigger_uses_neighbor_layout_for_same_tick_horizontal_collisi
     // 旧 `MoveSamusDown` → `ScrollDown 07:E519` → `CheckUpdateNameTable 07:E54A`
     // → `SetupRoom 07:EA2B` → `DrawRoom 07:EAAA` 在竖向移动内同步完成，同迭代
     // 后随横向移动读取新房间瓦片（A 级 f10005 room 8→6 丢 1px 根因）。
-    assert!(game_data::assets::ensure_ready(), "资产包未就绪");
-    let world = game_data::assets::world_map();
+    let pack = crate::content::installed_content_pack().expect("测试内容包已安装");
+    let grid = pack.grid(crate::AreaId::start()).expect("area 0 grid 存在");
     let cell = (0..31u8)
         .flat_map(|y| (0..32u8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            let i = usize::from(y) * 32 + usize::from(x);
-            world[i] != 255 && world[i + 32] != 255
+            grid.cell(x, y)
+                .is_some_and(|here| here.raw_room_number != crate::map::EMPTY_ROOM_CELL)
+                && grid
+                    .cell(x, y + 1)
+                    .is_some_and(|below| below.raw_room_number != crate::map::EMPTY_ROOM_CELL)
         })
         .expect("世界图应有带下方邻房的格子");
     let old_layout = room_with_passable(|_, _| false);
@@ -1010,13 +1013,16 @@ fn vertical_scroll_trigger_uses_neighbor_layout_for_same_tick_horizontal_collisi
 fn vertical_scroll_multi_pixel_speed_switches_collision_layout_within_tick() {
     // 竖直速度 int=2 从 scr_y=131 起步，第 2 像素跨过 Down 阈值 $84（132）触发换房，
     // 同 tick 后续横向移动必须立刻用新房间布局（审查 P0-2 回归）。
-    assert!(game_data::assets::ensure_ready(), "资产包未就绪");
-    let world = game_data::assets::world_map();
+    let pack = crate::content::installed_content_pack().expect("测试内容包已安装");
+    let grid = pack.grid(crate::AreaId::start()).expect("area 0 grid 存在");
     let cell = (0..31u8)
         .flat_map(|y| (0..32u8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            let i = usize::from(y) * 32 + usize::from(x);
-            world[i] != 255 && world[i + 32] != 255
+            grid.cell(x, y)
+                .is_some_and(|here| here.raw_room_number != crate::map::EMPTY_ROOM_CELL)
+                && grid
+                    .cell(x, y + 1)
+                    .is_some_and(|below| below.raw_room_number != crate::map::EMPTY_ROOM_CELL)
         })
         .expect("世界图应有带下方邻房的格子");
     let old_layout = room_with_passable(|_, _| false);

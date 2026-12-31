@@ -32,7 +32,7 @@ fn main() {
         match a.as_str() {
             "--headless" => headless = true,
             "--content" => match args.next() {
-                Some(v) if !v.is_empty() => content_path = Some(v),
+                Some(v) if !v.is_empty() && !v.starts_with('-') => content_path = Some(v),
                 _ => fail("--content 需要内容包路径（目录含 content.json 或 .pak）"),
             },
             "--script" => script_path = args.next(),

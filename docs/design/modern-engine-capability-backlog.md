@@ -96,8 +96,9 @@
 
 ## 11. 残余旧 NES 资产表读取债务（2026-12-31 Task 6 切片 7 登记）
 
-`game-core` 房间流解码已迁出并删除旧 fallback，但以下生产路径仍直接读取 `game-data::assets` 的旧 NES 解析表（非 ContentPack）；去 NES 保真目标下需在后续内容/资产管线切片迁移到 ContentPack 资产或现代数据表：
 - `crates/game-core/src/hud.rs:73-78`（`data_display_tbl`）、`crates/game-core/src/sim/password.rs:311-315`（`item_data_at`）、`crates/game-core/src/door.rs:723`（`sprite_data`）、`crates/game-core/src/elevator.rs:160`（`area_pal_toggle`）、`crates/game-core/src/statues.rs:151`（`background_tile_pattern`）；
+- `crates/game-core/src/collision.rs:123` 仍无条件读 `assets::area_header(area).enemy_damage`（原 §11「collision」泛指，复核 P2 补点名）；
 - 以及 `sound`/`projectile`/`tourian`/`collision`/`hud`/`password`/`sim` 等模块中仍存在的事件/音效/精灵/区域表旧读取（`grep -rn "game_data::assets" crates/game-core/src` 为准）。
 
-这些读取不阻塞 Task 6 的房间/地图/区域/视口/载房窗口从 ContentPack 读取；测试 `sim/tests/mod.rs::item_id_from_data` 随该债务继续使用旧表。
+这些读取不阻塞 Task 6 的房间/地图/区域/视口/载房窗口从 ContentPack 读取。测试侧残留：`sim/tests/mod.rs::item_id_from_data` 用 `item_data_at`；`player/tests/part2.rs` 两处滚动触发测试已改用 ContentPack 地图网格，不再依赖旧 `world_map`。
+- 等价器独立推导薄弱点：`crates/pack-tool/src/equivalence.rs` 的 `eq_decode_door_info`/`eq_decode_elevator_info` 与 `reference.rs` 的 `decode_*` 目前为同一份位域公式的独立副本（不共享函数），后续如再改位域应优先在等价器侧另做按位域表驱动推导；不阻塞 Task 6。

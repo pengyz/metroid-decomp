@@ -5,7 +5,7 @@ use crate::room::RoomDoor;
 use crate::{AreaId, DamageSource, Health, PlayerAction, Position, ProjectileState};
 
 fn require_sim() -> Sim {
-    Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
+    Sim::new().expect("测试前置失败：起始房间内容未就绪（内容包未安装）")
 }
 
 fn area0_start() -> (u8, u8) {

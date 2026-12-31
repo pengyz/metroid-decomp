@@ -10,9 +10,9 @@ pub const WORLD_MAP_ROWS: u8 = 32;
 /// 世界图中的空房标记。
 pub const EMPTY_ROOM_CELL: u8 = 255;
 
-/// 指定区域的地图格原始房号（运行时内容包优先；否则走旧共享 `WorldMap` 资产）。
+/// 指定区域的地图格原始房号（仅读已安装的运行时内容包）。
 ///
-/// 越界或空房（`0xFF`）返回 `None`。旧资产路径下区域无关（NES 5 区共用同一张表）。
+/// 越界或空房（`0xFF`）返回 `None`；未安装内容包返回 `None`（不再回退旧 NES `WorldMap` 资产）。
 #[must_use]
 pub fn world_room_number_in(area: u8, map_x: u8, map_y: u8) -> Option<u8> {
     let pack = crate::content::installed_content_pack()?;
@@ -21,9 +21,9 @@ pub fn world_room_number_in(area: u8, map_x: u8, map_y: u8) -> Option<u8> {
     (cell.raw_room_number != EMPTY_ROOM_CELL).then_some(cell.raw_room_number)
 }
 
-/// 查询世界图格 `(map_x, map_y)` 的房间号（历史签名；旧资产路径下区域无关）。
+/// 查询世界图格 `(map_x, map_y)` 的房间号（历史签名，固定区域 0）。
 ///
-/// 已安装运行时内容包时等价于 `world_room_number_in(0, map_x, map_y)`；
+/// 等价于 `world_room_number_in(0, map_x, map_y)`；
 /// 新代码应优先使用 `world_room_number_in` 以便按当前区域查网格。
 #[must_use]
 pub fn world_room_number(map_x: u8, map_y: u8) -> Option<u8> {

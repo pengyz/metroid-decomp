@@ -1455,7 +1455,6 @@ impl Sim {
                 if let Some(player) = self.player.as_mut() {
                     player.set_scroll_state(scroll);
                 }
-                let area = self.world.area.raw();
                 let pre_freeze = MODERN_ROOM_LOAD_PRE_FREEZE_TICKS;
                 self.room_load_window = Some(RoomLoadWindow {
                     remaining_ticks: pre_freeze.saturating_add(2),
@@ -2543,7 +2542,6 @@ impl Sim {
         let Some(room) = self.world.scroll.pending_room.take() else {
             return;
         };
-        let area = self.world.area.raw();
         let pre_freeze = MODERN_ROOM_LOAD_PRE_FREEZE_TICKS;
         self.room_load_window = Some(RoomLoadWindow {
             remaining_ticks: pre_freeze.saturating_add(2),
@@ -2613,7 +2611,6 @@ impl Sim {
         self.world.viewport = scroll.viewport;
         self.world.scroll = scroll.runtime;
         if let Some(room) = self.world.scroll.pending_room.take() {
-            let area = self.world.area.raw();
             let pre_freeze = MODERN_ROOM_LOAD_PRE_FREEZE_TICKS;
             self.room_load_window = Some(RoomLoadWindow {
                 // 窗口内剩余拍数（完成拍 + 末冻拍 + 预冻结拍）；供测试/观测判断窗是否已 settle。
