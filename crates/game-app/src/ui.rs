@@ -118,6 +118,44 @@ pub fn area_banner_overlays(banner: &AreaBanner) -> Vec<Overlay> {
     })]
 }
 
+/// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 操作提示。
+#[must_use]
+pub fn pause_overlays(width: u16, height: u16) -> Vec<Overlay> {
+    let title = "PAUSED";
+    let hint = "ENTER RESUME  F5 SAVE  F9 LOAD";
+    let title_scale = 2u8;
+    let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
+    let hint_width = hint.chars().count() * 6 - 1;
+    let title_height = 7 * usize::from(title_scale);
+    let block_height = title_height + 8 + 7;
+    let top = usize::from(height).saturating_sub(block_height) / 2;
+    let title_x = usize::from(width).saturating_sub(title_width) / 2;
+    let hint_x = usize::from(width).saturating_sub(hint_width) / 2;
+    vec![
+        Overlay::Rect(ColorRect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+            color: rgb(PAUSE_BACKDROP),
+        }),
+        Overlay::Text(TextOverlay {
+            x: i32::try_from(title_x).unwrap_or(0),
+            y: i32::try_from(top).unwrap_or(0),
+            text: title.to_owned(),
+            color: rgb([255, 255, 255]),
+            scale: title_scale,
+        }),
+        Overlay::Text(TextOverlay {
+            x: i32::try_from(hint_x).unwrap_or(0),
+            y: i32::try_from(top + title_height + 8).unwrap_or(0),
+            text: hint.to_owned(),
+            color: rgb([180, 180, 190]),
+            scale: 1,
+        }),
+    ]
+}
+
 /// 现代 HUD 文本读数：在视口左下角显示能量与导弹数（避开 NES HUD 与区域横幅）。
 #[must_use]
 pub fn hud_text_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
@@ -882,6 +920,42 @@ mod tests {
         };
         assert_eq!(missiles.text, "MISSILES 08");
         assert_eq!((missiles.x, missiles.y, missiles.scale), (8, 216, 1));
+    }
+
+    #[test]
+    fn pause_overlays_center_paused_title_and_hint_over_dark_backdrop() {
+        let overlays = pause_overlays(256, 224);
+        assert_eq!(overlays.len(), 3);
+        let Overlay::Rect(backdrop) = &overlays[0] else {
+            panic!("expected pause backdrop");
+        };
+        assert_eq!(
+            (backdrop.x, backdrop.y, backdrop.width, backdrop.height),
+            (0, 0, 256, 224)
+        );
+        assert_eq!(backdrop.color, rgb(PAUSE_BACKDROP));
+        let Overlay::Text(title) = &overlays[1] else {
+            panic!("expected paused title");
+        };
+        assert_eq!(title.text, "PAUSED");
+        assert_eq!((title.x, title.y, title.scale), (93, 97, 2));
+        assert_eq!(title.color, rgb([255, 255, 255]));
+        let Overlay::Text(hint) = &overlays[2] else {
+            panic!("expected paused hint");
+        };
+        assert_eq!(hint.text, "ENTER RESUME  F5 SAVE  F9 LOAD");
+        assert_eq!((hint.x, hint.y, hint.scale), (38, 119, 1));
+        assert_eq!(hint.color, rgb([180, 180, 190]));
+
+        let wide = pause_overlays(384, 224);
+        let Overlay::Text(title) = &wide[1] else {
+            panic!("expected paused title");
+        };
+        assert_eq!(title.x, 157);
+        let Overlay::Text(hint) = &wide[2] else {
+            panic!("expected paused hint");
+        };
+        assert_eq!(hint.x, 102);
     }
 
     #[test]

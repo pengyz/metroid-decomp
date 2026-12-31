@@ -1,10 +1,12 @@
 //! 会话渲染：场景投影、叠加层、存档反馈与音频取流。
 
 use game_core::sound::ToneWrite;
+use game_core::Activity;
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{
-    area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, save_feedback_overlays, SaveFeedback,
+    area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, pause_overlays,
+    save_feedback_overlays, SaveFeedback,
 };
 use crate::view::{screen_kind, screen_view_wide};
 
@@ -48,6 +50,9 @@ impl SimSession {
                     }
                 }
             }
+        }
+        if self.activity().is_paused() && !(self.map_overlay_enabled && self.activity().is_map()) {
+            overlays.extend(pause_overlays(self.viewport.width, self.viewport.height));
         }
         if let Some(feedback) = self.save_feedback.as_ref() {
             overlays.extend(save_feedback_overlays(feedback));

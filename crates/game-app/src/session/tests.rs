@@ -1155,6 +1155,36 @@ fn session_hud_text_reflects_player_and_hides_when_paused() {
     );
 }
 
+#[test]
+fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
+    let texts = |session: &SimSession| -> Vec<String> {
+        session
+            .scene_overlays()
+            .into_iter()
+            .filter_map(|overlay| match overlay {
+                Overlay::Text(text) => Some(text.text),
+                Overlay::Rect(_) => None,
+            })
+            .collect()
+    };
+    assert!(!texts(&session).iter().any(|text| text == "PAUSED"));
+
+    assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+    let paused = texts(&session);
+    assert!(paused.iter().any(|text| text == "PAUSED"));
+    assert!(paused.iter().any(|text| text == "ENTER RESUME  F5 SAVE  F9 LOAD"));
+
+    session.set_map_overlay_enabled(true);
+    session.toggle_map();
+    let mapped = texts(&session);
+    assert!(mapped.iter().any(|text| text == "PAUSE MAP"));
+    assert!(!mapped.iter().any(|text| text == "PAUSED"));
+}
+
 fn area_banner_text(session: &SimSession) -> Option<String> {
     session.scene_overlays().into_iter().find_map(|overlay| match overlay {
         Overlay::Text(text) if text.y == 48 => Some(text.text),
