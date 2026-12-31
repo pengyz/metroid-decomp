@@ -57,7 +57,7 @@
 | `RoomGraph` | `door_edges, elevator_edges, open_edges` | 显式连接图（规则无关查询；不保证 BFS 语义） |
 | `AssetRef` | `id:u16, name:String, kind:AssetKind, sha256:String, byte_len:u32, source:AssetSource, license:Option<String>, attribution:Option<String>` | v2 全局资产表条目；NES 固定 id：`0=nes.tileset.0`、`1..=5=nes.palette.0..4`、`6=nes.sprites`；项目 `1000..=65535`；blob 按 sha256 去重、逻辑 id 各自保留 source/license |
 | `AssetKind` / `AssetSource` | `Tileset, Palette, SpritePage, Image, FrameTable, Audio, Other`（serde snake_case）/ `GeneratedFromRom{rom_sha256}`、`ProjectFile{path}` | v2；NES 生成资产 `license=None`，项目资产 license/source 必填 |
-| `FrameTable` / `Frame` / `FrameElement` / `BBox` | `FrameTable{name, frames}`、`Frame{name, elements, bbox}`、`FrameElement{asset:u16, index:u16, palette:u8, x:i32, y:i32, flip_h:bool, flip_v:bool, layer:i32}`、`BBox{x,y,width,height}` | v2 现代帧表数值类型（归 `game-core`，无 render 依赖）；选择条件（pose/aim/shot/animation_frame/开火臂）留 `game-render-nes`，`ARM_TILES` 静态剔除由导出器展开（2026-12-31 Task 5C：`samus_modern` 208 帧/1458 元素，`aim_diag_up_<frame>`/`aim_diag_down_<frame>`/`aim_down_<frame>`（frame 0..=66 除 53；覆盖 `ObjAnimIndexTbl` 可达帧）为整帧，`layer` 为同帧元素绘制顺序（aim 帧基准元素在前、现代手臂最后）；render-nes 不再剔除手臂，帧表需在资产表登记 asset 6 精灵页否则回退 NES；frame 7 正面基准保持不镜像、手臂按朝向镜像） |
+| `FrameTable` / `Frame` / `FrameElement` / `BBox` | `FrameTable{name, frames}`、`Frame{name, elements, bbox}`、`FrameElement{asset:u16（6=NES 精灵页或 >=1000 项目 SpritePage）, index:u16（<256，bit8 保留给 SMALL_SPRITE_FLAG）, palette:u8, x:i32, y:i32, flip_h:bool, flip_v:bool, layer:i32}`、`BBox{x,y,width,height}` | v2 现代帧表数值类型（归 `game-core`，无 render 依赖）；选择条件（pose/aim/shot/animation_frame/开火臂）留 `game-render-nes`，`ARM_TILES` 静态剔除由导出器展开（2026-12-31 Task 5C：`samus_modern` 208 帧/1458 元素，`aim_diag_up_<frame>`/`aim_diag_down_<frame>`/`aim_down_<frame>`（frame 0..=66 除 53；覆盖 `ObjAnimIndexTbl` 可达帧）为整帧，`layer` 为同帧元素绘制顺序（aim 帧基准元素在前、现代手臂最后）；render-nes 不再剔除手臂，帧表需在资产表登记 asset 6 精灵页否则回退 NES；frame 7 正面基准保持不镜像、手臂按朝向镜像） |
 | `ModernObject` | `SaveStation{pixel_x,pixel_y}`、`MapStation{pixel_x,pixel_y}` | v2 现代交互物（首版） |
 | `ConversionReport` | `rooms_converted, instances, out_of_range_cells:BTreeMap<u8,usize>, unresolved_edges, legacy_quirks, notes` | 转换计数与异常摘要；**v2 起不属于 `ContentPack`**：`convert_from_assets` 返回 `(ContentPack, ConversionReport)`，`build` 返回 `(ContentPack, BuildReport)`，报告写包外 `report.json`；等价比较只比数值统计（notes 不比较） |
 | `ContentPack` | `schema_version, areas, grids, rooms, graph, assets:Vec<AssetRef>, frames:Vec<FrameTable>, checksum` | v2 版本化内容包（无 `conversion_report`）；`checksum` 为 canonical JSON 的 sha256（`canonical_json/canonical_checksum/reseal/verify_checksum/to_json/from_json`）；`validate()` 校验内部引用完整性 |
@@ -210,7 +210,7 @@ ROM 文本/流程表；迁移归属与期限见 Task 5 规格（逐步转为 aut
 
 - `ContentPack::validate() -> Result<(), Vec<String>>`（v2）：schema 版本==`CONTENT_SCHEMA_VERSION`(2)、checksum 非空（值校验由 `verify_checksum()`/`reseal()` 负责），
   全局资产 id 唯一/name/sha256 非空、`GeneratedFromRom` id<1000 且 rom_sha256 非空、`ProjectFile` id>=1000 且 path/license 非空；
-  帧表 name 非空且唯一、表内 frame name 非空且唯一、`FrameElement.asset` 必须存在于资产表、bbox 宽高非零；`RoomDefinition.tileset` 若为 Some 必须存在于资产表；
+  帧表 name 非空且唯一、表内 frame name 非空且唯一、`FrameElement.asset` 必须存在于资产表、`kind=SpritePage`、`asset==6 || asset>=1000` 且 `index<256`、bbox 宽高非零；`RoomDefinition.tileset` 若为 Some 必须存在于资产表；
   房间 key 唯一且 index∈`0..=46`∪`128..=254`、尺寸 `32×30` 且 tiles 长度匹配、门模板位置常量与 side 一致；
   网格宽高/长度一致、实例 cell 自洽且 `instance.room.area==grid.area`、`raw_room_number==instance.room.index`、
   实例引用存在房间；`areas` 的 `start_cell` 必须有实例且 `start_room==instance.room` 且房间存在、area 不重复；

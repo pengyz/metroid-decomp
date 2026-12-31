@@ -8,7 +8,7 @@
 
 use game_render::{
     AssetKind, ContentPack, FrameElement, FrameTable, ModernAim, ModernPose, ShotDirection, Sprite,
-    PROJECT_ASSET_ID_BASE,
+    NES_SPRITES_ASSET_ID, PROJECT_ASSET_ID_BASE,
 };
 
 /// 现代玩家动作帧表名（`data/content/frames/samus_modern.json`）。
@@ -24,7 +24,7 @@ pub(crate) fn frame_table(content: Option<&ContentPack>) -> Option<&FrameTable> 
     if !content
         .assets
         .iter()
-        .any(|asset| asset.id == 6 && asset.kind == AssetKind::SpritePage)
+        .any(|asset| asset.id == NES_SPRITES_ASSET_ID && asset.kind == AssetKind::SpritePage)
     {
         return None;
     }
@@ -106,7 +106,7 @@ pub(crate) fn projectile_tiles(
 pub(crate) fn place(tiles: &[FrameElement], sx: u8, sy: u8, mirror: bool) -> Vec<Sprite> {
     tiles
         .iter()
-        .filter(|t| t.asset == 6 || t.asset >= PROJECT_ASSET_ID_BASE)
+        .filter(|t| t.asset == NES_SPRITES_ASSET_ID || t.asset >= PROJECT_ASSET_ID_BASE)
         .map(|t| {
             let (dx, flip_h) = if mirror { (-t.x - 8, !t.flip_h) } else { (t.x, t.flip_h) };
             Sprite {
@@ -117,7 +117,7 @@ pub(crate) fn place(tiles: &[FrameElement], sx: u8, sy: u8, mirror: bool) -> Vec
                 flip_horizontal: flip_h,
                 flip_vertical: t.flip_v,
                 priority: false,
-                asset: (t.asset != 6).then_some(t.asset),
+                asset: (t.asset != NES_SPRITES_ASSET_ID).then_some(t.asset),
             }
         })
         .collect()
