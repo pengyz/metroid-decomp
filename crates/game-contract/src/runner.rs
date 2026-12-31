@@ -1,4 +1,7 @@
-//! 现代契约采集运行器：game-app 装配 + 保真后端注入（renderer/projection/audio）。
+//! 现代契约采集运行器：game-app 装配 + 渲染/投影/音频后端注入。
+//!
+//! 渲染走现代后端（`game-render-modern`），投影暂沿用 NES 语义（`NesSceneProjection`），
+//! 后续切片替换为现代场景投影。
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -7,18 +10,21 @@ use std::path::Path;
 use game_app::script::{ResetCommand, Script};
 use game_app::SimSession;
 use game_audio_apu::{tone_write_register, Apu, SAMPLE_RATE};
-use game_render_nes::{present::NesRenderer, NesSceneProjection};
+use game_render_modern::ModernRenderer;
+use game_render_nes::NesSceneProjection;
 
 use crate::manifest::Provision;
 use crate::observer::{apply_provisions, ModernObserver};
 
-fn screenshot_renderer(area: u8) -> io::Result<NesRenderer> {
-    NesRenderer::for_area(area).or_else(NesRenderer::new).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "game-contract 截图渲染器初始化失败（game-data 资产未就绪）",
-        )
-    })
+fn screenshot_renderer(area: u8) -> io::Result<ModernRenderer> {
+    ModernRenderer::for_area(area)
+        .or_else(ModernRenderer::new)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "game-contract 截图渲染器初始化失败（game-data 资产未就绪）",
+            )
+        })
 }
 
 /// 保证当前进程已安装内容包。
@@ -58,7 +64,7 @@ pub fn ensure_content_pack() -> io::Result<()> {
 
 fn create_session() -> io::Result<SimSession> {
     ensure_content_pack()?;
-    let renderer = NesRenderer::new().ok_or_else(|| {
+    let renderer = ModernRenderer::new().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
             "game-contract 渲染器初始化失败（game-data 资产未就绪）",

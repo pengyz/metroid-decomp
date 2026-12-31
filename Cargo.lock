@@ -195,6 +195,7 @@ dependencies = [
  "game-data",
  "game-platform",
  "game-render",
+ "game-render-modern",
  "game-render-nes",
 ]
 
