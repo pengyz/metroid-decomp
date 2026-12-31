@@ -130,6 +130,8 @@ pub struct PauseKeyHints {
 }
 
 impl Default for PauseKeyHints {
+    /// 默认 ENTER/F5/F9，与 `InputBindings::default()` 的 start/save/load 保持一致；
+    /// 生产路径由组合根按加载/重绑定后的配置注入，此处仅作库默认与测试默认。
     fn default() -> Self {
         Self {
             resume: "ENTER".to_owned(),
@@ -140,32 +142,33 @@ impl Default for PauseKeyHints {
 }
 
 impl PauseKeyHints {
-    /// 生成提示文本（键名统一大写，还原可重绑定的实际键位）。
+    /// 生成三行提示文本（键名 trim 后统一大写，还原可重绑定的实际键位）。
     #[must_use]
-    pub fn hint_text(&self) -> String {
-        format!(
-            "{} RESUME  {} SAVE  {} LOAD",
-            self.resume.to_ascii_uppercase(),
-            self.save.to_ascii_uppercase(),
-            self.load.to_ascii_uppercase()
-        )
+    pub fn hint_lines(&self) -> [String; 3] {
+        [
+            format!("{} RESUME", self.resume.trim().to_ascii_uppercase()),
+            format!("{} SAVE", self.save.trim().to_ascii_uppercase()),
+            format!("{} LOAD", self.load.trim().to_ascii_uppercase()),
+        ]
     }
 }
 
-/// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 操作提示。
+/// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 三行居中操作提示。
+///
+/// 三行提示各自居中，保证 256 宽视口下最长合法键名（`NUMPADASTERISK`）也能完整显示。
 #[must_use]
 pub fn pause_overlays(width: u16, height: u16, hints: &PauseKeyHints) -> Vec<Overlay> {
     let title = "PAUSED";
-    let hint = hints.hint_text();
+    let lines = hints.hint_lines();
     let title_scale = 2u8;
     let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
-    let hint_width = hint.chars().count() * 6 - 1;
     let title_height = 7 * usize::from(title_scale);
-    let block_height = title_height + 8 + 7;
+    let hint_gap = 2usize;
+    let hint_height = 7 * lines.len() + hint_gap * (lines.len() - 1);
+    let block_height = title_height + 8 + hint_height;
     let top = usize::from(height).saturating_sub(block_height) / 2;
     let title_x = usize::from(width).saturating_sub(title_width) / 2;
-    let hint_x = usize::from(width).saturating_sub(hint_width) / 2;
-    vec![
+    let mut overlays = vec![
         Overlay::Rect(ColorRect {
             x: 0,
             y: 0,
@@ -180,14 +183,20 @@ pub fn pause_overlays(width: u16, height: u16, hints: &PauseKeyHints) -> Vec<Ove
             color: rgb([255, 255, 255]),
             scale: title_scale,
         }),
-        Overlay::Text(TextOverlay {
-            x: i32::try_from(hint_x).unwrap_or(0),
-            y: i32::try_from(top + title_height + 8).unwrap_or(0),
-            text: hint.to_owned(),
+    ];
+    let hint_top = top + title_height + 8;
+    for (i, line) in lines.iter().enumerate() {
+        let line_width = line.chars().count() * 6 - 1;
+        let line_x = usize::from(width).saturating_sub(line_width) / 2;
+        overlays.push(Overlay::Text(TextOverlay {
+            x: i32::try_from(line_x).unwrap_or(0),
+            y: i32::try_from(hint_top + i * (7 + hint_gap)).unwrap_or(0),
+            text: line.clone(),
             color: rgb([180, 180, 190]),
             scale: 1,
-        }),
-    ]
+        }));
+    }
+    overlays
 }
 
 /// 现代 HUD 文本读数：在视口左下角显示能量与导弹数（避开 NES HUD 与区域横幅）。
@@ -960,7 +969,7 @@ mod tests {
     fn pause_overlays_center_paused_title_and_hint_over_dark_backdrop() {
         let hints = PauseKeyHints::default();
         let overlays = pause_overlays(256, 224, &hints);
-        assert_eq!(overlays.len(), 3);
+        assert_eq!(overlays.len(), 5);
         let Overlay::Rect(backdrop) = &overlays[0] else {
             panic!("expected pause backdrop");
         };
@@ -973,24 +982,38 @@ mod tests {
             panic!("expected paused title");
         };
         assert_eq!(title.text, "PAUSED");
-        assert_eq!((title.x, title.y, title.scale), (93, 97, 2));
+        assert_eq!((title.x, title.y, title.scale), (93, 88, 2));
         assert_eq!(title.color, rgb([255, 255, 255]));
-        let Overlay::Text(hint) = &overlays[2] else {
-            panic!("expected paused hint");
-        };
-        assert_eq!(hint.text, "ENTER RESUME  F5 SAVE  F9 LOAD");
-        assert_eq!((hint.x, hint.y, hint.scale), (38, 119, 1));
-        assert_eq!(hint.color, rgb([180, 180, 190]));
+        let lines: Vec<&TextOverlay> = overlays[2..]
+            .iter()
+            .map(|overlay| {
+                let Overlay::Text(text) = overlay else {
+                    panic!("expected hint line");
+                };
+                text
+            })
+            .collect();
+        assert_eq!(lines[0].text, "ENTER RESUME");
+        assert_eq!((lines[0].x, lines[0].y, lines[0].scale), (92, 110, 1));
+        assert_eq!(lines[1].text, "F5 SAVE");
+        assert_eq!((lines[1].x, lines[1].y, lines[1].scale), (107, 119, 1));
+        assert_eq!(lines[2].text, "F9 LOAD");
+        assert_eq!((lines[2].x, lines[2].y, lines[2].scale), (107, 128, 1));
+        assert_eq!(lines[0].color, rgb([180, 180, 190]));
 
         let wide = pause_overlays(384, 224, &hints);
         let Overlay::Text(title) = &wide[1] else {
             panic!("expected paused title");
         };
         assert_eq!(title.x, 157);
-        let Overlay::Text(hint) = &wide[2] else {
-            panic!("expected paused hint");
+        let Overlay::Text(first_line) = &wide[2] else {
+            panic!("expected first hint line");
         };
-        assert_eq!(hint.x, 102);
+        assert_eq!(first_line.x, 156);
+        let Overlay::Text(third_line) = &wide[4] else {
+            panic!("expected third hint line");
+        };
+        assert_eq!(third_line.x, 171);
 
         let rebound = PauseKeyHints {
             resume: "Tab".to_owned(),
@@ -998,12 +1021,53 @@ mod tests {
             load: "F7".to_owned(),
         };
         let overlays = pause_overlays(384, 224, &rebound);
-        let Overlay::Text(hint) = &overlays[2] else {
-            panic!("expected rebound hint");
+        let texts: Vec<String> = overlays[2..]
+            .iter()
+            .map(|overlay| match overlay {
+                Overlay::Text(text) => text.text.clone(),
+                Overlay::Rect(_) => panic!("expected hint line"),
+            })
+            .collect();
+        assert_eq!(texts, ["TAB RESUME", "F6 SAVE", "F7 LOAD"]);
+        let Overlay::Text(first_line) = &overlays[2] else {
+            panic!("expected rebound first line");
         };
-        assert_eq!(hint.text, "TAB RESUME  F6 SAVE  F7 LOAD");
-        // 28 字符 → 宽 167，384 宽居中 x=(384-167)/2=108
-        assert_eq!(hint.x, 108);
+        assert_eq!(first_line.x, 162);
+    }
+
+    #[test]
+    fn pause_hint_lines_fit_256_width_with_longest_key_names_and_trim() {
+        let hints = PauseKeyHints {
+            resume: "NumPadAsterisk".to_owned(),
+            save: "RightBracket".to_owned(),
+            load: " LeftBracket ".to_owned(),
+        };
+        let overlays = pause_overlays(256, 224, &hints);
+        let lines: Vec<&TextOverlay> = overlays[2..]
+            .iter()
+            .map(|overlay| {
+                let Overlay::Text(text) = overlay else {
+                    panic!("expected hint line");
+                };
+                text
+            })
+            .collect();
+        assert_eq!(
+            lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(),
+            ["NUMPADASTERISK RESUME", "RIGHTBRACKET SAVE", "LEFTBRACKET LOAD"]
+        );
+        assert_eq!((lines[0].x, lines[0].y), (65, 110));
+        assert_eq!((lines[1].x, lines[1].y), (77, 119));
+        assert_eq!((lines[2].x, lines[2].y), (80, 128));
+        for line in &lines {
+            let width = i32::try_from(line.text.chars().count() * 6 - 1).unwrap_or(i32::MAX);
+            assert!(
+                line.x >= 0 && line.x + width <= 256,
+                "line {:?} 超出 256 视口",
+                line.text
+            );
+            assert!(line.y + 7 <= 224, "line {:?} 超出高度", line.text);
+        }
     }
 
     #[test]

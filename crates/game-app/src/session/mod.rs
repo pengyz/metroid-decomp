@@ -254,7 +254,7 @@ impl SimSession {
         self.map_open
     }
 
-    /// 暂停中切换大地图（仅在暂停态生效；非暂停/过渡态忽略）。
+    /// 暂停中切换大地图（仅在已启用地图叠加且暂停态生效；非暂停/过渡态/未启用忽略）。
     pub fn toggle_map(&mut self) {
         if self.map_overlay_enabled && self.activity_for_input().is_paused() {
             self.map_open = !self.map_open;
@@ -262,8 +262,13 @@ impl SimSession {
     }
 
     /// 启用/关闭地图叠加（实时小地图与暂停大地图；默认关闭，不改变现有像素）。
+    ///
+    /// 关闭时同步关闭已打开的暂停大地图，保证 `Map` 状态不变量不被打破。
     pub fn set_map_overlay_enabled(&mut self, enabled: bool) {
         self.map_overlay_enabled = enabled;
+        if !enabled {
+            self.map_open = false;
+        }
     }
 
     /// 地图叠加是否启用。

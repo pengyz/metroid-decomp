@@ -1,7 +1,6 @@
 //! 会话渲染：场景投影、叠加层、存档反馈与音频取流。
 
 use game_core::sound::ToneWrite;
-use game_core::Activity;
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{

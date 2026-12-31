@@ -836,7 +836,7 @@ mod tests {
         assert_eq!(hints.resume, "Space");
         assert_eq!(hints.save, "F6");
         assert_eq!(hints.load, "F7");
-        assert_eq!(hints.hint_text(), "SPACE RESUME  F6 SAVE  F7 LOAD");
+        assert_eq!(hints.hint_lines(), ["SPACE RESUME", "F6 SAVE", "F7 LOAD"]);
     }
 
     #[test]

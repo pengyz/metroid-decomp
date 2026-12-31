@@ -730,6 +730,10 @@ fn paused_map_toggle_routes_start_and_only_toggles_while_paused() {
 
     assert!(session.restore_snapshot(&snapshot_with_full_player(true, 2)));
     assert_eq!(session.activity(), Activity::Paused);
+    // 未启用地图叠加时，暂停中切换地图应被忽略。
+    session.toggle_map();
+    assert!(!session.map_open());
+    assert_eq!(session.activity(), Activity::Paused);
     session.set_map_overlay_enabled(true);
     session.toggle_map();
     assert_eq!(session.activity(), Activity::Map);
@@ -743,6 +747,26 @@ fn paused_map_toggle_routes_start_and_only_toggles_while_paused() {
     session.step_pad(PadState::START, 0);
     assert!(!session.sim().paused());
     assert!(!session.map_open());
+}
+
+#[test]
+fn disabling_map_overlay_clears_open_pause_map_and_allows_resume() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+    session.set_map_overlay_enabled(true);
+    session.toggle_map();
+    assert_eq!(session.activity(), Activity::Map);
+    assert!(session.map_open());
+
+    session.set_map_overlay_enabled(false);
+    assert!(!session.map_open());
+    assert_eq!(session.activity(), Activity::Paused);
+    assert!(session.sim().paused());
+
+    session.step_pad(PadState::START, 0);
+    assert!(!session.sim().paused());
 }
 
 #[test]
@@ -1174,12 +1198,21 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
     assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
     assert!(!texts(&session.scene_overlays()).iter().any(|text| text == "PAUSED"));
 
+    // 启用地图叠加后再暂停，验证 minimap 位于暂停暗底之前。
+    session.set_map_overlay_enabled(true);
     assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
     let paused_overlays = session.scene_overlays();
     let paused = texts(&paused_overlays);
     assert!(paused.iter().any(|text| text == "PAUSED"));
-    assert!(paused.iter().any(|text| text == "ENTER RESUME  F5 SAVE  F9 LOAD"));
-    // 暂停暗底位于 minimap/其它叠加之后、PAUSED 文本之前。
+    assert!(paused.iter().any(|text| text == "ENTER RESUME"));
+    assert!(paused.iter().any(|text| text == "F5 SAVE"));
+    assert!(paused.iter().any(|text| text == "F9 LOAD"));
+    let minimap_index = paused_overlays
+        .iter()
+        .position(
+            |overlay| matches!(overlay, Overlay::Rect(rect) if rect.width == 8 && rect.height == 8 && rect.x >= 224),
+        )
+        .expect("minimap");
     let backdrop_index = paused_overlays
         .iter()
         .position(|overlay| {
@@ -1193,20 +1226,28 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
         .iter()
         .position(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "PAUSED"))
         .expect("paused title");
+    assert!(minimap_index < backdrop_index, "minimap 应在暂停暗底之前");
     assert!(title_index > backdrop_index);
 
-    // 存档反馈绘制在暂停叠加层之上。
+    // 存档反馈（Rect + Text）全部绘制在暂停叠加层之上。
     session.notify_saved();
     let with_feedback = session.scene_overlays();
-    let title_index = with_feedback
+    let last_pause_text_index = with_feedback
         .iter()
-        .position(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "PAUSED"))
-        .expect("paused title");
+        .rposition(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "PAUSED" || text.text == "F9 LOAD"))
+        .expect("pause text");
+    for (x, y) in [(4, 4), (6, 6)] {
+        let rect_index = with_feedback
+            .iter()
+            .rposition(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.x == x && rect.y == y))
+            .expect("save feedback rect");
+        assert!(rect_index > last_pause_text_index, "反馈 Rect ({x},{y}) 应在暂停层之上");
+    }
     let feedback_index = with_feedback
         .iter()
         .position(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "SAVED"))
         .expect("save feedback");
-    assert!(feedback_index > title_index);
+    assert!(feedback_index > last_pause_text_index);
 
     // 重绑定后的键名标签会出现在提示里。
     session.set_pause_key_hints(crate::ui::PauseKeyHints {
@@ -1215,7 +1256,9 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
         load: "F7".to_owned(),
     });
     let rebound = texts(&session.scene_overlays());
-    assert!(rebound.iter().any(|text| text == "SPACE RESUME  F6 SAVE  F7 LOAD"));
+    assert!(rebound.iter().any(|text| text == "SPACE RESUME"));
+    assert!(rebound.iter().any(|text| text == "F6 SAVE"));
+    assert!(rebound.iter().any(|text| text == "F7 LOAD"));
 
     // 暂停地图（需启用地图叠加）接管，不显示 PAUSED。
     session.set_map_overlay_enabled(true);
