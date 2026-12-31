@@ -24,9 +24,7 @@ use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 use game_render_modern::{install_content_assets, ModernRenderer, ModernSceneProjection};
 use game_render_nes::present::NesRenderer;
-use game_shell_pc::{
-    CompiledInputBindings, InputConfig, PcShell, PcWindowOptions, UiSettings, INPUT_CONFIG_SAVE_SLOT_COUNT,
-};
+use game_shell_pc::{CompiledInputBindings, InputConfig, PcShell, PcWindowOptions, UiSettings};
 
 const DEFAULT_SCALE: usize = 2;
 const DEFAULT_FPS: u32 = 60;
@@ -50,7 +48,7 @@ fn usage() -> &'static str {
      settings.map_overlay，初始关闭；本次强制开启后在设置菜单保存时按有效状态写回；小地图按每区域
      32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
-     --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（覆盖 config.json 的 settings.save_slot；未指定时取配置值，缺省 0；设置菜单切换会写回配置）；
+     --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（覆盖 config.json 的 settings.save_slot；未指定时取配置值，缺省 0；若随后在设置菜单修改存档槽，将按有效状态写回 settings.save_slot）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
      --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot）；文件不存在时使用默认值）；
@@ -932,6 +930,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_shell_pc::INPUT_CONFIG_SAVE_SLOT_COUNT;
 
     /// 安装 API 只支持启动时单线程调用；同进程测试串行化全局安装。
     static TEST_INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -1061,7 +1060,19 @@ mod tests {
         let mut storage = FileSaveStorage::new(dir.clone());
         apply_save_current(&mut session, &mut storage);
         assert_eq!(storage.list_slots().unwrap(), vec![2], "保存应写入会话当前槽位 2");
+        let saved_energy = session.sim().player().expect("player").health.energy;
+        let changed = if saved_energy > 100 {
+            saved_energy - 100
+        } else {
+            saved_energy + 50
+        };
+        session.sim_mut().player_mut().expect("player").health.energy = changed;
         apply_load_current(&mut session, &mut storage);
+        assert_eq!(
+            session.sim().player().expect("player").health.energy,
+            saved_energy,
+            "读档应恢复槽 2 快照状态（区分硬编码槽 0 的失败）"
+        );
         assert_eq!(session.save_slot(), 2, "读档后仍使用会话当前槽位");
         let _ = std::fs::remove_dir_all(&dir);
     }
