@@ -221,29 +221,42 @@ impl SimSession {
     ///
     /// 暂停（非暂停地图）时用现代边沿语义处理暂停菜单：上/下切换 SAVE/LOAD，
     /// 确认键（A/jump）产生一次待取动作；START 仍由仿真恢复游戏。
+    /// 进入暂停的首帧只把当前按住的键写入边沿历史（丢弃首帧边沿），
+    /// 避免按住 A/上/下跨帧进入暂停时被当成新的按下沿而自动触发动作；
+    /// 若同一帧内 START 已恢复游戏，则丢弃该帧产生的待取动作。
     pub fn step_pad(&mut self, joy1: u8, joy2: u8) -> Vec<GameEvent> {
         let activity = self.activity_for_input();
         if activity == Activity::Paused {
             if !self.menu_open {
                 self.menu_open = true;
                 self.pause_menu = PauseMenu::default();
-                self.menu_edges = EdgeDecoder::new();
                 self.pending_pause_action = None;
-            }
-            let edges = self.menu_edges.decode(buttons_from_pad_bits(joy1));
-            if edges.is_pressed(ModernButton::Up) || edges.is_pressed(ModernButton::Down) {
-                self.pause_menu.toggle();
-            }
-            if edges.is_pressed(ModernButton::Jump) {
-                self.pending_pause_action = Some(self.pause_menu.selected());
+                self.menu_edges = EdgeDecoder::new();
+                // 首帧按住视为按下沿；这里只记录历史并丢弃首帧边沿。
+                self.menu_edges.decode(buttons_from_pad_bits(joy1));
+            } else {
+                let edges = self.menu_edges.decode(buttons_from_pad_bits(joy1));
+                if edges.is_pressed(ModernButton::Up) || edges.is_pressed(ModernButton::Down) {
+                    self.pause_menu.toggle();
+                }
+                if edges.is_pressed(ModernButton::Jump) {
+                    self.pending_pause_action = Some(self.pause_menu.selected());
+                }
             }
         } else {
             self.menu_open = false;
             self.pending_pause_action = None;
+            self.menu_edges.reset();
         }
         let (joy1, joy2) = route_pad_input(activity, joy1, joy2);
         let input = input_from_pads(joy1, joy2);
-        self.step(&input)
+        let events = self.step(&input);
+        if self.activity_for_input() != Activity::Paused {
+            self.menu_open = false;
+            self.pending_pause_action = None;
+            self.menu_edges.reset();
+        }
+        events
     }
 
     /// 原版慢帧（lag）回放：该墙钟帧不推进仿真、不消费输入（状态保持），

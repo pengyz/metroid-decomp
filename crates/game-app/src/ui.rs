@@ -272,52 +272,6 @@ pub fn pause_menu_overlays(width: u16, height: u16, menu: &PauseMenu, hints: &Pa
     overlays
 }
 
-/// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 三行居中操作提示。
-///
-/// 三行提示各自居中，保证 256 宽视口下最长合法键名（`NUMPADASTERISK`）也能完整显示。
-#[must_use]
-pub fn pause_overlays(width: u16, height: u16, hints: &PauseKeyHints) -> Vec<Overlay> {
-    let title = "PAUSED";
-    let lines = hints.hint_lines();
-    let title_scale = 2u8;
-    let title_width = title.chars().count() * 6 * usize::from(title_scale) - usize::from(title_scale);
-    let title_height = 7 * usize::from(title_scale);
-    let hint_gap = 2usize;
-    let hint_height = 7 * lines.len() + hint_gap * (lines.len() - 1);
-    let block_height = title_height + 8 + hint_height;
-    let top = usize::from(height).saturating_sub(block_height) / 2;
-    let title_x = usize::from(width).saturating_sub(title_width) / 2;
-    let mut overlays = vec![
-        Overlay::Rect(ColorRect {
-            x: 0,
-            y: 0,
-            width,
-            height,
-            color: rgb(PAUSE_BACKDROP),
-        }),
-        Overlay::Text(TextOverlay {
-            x: i32::try_from(title_x).unwrap_or(0),
-            y: i32::try_from(top).unwrap_or(0),
-            text: title.to_owned(),
-            color: rgb([255, 255, 255]),
-            scale: title_scale,
-        }),
-    ];
-    let hint_top = top + title_height + 8;
-    for (i, line) in lines.iter().enumerate() {
-        let line_width = line.chars().count() * 6 - 1;
-        let line_x = usize::from(width).saturating_sub(line_width) / 2;
-        overlays.push(Overlay::Text(TextOverlay {
-            x: i32::try_from(line_x).unwrap_or(0),
-            y: i32::try_from(hint_top + i * (7 + hint_gap)).unwrap_or(0),
-            text: line.clone(),
-            color: rgb([180, 180, 190]),
-            scale: 1,
-        }));
-    }
-    overlays
-}
-
 /// 现代 HUD 文本读数：在视口左下角显示能量与导弹数（避开 NES HUD 与区域横幅）。
 #[must_use]
 pub fn hud_text_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
@@ -1085,10 +1039,10 @@ mod tests {
     }
 
     #[test]
-    fn pause_overlays_center_paused_title_and_hint_over_dark_backdrop() {
+    fn pause_menu_overlays_center_paused_title_menu_and_hint_over_dark_backdrop() {
         let hints = PauseKeyHints::default();
-        let overlays = pause_overlays(256, 224, &hints);
-        assert_eq!(overlays.len(), 5);
+        let overlays = pause_menu_overlays(256, 224, &PauseMenu::new(), &hints);
+        assert_eq!(overlays.len(), 7);
         let Overlay::Rect(backdrop) = &overlays[0] else {
             panic!("expected pause backdrop");
         };
@@ -1101,9 +1055,21 @@ mod tests {
             panic!("expected paused title");
         };
         assert_eq!(title.text, "PAUSED");
-        assert_eq!((title.x, title.y, title.scale), (93, 88, 2));
+        assert_eq!((title.x, title.y, title.scale), (93, 76, 2));
         assert_eq!(title.color, rgb([255, 255, 255]));
-        let lines: Vec<&TextOverlay> = overlays[2..]
+        let Overlay::Text(save) = &overlays[2] else {
+            panic!("expected save item");
+        };
+        assert_eq!(save.text, "> SAVE");
+        assert_eq!((save.x, save.y, save.scale), (110, 98, 1));
+        assert_eq!(save.color, rgb([255, 255, 255]));
+        let Overlay::Text(load) = &overlays[3] else {
+            panic!("expected load item");
+        };
+        assert_eq!(load.text, "  LOAD");
+        assert_eq!((load.x, load.y, load.scale), (110, 107, 1));
+        assert_eq!(load.color, rgb([180, 180, 190]));
+        let lines: Vec<&TextOverlay> = overlays[4..]
             .iter()
             .map(|overlay| {
                 let Overlay::Text(text) = overlay else {
@@ -1112,24 +1078,25 @@ mod tests {
                 text
             })
             .collect();
+        assert_eq!(lines.len(), 3);
         assert_eq!(lines[0].text, "ENTER RESUME");
-        assert_eq!((lines[0].x, lines[0].y, lines[0].scale), (92, 110, 1));
+        assert_eq!((lines[0].x, lines[0].y, lines[0].scale), (92, 122, 1));
         assert_eq!(lines[1].text, "F5 SAVE");
-        assert_eq!((lines[1].x, lines[1].y, lines[1].scale), (107, 119, 1));
+        assert_eq!((lines[1].x, lines[1].y, lines[1].scale), (107, 131, 1));
         assert_eq!(lines[2].text, "F9 LOAD");
-        assert_eq!((lines[2].x, lines[2].y, lines[2].scale), (107, 128, 1));
+        assert_eq!((lines[2].x, lines[2].y, lines[2].scale), (107, 140, 1));
         assert_eq!(lines[0].color, rgb([180, 180, 190]));
 
-        let wide = pause_overlays(384, 224, &hints);
+        let wide = pause_menu_overlays(384, 224, &PauseMenu::new(), &hints);
         let Overlay::Text(title) = &wide[1] else {
             panic!("expected paused title");
         };
         assert_eq!(title.x, 157);
-        let Overlay::Text(first_line) = &wide[2] else {
+        let Overlay::Text(first_line) = &wide[4] else {
             panic!("expected first hint line");
         };
         assert_eq!(first_line.x, 156);
-        let Overlay::Text(third_line) = &wide[4] else {
+        let Overlay::Text(third_line) = &wide[6] else {
             panic!("expected third hint line");
         };
         assert_eq!(third_line.x, 171);
@@ -1139,8 +1106,8 @@ mod tests {
             save: "F6".to_owned(),
             load: "F7".to_owned(),
         };
-        let overlays = pause_overlays(384, 224, &rebound);
-        let texts: Vec<String> = overlays[2..]
+        let overlays = pause_menu_overlays(384, 224, &PauseMenu::new(), &rebound);
+        let texts: Vec<String> = overlays[4..]
             .iter()
             .map(|overlay| match overlay {
                 Overlay::Text(text) => text.text.clone(),
@@ -1148,21 +1115,21 @@ mod tests {
             })
             .collect();
         assert_eq!(texts, ["TAB RESUME", "F6 SAVE", "F7 LOAD"]);
-        let Overlay::Text(first_line) = &overlays[2] else {
+        let Overlay::Text(first_line) = &overlays[4] else {
             panic!("expected rebound first line");
         };
         assert_eq!(first_line.x, 162);
     }
 
     #[test]
-    fn pause_hint_lines_fit_256_width_with_longest_key_names_and_trim() {
+    fn pause_menu_overlays_fit_256_width_with_longest_key_names_and_trim() {
         let hints = PauseKeyHints {
             resume: "NumPadAsterisk".to_owned(),
             save: "RightBracket".to_owned(),
             load: " LeftBracket ".to_owned(),
         };
-        let overlays = pause_overlays(256, 224, &hints);
-        let lines: Vec<&TextOverlay> = overlays[2..]
+        let overlays = pause_menu_overlays(256, 224, &PauseMenu::new(), &hints);
+        let lines: Vec<&TextOverlay> = overlays[4..]
             .iter()
             .map(|overlay| {
                 let Overlay::Text(text) = overlay else {
@@ -1175,9 +1142,9 @@ mod tests {
             lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(),
             ["NUMPADASTERISK RESUME", "RIGHTBRACKET SAVE", "LEFTBRACKET LOAD"]
         );
-        assert_eq!((lines[0].x, lines[0].y), (65, 110));
-        assert_eq!((lines[1].x, lines[1].y), (77, 119));
-        assert_eq!((lines[2].x, lines[2].y), (80, 128));
+        assert_eq!((lines[0].x, lines[0].y), (65, 122));
+        assert_eq!((lines[1].x, lines[1].y), (77, 131));
+        assert_eq!((lines[2].x, lines[2].y), (80, 140));
         for line in &lines {
             let width = i32::try_from(line.text.chars().count() * 6 - 1).unwrap_or(i32::MAX);
             assert!(
@@ -1186,6 +1153,21 @@ mod tests {
                 line.text
             );
             assert!(line.y + 7 <= 224, "line {:?} 超出高度", line.text);
+        }
+        for overlay in &overlays {
+            if let Overlay::Text(text) = overlay {
+                let width = i32::try_from(text.text.chars().count() * 6 - 1).unwrap_or(i32::MAX);
+                assert!(
+                    text.x >= 0 && text.x + width <= 256,
+                    "text {:?} 超出 256 视口",
+                    text.text
+                );
+                assert!(
+                    text.y + 7 * i32::from(text.scale) <= 224,
+                    "text {:?} 超出高度",
+                    text.text
+                );
+            }
         }
     }
 

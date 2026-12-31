@@ -1315,6 +1315,35 @@ fn session_pause_menu_navigates_and_reports_save_or_load_actions() {
     assert!(!texts(&session.scene_overlays()).iter().any(|text| text == "> SAVE"));
 }
 
+#[test]
+fn session_pause_menu_ignores_held_a_on_entry_and_clears_action_on_same_frame_start() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
+    assert!(!session.sim().paused());
+
+    // Explore 帧按住 A 并按下 START：下一帧进入暂停时仍按住的 A 不能被当作确认。
+    session.step_pad(PadState::A | PadState::START, 0);
+    assert!(session.sim().paused());
+    assert!(session.take_pause_menu_action().is_none());
+    session.step_pad(PadState::A, 0);
+    assert!(session.sim().paused());
+    assert!(session.take_pause_menu_action().is_none());
+
+    // 松开后再新按 A 才确认 SAVE。
+    session.step_pad(0, 0);
+    assert!(session.take_pause_menu_action().is_none());
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.take_pause_menu_action(), Some(crate::ui::PauseMenuItem::Save));
+
+    // 暂停中 START 与 A 同帧：恢复游戏时丢弃本帧待取动作。
+    session.step_pad(0, 0);
+    session.step_pad(PadState::START | PadState::A, 0);
+    assert!(!session.sim().paused());
+    assert!(session.take_pause_menu_action().is_none());
+}
+
 fn area_banner_text(session: &SimSession) -> Option<String> {
     session.scene_overlays().into_iter().find_map(|overlay| match overlay {
         Overlay::Text(text) if text.y == 48 => Some(text.text),

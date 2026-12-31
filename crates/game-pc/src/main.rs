@@ -689,9 +689,12 @@ fn run_window(
             let _ = session.step_pad(j1, j2);
         }
         if let Some(action) = session.take_pause_menu_action() {
-            match action {
-                PauseMenuItem::Save => apply_save(&mut session, &mut storage, save_slot),
-                PauseMenuItem::Load => apply_load(&mut session, &mut storage, save_slot),
+            // 脚本/TAS 回放必须保持确定性：取走动作但不执行宿主磁盘存档/读档。
+            if !has_script {
+                match action {
+                    PauseMenuItem::Save => apply_save(&mut session, &mut storage, save_slot),
+                    PauseMenuItem::Load => apply_load(&mut session, &mut storage, save_slot),
+                }
             }
         }
         session.take_audio(&mut scratch);
