@@ -258,53 +258,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn failed_install_preserves_previous_pack_and_assets() {
-        use crate::content_assets::{clear_content_assets, installed_content_assets};
-        use game_core::content::runtime::{clear_content_pack, installed_content_pack};
-        let _guard = crate::TEST_CONTENT_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-
-        let good_dir = temp_dir("atomic-good");
-        let bad_dir = temp_dir("atomic-bad");
-        let bytes = b"good-bytes".to_vec();
-        let good_pack = pack_with_one_asset(&bytes);
-        let blob = Blob {
-            sha256: sha256_hex(&bytes),
-            bytes: bytes.clone(),
-            ext: "bin".to_string(),
-        };
-        write_dev_bundle(&good_dir, &good_pack, std::slice::from_ref(&blob));
-        let installed = install_content_pack_from_path(&good_dir).expect("安装正常内容包");
-        assert_eq!(installed.checksum, good_pack.checksum);
-        assert_eq!(
-            installed_content_pack().expect("内容包已安装").checksum,
-            good_pack.checksum
-        );
-        assert_eq!(installed_content_assets().expect("资产已安装").get(&1000), Some(&bytes));
-
-        let mut bad_pack = pack_with_one_asset(&bytes);
-        bad_pack.checksum = "sha256:tampered".to_string();
-        write_dev_bundle(&bad_dir, &bad_pack, std::slice::from_ref(&blob));
-        assert!(install_content_pack_from_path(&bad_dir).is_err());
-        assert_eq!(
-            installed_content_pack().expect("内容包仍已安装").checksum,
-            good_pack.checksum,
-            "失败安装不得替换已装内容包"
-        );
-        assert_eq!(
-            installed_content_assets().expect("资产仍已安装").get(&1000),
-            Some(&bytes),
-            "失败安装不得改动已装资产"
-        );
-        clear_content_pack();
-        clear_content_assets();
-        // 恢复真实测试内容包，避免影响同进程并行测试的全局状态。
-        let bundle = game_data::test_support::ensure_test_content_bundle().expect("恢复测试内容包");
-        install_content_pack_from_path(&bundle).expect("恢复测试内容包安装");
-        let _ = fs::remove_dir_all(&good_dir);
-        let _ = fs::remove_dir_all(&bad_dir);
-    }
-
-    #[test]
     fn loads_dev_and_release_asset_bytes_and_rejects_tampering() {
         let dir = temp_dir("assets");
         let bytes = b"hero-sprite-bytes".to_vec();

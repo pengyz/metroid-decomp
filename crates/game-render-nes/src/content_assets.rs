@@ -1,10 +1,12 @@
 //! NES 呈现后端使用的全局资产视图：优先读取已安装的 `ContentPack` 全局资产。
 //!
 //! 迁移期保留 `game-data::assets` 回退（仅当内容资产未安装时），以便单测与
-//! 过渡期调用方继续工作；产品/契约组合根在安装内容包后调用
+//! 过渡期调用方继续工作。产品/契约组合根在安装内容包后调用
 //! [`install_content_assets`] 把内容资产注入 NES 后端，并必须检查其返回值：
-//! 安装失败（资产缺失/损坏）时不回退 legacy 资产，组合根应拒绝启动。
-//! 首次安装生效；运行时不支持切换内容包（进程内只安装一次）。
+//! 组合根检查失败会拒绝启动，因此产品路径不会回退 legacy 资产；未检查返回值的
+//! 调用方（测试/其他过渡调用）在安装返回 false 后仍会走 `game-data` 回退。
+//! 首次安装生效；运行时不支持切换内容包（进程内只安装一次）；`install_content_assets`
+//! 只支持启动时单线程调用，不支持并发安装。
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -136,7 +138,9 @@ static CONTENT_ASSETS: OnceLock<&'static NesContentAssets> = OnceLock::new();
 /// 安装内容包全局资产供 NES 后端使用；首次成功安装后生效。
 ///
 /// 重复调用在已安装后直接返回 `true` 且不重建/不泄漏；资产缺失或校验失败返回
-/// `false` 且不改动已有安装（也不会回退到 game-data 资产）。
+/// `false` 且不改动已有安装。安装失败时本模块不自行回退 legacy，但若调用方忽略
+/// 返回值，后续资产读取仍会按「未安装」走 `game-data` 回退；组合根必须检查返回值
+/// 并拒绝启动。只支持启动时单线程调用（并发安装不受支持）。
 pub fn install_content_assets(assets: &BTreeMap<u16, Vec<u8>>) -> bool {
     if CONTENT_ASSETS.get().is_some() {
         return true;

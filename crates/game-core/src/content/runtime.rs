@@ -21,7 +21,7 @@ pub fn install_content_pack(pack: ContentPack) -> Result<(), String> {
     if !pack.verify_checksum() {
         return Err("内容包 canonical checksum 校验失败（未 reseal 或被修改）".to_string());
     }
-    let mut guard = store().write().map_err(|_| "内容包运行时锁中毒".to_string())?;
+    let mut guard = store().write().unwrap_or_else(|poisoned| poisoned.into_inner());
     *guard = Some(Arc::new(pack));
     Ok(())
 }
@@ -31,7 +31,7 @@ pub fn install_content_pack(pack: ContentPack) -> Result<(), String> {
 pub fn installed_content_pack() -> Option<Arc<ContentPack>> {
     #[cfg(test)]
     ensure_test_content_pack();
-    store().read().ok().and_then(|guard| guard.clone())
+    store().read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
 }
 
 /// 单元测试用：首次访问内容视图时把真实资产转换并安装为测试内容包。
@@ -41,7 +41,10 @@ pub fn installed_content_pack() -> Option<Arc<ContentPack>> {
 fn ensure_test_content_pack() {
     static INIT: OnceLock<()> = OnceLock::new();
     INIT.get_or_init(|| {
-        let already = store().read().map(|guard| guard.is_some()).unwrap_or(false);
+        let already = store()
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some();
         if already {
             return;
         }
@@ -63,7 +66,6 @@ pub fn is_content_pack_installed() -> bool {
 /// 卸载运行时内容包（测试隔离用；生产代码不应调用）。
 #[doc(hidden)]
 pub fn clear_content_pack() {
-    if let Ok(mut guard) = store().write() {
-        *guard = None;
-    }
+    let mut guard = store().write().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = None;
 }

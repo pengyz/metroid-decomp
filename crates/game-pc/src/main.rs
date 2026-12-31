@@ -756,9 +756,9 @@ mod tests {
 
     #[test]
     fn corrupt_save_file_is_rejected_without_changing_session() {
-        let Ok(mut session) = create_session() else {
-            return;
-        };
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
+        game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
+        let mut session = create_session().expect("创建会话失败");
         let dir = std::env::temp_dir().join(format!("metroid-decomp-save-corrupt-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("建目录");
