@@ -1376,6 +1376,7 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     assert!(settings.iter().any(|text| text == "> MAP OVERLAY: OFF"));
     assert!(settings.iter().any(|text| text == "  HUD TEXT: ON"));
     assert!(settings.iter().any(|text| text == "  SAVE SLOT: 0"));
+    assert!(settings.iter().any(|text| text == "  VOLUME: 100%"));
 
     session.step_pad(0, 0);
     session.step_pad(PadState::A, 0);
@@ -1415,6 +1416,19 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     session.step_pad(PadState::A, 0);
     assert_eq!(session.save_slot(), 0, "SAVE SLOT 应从 2 回绕到 0");
     assert!(session.take_settings_changed(), "回绕切换应置位设置修改标志");
+    session.step_pad(0, 0);
+    session.step_pad(PadState::DOWN, 0);
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> VOLUME: 100%"));
+    assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.volume(), 0, "VOLUME 应从 4 回绕到 0");
+    assert!(session.take_settings_changed(), "切换音量应置位设置修改标志");
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> VOLUME: 0%"));
     session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));

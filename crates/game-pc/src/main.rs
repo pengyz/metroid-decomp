@@ -411,6 +411,17 @@ fn write_wav(path: &Path, pcm: &[i16]) -> io::Result<()> {
     f.flush()
 }
 
+/// 按音量档位（0..=4）缩放 PCM：4=100%，0=静音（整数截断）。
+fn scale_pcm(samples: &mut [i16], volume: u8) {
+    let gain = i32::from(volume.min(4));
+    if gain == 4 {
+        return;
+    }
+    for sample in samples {
+        *sample = (i32::from(*sample) * gain / 4) as i16;
+    }
+}
+
 fn run_headless(
     frames: Option<u64>,
     script_path: Option<String>,
@@ -419,6 +430,7 @@ fn run_headless(
     audio_log: Option<String>,
     index_face: Option<String>,
     index_case: &str,
+    volume: u8,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
@@ -428,6 +440,7 @@ fn run_headless(
     } else {
         create_session()?
     };
+    session.set_volume(volume);
     let mut pcm: Vec<i16> = Vec::new();
     let mut samples = Vec::new();
     let mut log_sink = match audio_log.as_deref() {
@@ -459,6 +472,7 @@ fn run_headless(
         }
         session.take_audio(&mut samples);
         if audio_dump.is_some() {
+            scale_pcm(&mut samples, session.volume());
             pcm.extend_from_slice(&samples);
         }
         samples.clear();
@@ -663,6 +677,7 @@ fn persist_settings(
     map_overlay: bool,
     hud_text: bool,
     save_slot: u8,
+    volume: u8,
     input_config: &mut InputConfig,
     config_path: &Path,
     has_script: bool,
@@ -674,6 +689,7 @@ fn persist_settings(
         map_overlay,
         hud_text,
         save_slot,
+        volume,
     };
     input_config.save_atomic(config_path)
 }
@@ -690,6 +706,7 @@ fn persist_settings_if_changed(
         session.map_overlay_enabled(),
         session.hud_text_enabled(),
         session.save_slot(),
+        session.volume(),
         input_config,
         config_path,
         has_script,
@@ -726,6 +743,7 @@ fn run_window(
     session.set_map_overlay_enabled(map_overlay.enabled || input_config.settings.map_overlay);
     session.set_hud_text_enabled(input_config.settings.hud_text);
     session.set_save_slot(save_slot);
+    session.set_volume(input_config.settings.volume);
     session.set_pause_key_hints(pause_hints);
     #[cfg(target_os = "linux")]
     if topmost {
@@ -804,6 +822,7 @@ fn run_window(
             eprintln!("game-pc: 保存设置失败：{error}");
         }
         session.take_audio(&mut scratch);
+        scale_pcm(&mut scratch, session.volume());
         shell.audio().push_frame(&scratch);
         scratch.clear();
         let area = session.sim().world().area.raw();
@@ -900,6 +919,7 @@ fn main() {
             args.audio_log,
             args.index_face,
             &args.index_case,
+            input_config.settings.volume,
         )
     } else {
         run_window(
@@ -941,16 +961,17 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut config = InputConfig::default();
 
-        persist_settings(false, true, false, 0, &mut config, &path, false).unwrap();
+        persist_settings(false, true, false, 0, 4, &mut config, &path, false).unwrap();
         assert!(!path.exists(), "未修改设置不应创建配置");
-        persist_settings(true, true, false, 0, &mut config, &path, true).unwrap();
+        persist_settings(true, true, false, 0, 4, &mut config, &path, true).unwrap();
         assert!(!path.exists(), "脚本/TAS 模式不应写配置");
 
-        persist_settings(true, true, false, 1, &mut config, &path, false).unwrap();
+        persist_settings(true, true, false, 1, 2, &mut config, &path, false).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(loaded.settings.map_overlay);
         assert!(!loaded.settings.hud_text);
         assert_eq!(loaded.settings.save_slot, 1);
+        assert_eq!(loaded.settings.volume, 2);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -1013,7 +1034,39 @@ mod tests {
         assert!(!loaded.settings.hud_text, "脚本模式不应把新设置落盘");
         assert_eq!(loaded.settings.save_slot, 1, "脚本模式不应把存档槽落盘");
         assert!(session.hud_text_enabled(), "脚本模式下运行状态仍应切换");
+
+        // 再切到 VOLUME：4 → 0，并以非脚本模式写回配置。
+        session.step_pad(0, 0);
+        session.step_pad(PadState::DOWN, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::DOWN, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        assert_eq!(session.volume(), 0, "VOLUME 应从 4 回绕到 0");
+        persist_settings_if_changed(&mut session, &mut config, &path, false).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert_eq!(loaded.settings.volume, 0, "VOLUME 切换应写回配置");
+        assert!(loaded.settings.hud_text, "非脚本模式应写回当前有效 HUD 状态");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn scale_pcm_applies_volume_levels_with_truncation() {
+        let mut full = vec![100i16, -100, 32767, -32768];
+        scale_pcm(&mut full, 4);
+        assert_eq!(full, vec![100, -100, 32767, -32768], "4=100% 应保持原样");
+
+        let mut half = vec![100i16, -100, 3, -3];
+        scale_pcm(&mut half, 2);
+        assert_eq!(half, vec![50, -50, 1, -1], "2=50% 应整数截断");
+
+        let mut silent = vec![100i16, -32768, i16::MAX];
+        scale_pcm(&mut silent, 0);
+        assert_eq!(silent, vec![0, 0, 0], "0=静音");
+
+        let mut over = vec![100i16];
+        scale_pcm(&mut over, 9);
+        assert_eq!(over, vec![100], "越界档位按 4 处理（防御）");
     }
 
     #[test]

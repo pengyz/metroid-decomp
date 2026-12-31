@@ -73,6 +73,7 @@ pub struct SimSession {
     settings_open: bool,
     hud_text_enabled: bool,
     save_slot: u8,
+    volume: u8,
     settings_dirty: bool,
     menu_edges: EdgeDecoder,
     menu_open: bool,
@@ -127,6 +128,7 @@ impl SimSession {
             settings_open: false,
             hud_text_enabled: true,
             save_slot: 0,
+            volume: 4,
             settings_dirty: false,
             menu_edges: EdgeDecoder::new(),
             menu_open: false,
@@ -272,6 +274,10 @@ impl SimSession {
                                 self.save_slot = (self.save_slot + 1) % game_core::save::SAVE_SLOT_COUNT;
                                 self.settings_dirty = true;
                             }
+                            SettingsMenuItem::Volume => {
+                                self.volume = (self.volume + 1) % 5;
+                                self.settings_dirty = true;
+                            }
                             SettingsMenuItem::Back => {
                                 self.settings_open = false;
                             }
@@ -402,6 +408,17 @@ impl SimSession {
     #[must_use]
     pub fn save_slot(&self) -> u8 {
         self.save_slot
+    }
+
+    /// 当前音量档位（0..=4，4=100%）。
+    #[must_use]
+    pub fn volume(&self) -> u8 {
+        self.volume
+    }
+
+    /// 注入启动配置的音量档位（越界值取模；CLI/config 已校验 0..=4）。
+    pub fn set_volume(&mut self, volume: u8) {
+        self.volume = volume % 5;
     }
 
     /// 取走本帧设置菜单是否修改了界面开关（供组合根写回配置；每帧最多一次）。

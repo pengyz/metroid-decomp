@@ -59,6 +59,7 @@ impl SimSession {
                     self.map_overlay_enabled,
                     self.hud_text_enabled,
                     self.save_slot,
+                    self.volume,
                 ));
             } else {
                 overlays.extend(pause_menu_overlays(

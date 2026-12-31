@@ -53,7 +53,7 @@
 | **2027-01-01 切片 20 已落地（部分）**：`game-app` 暂停菜单（`PauseMenu`/`PauseMenuItem` + `pause_menu_overlays`，SAVE/LOAD 上下选择、A 确认，暂停时显示、暂停地图接管；`SimSession::take_pause_menu_action` 交组合根执行存档/读档；脚本/TAS 回放只取走动作不执行宿主存档/读档，headless 不消费） | 仍缺设置菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 21 已落地（部分）**：`game-shell-pc` `PcInput::pressed_screenshot()`（F12 固定截图键，Esc/F12 为系统保留键不可重绑）；`game-pc` `--screenshot-dir DIR`（默认 `./screenshots`，相对 cwd，同名覆盖；仅窗口模式）与 `write_screenshot`（可见帧 8-bit RGB PNG `screenshot-<step:06>.png`，失败提示不中断；0 尺寸/目录不可创建拒绝）；仍缺 vsync/帧率策略与录制 | 仍缺全屏/滤波/完整呈现管线 |
 | **2027-01-01 切片 22 已落地（部分）**：暂停菜单增 SETTINGS 项与设置子菜单（`SettingsMenu`/`SettingsMenuItem`/`settings_menu_overlays`）；可开关地图叠加（minimap/pause map，默认关闭）与 HUD 文本读数（默认开启）；UP/DOWN 导航、A 切换/BACK 返回、START 同帧不切换、打开暂停地图时关闭设置 | 仍缺持久化配置、音量/显示选项、完整 HUD/UI 状态机与真实地图数据 |
-| **2027-01-01 切片 23/24 已落地（部分）**：界面开关持久化（`InputConfig.settings`：`map_overlay`/`hud_text`/`save_slot`），设置菜单切换后 `game-pc` 原子写回 `config.json`；旧配置缺 `settings` 按默认值补全；启动时应用配置/`--map-overlay`/`--save-slot` 覆盖；设置菜单 SAVE SLOT 项循环 0→1→2 并持久化，暂停菜单/F5/F9 使用会话槽位；脚本/TAS 模式不落盘 | 仍缺音量/显示选项、完整 HUD/UI 状态机与真实地图数据 |
+| **2027-01-01 切片 23/24/25 已落地（部分）**：界面开关持久化（`InputConfig.settings`：`map_overlay`/`hud_text`/`save_slot`/`volume`），设置菜单切换后 `game-pc` 原子写回 `config.json`；旧配置缺 `settings` 按默认值补全；启动时应用配置/`--map-overlay`/`--save-slot` 覆盖；设置菜单 SAVE SLOT 项循环 0→1→2 并持久化，VOLUME 项循环 0..=4（0 静音/4=100%）并持久化；暂停菜单/F5/F9 使用会话槽位；窗口与 headless 音频输出前按音量档位缩放 PCM；脚本/TAS 模式不落盘 | 仍缺显示选项、完整 HUD/UI 状态机与真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
 
 ## 4. 音频

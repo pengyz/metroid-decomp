@@ -24,6 +24,8 @@ pub const INPUT_CONFIG_SCHEMA_VERSION: u32 = 1;
 /// 配置中允许的存档槽数量（与 game-core::save::SAVE_SLOT_COUNT 保持一致；
 /// game-shell-pc 不依赖 game-core，故在此独立声明并校验）。
 pub const INPUT_CONFIG_SAVE_SLOT_COUNT: u8 = 3;
+/// 音量档位数量（0=静音，4=100%；与 game-app 设置菜单的档位数保持一致）。
+pub const INPUT_CONFIG_VOLUME_LEVELS: u8 = 5;
 
 /// 输入配置根。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +58,8 @@ pub struct UiSettings {
     pub hud_text: bool,
     /// 暂停菜单 SAVE/LOAD 使用的存档槽（0..INPUT_CONFIG_SAVE_SLOT_COUNT，默认 0）。
     pub save_slot: u8,
+    /// 音量档位（0..INPUT_CONFIG_VOLUME_LEVELS，默认 4 = 100%）。
+    pub volume: u8,
 }
 
 impl Default for UiSettings {
@@ -64,6 +68,7 @@ impl Default for UiSettings {
             map_overlay: false,
             hud_text: true,
             save_slot: 0,
+            volume: 4,
         }
     }
 }
@@ -160,6 +165,13 @@ impl InputConfig {
                 "设置 save_slot={} 超出范围 0..={}",
                 self.settings.save_slot,
                 INPUT_CONFIG_SAVE_SLOT_COUNT - 1
+            ));
+        }
+        if self.settings.volume >= INPUT_CONFIG_VOLUME_LEVELS {
+            return Err(format!(
+                "设置 volume={} 超出范围 0..={}",
+                self.settings.volume,
+                INPUT_CONFIG_VOLUME_LEVELS - 1
             ));
         }
         let b = &self.bindings;
@@ -529,6 +541,7 @@ mod tests {
         assert!(!config.settings.map_overlay, "默认地图叠加应关闭");
         assert!(config.settings.hud_text, "默认 HUD 文本应开启");
         assert_eq!(config.settings.save_slot, 0, "默认存档槽应为 0");
+        assert_eq!(config.settings.volume, 4, "默认音量应为 4（100%）");
 
         let mut legacy = serde_json::to_value(InputConfig::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("settings");
@@ -548,12 +561,14 @@ mod tests {
             loaded.settings.save_slot, 0,
             "settings 缺 save_slot 字段应回落到默认值 0"
         );
+        assert_eq!(loaded.settings.volume, 4, "settings 缺 volume 字段应回落到默认值 4");
 
         let path = temp_config_path("settings");
         let mut config = InputConfig::default();
         config.settings.map_overlay = true;
         config.settings.hud_text = false;
         config.settings.save_slot = 2;
+        config.settings.volume = 1;
         config.save_atomic(&path).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded.settings, config.settings);
@@ -581,6 +596,10 @@ mod tests {
         let mut bad_slot = InputConfig::default();
         bad_slot.settings.save_slot = 3;
         assert!(bad_slot.compile().unwrap_err().contains("save_slot"));
+
+        let mut bad_volume = InputConfig::default();
+        bad_volume.settings.volume = 5;
+        assert!(bad_volume.compile().unwrap_err().contains("volume"));
 
         let mut bad_key = InputConfig::default();
         bad_key.bindings.a = "NOPE".into();
