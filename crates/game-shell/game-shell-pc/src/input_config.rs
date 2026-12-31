@@ -263,7 +263,7 @@ pub fn parse_key_name(name: &str) -> Result<Key, String> {
         .map(|(_, key)| *key)
         .ok_or_else(|| {
             format!(
-                "未知键名 {trimmed:?}（支持 A-Z、0-9、F1-F12、方向键、Enter/Escape/Space/Tab/Backspace/Delete/Insert/Home/End/PageUp/PageDown、修饰键与常见标点）"
+                "未知键名 {trimmed:?}（支持 A-Z、0-9、F1-F12、方向键、Enter/Space/Tab/Backspace/Delete/Insert/Home/End/PageUp/PageDown、修饰键与常见标点；Escape 为窗口退出保留键）"
             )
         })
 }
@@ -333,7 +333,6 @@ const KEY_NAMES: &[(&str, Key)] = &[
     ("Left", Key::Left),
     ("Right", Key::Right),
     ("Enter", Key::Enter),
-    ("Escape", Key::Escape),
     ("Space", Key::Space),
     ("Tab", Key::Tab),
     ("Backspace", Key::Backspace),

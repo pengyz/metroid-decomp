@@ -247,11 +247,15 @@ fn partial_rebind_failure_does_not_write_and_missing_content_does_not_create_con
         "b=X",
     ]);
     assert!(!out.status.success(), "同一命令中后一个重绑定冲突必须失败");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("按键绑定冲突"), "stderr={stderr}");
     assert!(!config.exists(), "失败的多重绑定不得写出配置");
 
     let config2 = dir.join("never.json");
     let out = run(&["--config", config2.to_str().unwrap(), "--rebind", "a=Q"]);
     assert!(!out.status.success(), "缺少 --content 必须失败");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("需要 --content"), "stderr={stderr}");
     assert!(!config2.exists(), "缺少 --content 失败时不得写出配置");
     let _ = fs::remove_dir_all(&dir);
 }
