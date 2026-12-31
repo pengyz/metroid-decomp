@@ -100,7 +100,7 @@
 - `crates/game-core/src/collision.rs:123` 仍无条件读 `assets::area_header(area).enemy_damage`（原 §11「collision」泛指，复核 P2 补点名）；
 - 以及 `sound`/`projectile`/`tourian`/`collision`/`hud`/`password`/`sim` 等模块中仍存在的事件/音效/精灵/区域表旧读取（`grep -rn "game_data::assets" crates/game-core/src` 为准）。
 
-【2026-12-31 路线图切片 7 更新】以上旧表读取的数据源已统一改为 ContentPack 资产 `19=nes.runtime_pack`：`game-app::install_content_pack_from_path` 在启动安装内容包时把完整 NES 运行时资产包原始字节装入 `game-data` 全局包视图（`game_data::pack::init_from_bytes`），`game-core`/`game-data::assets` 的访问器名称不变但数据来自 ContentPack；产品入口不再需要磁盘 `assets/metroid.pack`（测试与离线 pack-tool 仍可用该磁盘包）。剩余债务是 API 命名仍为 `game_data::assets`、以及测试/工具侧可能经 `init_from_env` 回退读取磁盘包，后续再迁为 ContentPack 资产表接口。
+【2026-12-31 路线图切片 7 更新】以上旧表读取的数据源已统一改为 ContentPack 资产 `19=nes.runtime_pack`：`game-app::install_content_pack_from_path` 在启动安装内容包时把完整 NES 运行时资产包原始字节装入 `game-data` 全局包视图（`game_data::pack::init_from_bytes`），`game-core`/`game-data::assets` 的访问器名称不变但数据来自 ContentPack；产品入口不再需要磁盘 `assets/metroid.pack`（测试与离线 pack-tool 仍可用该磁盘包）。剩余债务是 API 命名仍为 `game_data::assets`、以及测试/工具侧可能经 `init_from_env` 回退读取磁盘包，后续再迁为 ContentPack 资产表接口。【2026-12-31 verifier-slice7 收口】含 NES 资产（`id < 1000`）的内容包必须携带 `nes.runtime_pack`，缺失时 `game-app::install_content_pack_from_path` 拒绝安装并给出 pack-tool 重建命令（纯项目内容包仍可省略）；`game-pc`/`game-contract` 产品启动路径不再存在缺 id19 静默回退磁盘包的旧包通道。
 
 这些读取不阻塞 Task 6 的房间/地图/区域/视口/载房窗口从 ContentPack 读取。测试侧残留：`sim/tests/mod.rs::item_id_from_data` 用 `item_data_at`；`player/tests/part2.rs` 两处滚动触发测试已改用 ContentPack 地图网格，不再依赖旧 `world_map`。
 - 等价器独立推导薄弱点：`crates/pack-tool/src/equivalence.rs` 的 `eq_decode_door_info`/`eq_decode_elevator_info` 与 `reference.rs` 的 `decode_*` 目前为同一份位域公式的独立副本（不共享函数），后续如再改位域应优先在等价器侧另做按位域表驱动推导；不阻塞 Task 6。

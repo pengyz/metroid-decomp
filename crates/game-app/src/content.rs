@@ -15,7 +15,7 @@ use std::path::Path;
 use std::collections::BTreeMap;
 
 use game_core::content::runtime::install_content_pack;
-use game_core::content::{ContentPack, NES_RUNTIME_PACK_ASSET_ID};
+use game_core::content::{ContentPack, NES_RUNTIME_PACK_ASSET_ID, PROJECT_ASSET_ID_BASE};
 
 use crate::content_assets::{install_loaded_assets, load_dev_assets, release_assets};
 
@@ -82,8 +82,18 @@ pub fn load_content_pack(path: &Path) -> io::Result<ContentPack> {
 /// ContentPack 的 `nes.runtime_pack` 资产安装后，这些读取不再依赖磁盘上的
 /// `assets/metroid.pack`。若全局包已加载且与内容包字节不一致，明确报错而不是静默
 /// 使用旧包（避免开发机资产包污染发布包内容）。
-fn install_runtime_pack_asset(assets: &BTreeMap<u16, Vec<u8>>) -> io::Result<()> {
+///
+/// 含 NES 资产（id < [`PROJECT_ASSET_ID_BASE`]）的内容包必须携带
+/// `nes.runtime_pack`；缺失时拒绝安装并给出重建命令，避免产品路径静默回退到磁盘
+/// `assets/metroid.pack`。纯项目内容包（仅 id >= 1000 的项目资产）可以不带该资产。
+fn install_runtime_pack_asset(pack: &ContentPack, assets: &BTreeMap<u16, Vec<u8>>) -> io::Result<()> {
+    let has_nes_assets = pack.assets.iter().any(|asset| asset.id < PROJECT_ASSET_ID_BASE);
     let Some(bytes) = assets.get(&NES_RUNTIME_PACK_ASSET_ID) else {
+        if has_nes_assets {
+            return Err(invalid(format!(
+                "内容包包含 NES 资产但缺少 nes.runtime_pack（id {NES_RUNTIME_PACK_ASSET_ID}）；请用 pack-tool 重新构建内容包：cargo run -q -p pack-tool -- build --profile dev --content <内容源目录> --seed <seed/content.json> --rom 'rom/Metroid (USA).nes' --out <输出目录> --force"
+            )));
+        }
         return Ok(());
     };
     if let Some(existing) = game_data::pack::current_bytes() {
@@ -105,7 +115,7 @@ fn install_runtime_pack_asset(assets: &BTreeMap<u16, Vec<u8>>) -> io::Result<()>
 /// 并发安装/热切换；并发读者可能短暂观察到新 pack 与旧资产的中间态。
 pub fn install_content_pack_from_path(path: &Path) -> io::Result<ContentPack> {
     let (pack, assets) = load_bundle(path)?;
-    install_runtime_pack_asset(&assets)?;
+    install_runtime_pack_asset(&pack, &assets)?;
     install_content_pack(pack.clone()).map_err(|e| invalid(format!("安装内容包 {} 失败: {e}", path.display())))?;
     install_loaded_assets(assets);
     Ok(pack)

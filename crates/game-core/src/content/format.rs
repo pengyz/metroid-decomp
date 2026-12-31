@@ -652,6 +652,8 @@ pub const NES_INTRO_STAR_PALETTES_ASSET_ID: u16 = 18;
 /// NES 固定资产 id：完整运行时资产包（`game-data` pack 原始字节；过渡期让现存
 /// `game_data::assets` 表访问器从 ContentPack 字节初始化，不再依赖磁盘 `assets/metroid.pack`）。
 pub const NES_RUNTIME_PACK_ASSET_ID: u16 = 19;
+/// 项目资产 id 下界（`0..PROJECT_ASSET_ID_BASE` 保留给 NES 固定资产）。
+pub const PROJECT_ASSET_ID_BASE: u16 = 1000;
 
 /// 资产引用（v2 全局资产表条目；`id` 为稳定逻辑编号）。
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
