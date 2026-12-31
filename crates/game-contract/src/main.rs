@@ -31,7 +31,10 @@ fn main() {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--headless" => headless = true,
-            "--content" => content_path = args.next(),
+            "--content" => match args.next() {
+                Some(v) if !v.is_empty() => content_path = Some(v),
+                _ => fail("--content 需要内容包路径（目录含 content.json 或 .pak）"),
+            },
             "--script" => script_path = args.next(),
             "--tas-sched" => tas_sched_path = args.next(),
             "--frames" => {

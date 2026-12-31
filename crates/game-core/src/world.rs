@@ -44,14 +44,7 @@ pub fn start_viewport_for(area: u8) -> Viewport {
             .find(|definition| definition.area == area_id)
             .map(|definition| definition.start_cell)
     });
-    let (map_x, map_y) = if let Some(start) = pack_start {
-        start
-    } else if game_data::assets::ensure_ready() {
-        let header = game_data::assets::area_header(area);
-        (header.map_x, header.map_y)
-    } else {
-        (0, 0)
-    };
+    let (map_x, map_y) = pack_start.unwrap_or((0, 0));
     Viewport {
         scroll_x: 0,
         scroll_y: 0,
@@ -112,15 +105,16 @@ mod tests {
 
     #[test]
     fn start_world_state_uses_start_room_and_area_start_viewport() {
-        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
         let world = WorldState::new();
         let area = AreaId::from_raw(START_AREA);
         assert_eq!(world.area, area);
         assert_eq!(world.room, Some(RoomKey::new(area, START_ROOM)));
         // Task 2：起始视口落在区头给出的世界图格（Brinstar 为 (3,14)），方向 Left。
-        let header = game_data::assets::area_header(START_AREA);
-        assert_eq!(world.viewport.map_x, header.map_x);
-        assert_eq!(world.viewport.map_y, header.map_y);
+        let (start_x, start_y) = crate::content::installed_area_definition(START_AREA)
+            .expect("area definition")
+            .start_cell;
+        assert_eq!(world.viewport.map_x, start_x);
+        assert_eq!(world.viewport.map_y, start_y);
         assert_eq!(world.viewport.scroll_x, 0);
         assert_eq!(world.viewport.scroll_y, 0);
         assert_eq!(world.viewport.direction, ScrollDirection::Left);
@@ -137,7 +131,6 @@ mod tests {
 
     #[test]
     fn neighbor_room_follows_world_map_cell() {
-        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
         let start = start_viewport_for(START_AREA);
         let right = super::neighbor_room(start.map_x, start.map_y, ScrollDirection::Right);
         let left = super::neighbor_room(start.map_x, start.map_y, ScrollDirection::Left);
@@ -156,7 +149,6 @@ mod tests {
 
     #[test]
     fn default_world_map_has_expected_room_cells() {
-        assert!(game_data::assets::ensure_ready(), "测试前置失败：内容资源包未就绪");
         let mut non_empty = 0usize;
         let mut distinct = std::collections::BTreeSet::new();
         let mut room_six = 0usize;

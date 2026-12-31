@@ -546,12 +546,10 @@ fn task6_item_room_music_clears_when_entering_finishes() {
 #[test]
 fn vertical_scroll_preload_covers_multi_pixel_speed_window() {
     let mut sim = ready_game_core();
-    let world = game_data::assets::world_map();
     let cell = (0..31u8)
         .flat_map(|y| (0..32u8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            let i = usize::from(y) * 32 + usize::from(x);
-            world[i] != 255 && world[i + 32] != 255
+            crate::world::world_room_number(x, y).is_some() && crate::world::world_room_number(x, y + 1).is_some()
         })
         .expect("世界图应有带下方邻房的格子");
     {
@@ -1033,7 +1031,8 @@ fn task6_new_game_plays_fade_in_then_area_music_after_intro_lock() {
 #[test]
 fn task6_item_room_music_update_and_door_completion() {
     let mut sim = ready_game_core();
-    let item_room = game_data::assets::area_header(sim.world.area.raw())
+    let item_room = crate::content::installed_area_definition(sim.world.area.raw())
+        .expect("area definition")
         .item_rooms
         .into_iter()
         .find(|room| *room != 255)

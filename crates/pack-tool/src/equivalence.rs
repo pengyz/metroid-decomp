@@ -10,7 +10,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::reference::{decode_door_info, decode_elevator_info};
 use game_core::content::{
     AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, CellSpecials, ContentPack, ConversionReport,
     DoorEdge, DoorTemplate, ElevatorEdge, ElevatorRecord, EnemySpawn, OpenEdge, PipeBugHoleSpawn, PowerUpSpawn,
@@ -18,6 +17,7 @@ use game_core::content::{
     TourianSpawn, UnresolvedReason, CONTENT_SCHEMA_VERSION, DOOR_LEFT_PIXEL_X, DOOR_PIXEL_Y, DOOR_RIGHT_PIXEL_X,
 };
 use game_core::hash::sha256_hex;
+use game_core::room::{RoomDoor, RoomElevator};
 use game_core::{AreaId, DoorKind, DoorSide, ElevatorDestination, ItemKind, RoomKey, ScrollDirection, StatueKind};
 use game_data::area::items::SpecialItem;
 use game_data::assets;
@@ -28,6 +28,36 @@ const MAP_SIDE: usize = 32;
 const LEGACY_ELEVATOR_RAW: u8 = 129;
 const ENDING_ELEVATOR_RAW: u8 = 143;
 const NES_ROM_SHA256: &str = "e6e6b7014685adae447ebb3833242815747bc1e5df83ade79f693fb67cf565b6";
+
+/// 等价器独立门解码（不使用转换器/reference 的共享实现，避免同义反复）。
+fn eq_decode_door_info(info: u8) -> RoomDoor {
+    let side = if info & 16 != 0 {
+        DoorSide::Left
+    } else {
+        DoorSide::Right
+    };
+    let kind = match info & 3 {
+        0 => DoorKind::Red,
+        1 => DoorKind::Blue,
+        2 => DoorKind::Missile,
+        _ => DoorKind::BlueWithMusicSwap,
+    };
+    RoomDoor { side, kind }
+}
+
+/// 等价器独立电梯解码（不使用转换器/reference 的共享实现，避免同义反复）。
+fn eq_decode_elevator_info(info: u8) -> RoomElevator {
+    let upward = info & 128 != 0;
+    let destination = if info == 143 {
+        ElevatorDestination::Ending
+    } else if upward {
+        let area = if info == 132 { 1 } else { 0 };
+        ElevatorDestination::Area(AreaId::from_raw(area))
+    } else {
+        ElevatorDestination::Area(AreaId::from_raw(info & 15))
+    };
+    RoomElevator { destination, upward }
+}
 const MAX_DIFFS: usize = 50;
 
 /// 旧解码路径（D_nes）独立重算出的参考内容包。
@@ -203,7 +233,7 @@ fn independent_room_objects(area: u8, room: u8) -> Result<(Vec<RoomObject>, Obje
                 pixel_y: i32::from((third & 240) | 8),
             })),
             2 => {
-                let door = decode_door_info(info);
+                let door = eq_decode_door_info(info);
                 let pixel_x = match door.side {
                     DoorSide::Left => DOOR_LEFT_PIXEL_X,
                     DoorSide::Right => DOOR_RIGHT_PIXEL_X,
@@ -531,7 +561,6 @@ fn reference_tile_layout(area: u8, room: u8) -> Option<ReferenceTileLayout> {
                 let Some(&metatile_index) = data.get(index) else {
                     // 结构流截断：旧解码器直接停画。
                     index = data.len();
-                    remaining = 0;
                     break;
                 };
                 index += 1;
@@ -601,7 +630,7 @@ fn reference_specials(
             3 => specials.special_spawns.push(SpecialSpawn::Mellows),
             4 => {
                 let raw_type = item.args[0];
-                let decoded = decode_elevator_info(raw_type);
+                let decoded = eq_decode_elevator_info(raw_type);
                 specials.elevators.push(ElevatorRecord {
                     raw_type,
                     upward: decoded.upward,
@@ -625,7 +654,7 @@ fn reference_specials(
                 spawner: item.item_type >> 4,
             }),
             9 => {
-                let door = decode_door_info(item.args[0]);
+                let door = eq_decode_door_info(item.args[0]);
                 let pixel_x = match door.side {
                     DoorSide::Left => DOOR_LEFT_PIXEL_X,
                     DoorSide::Right => DOOR_RIGHT_PIXEL_X,

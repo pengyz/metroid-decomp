@@ -360,15 +360,7 @@ mod tests {
     use super::*;
     use crate::map::world_room_number;
 
-    fn require_assets() {
-        assert!(
-            game_data::assets::ensure_ready(),
-            "测试前置失败：内容资源包未就绪（ensure_ready=false）"
-        );
-    }
-
     fn find_horizontal_pair(with_left: bool) -> (u8, u8) {
-        require_assets();
         for map_y in 4..28u8 {
             for map_x in 1..31u8 {
                 let current = world_room_number(map_x, map_y);
@@ -386,7 +378,6 @@ mod tests {
     }
 
     fn find_vertical_pair() -> (u8, u8) {
-        require_assets();
         for map_y in 1..31u8 {
             for map_x in 4..28u8 {
                 if world_room_number(map_x, map_y).is_some()
@@ -430,7 +421,6 @@ mod tests {
         let mut state = state_at(map_x, map_y, ScrollDirection::Left);
         assert!(state.scroll_left(), "左邻房存在时左滚应成功，后续用失败构造需另找格");
         // 重新用无左邻格（左边界）验证失败回滚。
-        require_assets();
         let mut found = None;
         'outer: for y in 4..28u8 {
             for x in 1..31u8 {

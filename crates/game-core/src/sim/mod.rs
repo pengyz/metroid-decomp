@@ -14,7 +14,7 @@ use crate::{
 };
 
 use crate::collision;
-use crate::content::{load_window_pre_freeze_ticks, START_AREA, START_ROOM};
+use crate::content::{START_AREA, START_ROOM};
 use crate::door::DoorSystem;
 use crate::elevator::{selected_palette_pending, ElevatorSystem};
 use crate::ending::{update_samus_age, EndingAction, EndingStage, EndingState};
@@ -51,8 +51,8 @@ const INTRO_TIMER_PRESCALER: u32 = 10;
 const INTRO_LOCK_BASE_TICKS: u32 = 432;
 /// 玩家就绪帧到 `TimerDelay` 相位的偏移（就绪帧 + 6 对 10 取模）。
 const INTRO_READY_PHASE_OFFSET: u32 = 6;
-/// 载房工作量模型使用的 RoomRAM 数据页基址（旧两页对已校准房间结果一致）。
-const ROOM_LOAD_DATA_BASE: u16 = 24576;
+/// 现代房间切换的固定预冻结拍数（去 NES 保真：不再按 NES 载房工作量/lag 推导）。
+const MODERN_ROOM_LOAD_PRE_FREEZE_TICKS: u8 = 0;
 
 /// 旧 `DoorScrollBlocks`（右=2/左=1）：房间门的侧位按位或，供名表门挡字置位。
 fn door_scroll_block_bits(doors: &[RoomDoor]) -> u8 {
@@ -1101,8 +1101,6 @@ impl Sim {
         } else {
             let flag = if let Some(area_def) = crate::content::installed_area_definition(self.world.area.raw()) {
                 area_def.music_flag
-            } else if game_data::assets::ensure_ready() {
-                game_data::assets::area_header(self.world.area.raw()).music_flag
             } else {
                 match self.world.area.raw() {
                     0 => 1,
@@ -1125,15 +1123,8 @@ impl Sim {
         if room_no == 255 {
             return;
         }
-        let in_item_room = if let Some(area_def) = crate::content::installed_area_definition(self.world.area.raw()) {
-            area_def.item_rooms.contains(&room_no)
-        } else if game_data::assets::ensure_ready() {
-            game_data::assets::area_header(self.world.area.raw())
-                .item_rooms
-                .contains(&room_no)
-        } else {
-            false
-        };
+        let in_item_room = crate::content::installed_area_definition(self.world.area.raw())
+            .is_some_and(|area_def| area_def.item_rooms.contains(&room_no));
         if in_item_room {
             self.power_ups.set_item_room_music(1);
         } else if self.power_ups.item_room_music() != 0 {
@@ -1465,7 +1456,7 @@ impl Sim {
                     player.set_scroll_state(scroll);
                 }
                 let area = self.world.area.raw();
-                let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
+                let pre_freeze = MODERN_ROOM_LOAD_PRE_FREEZE_TICKS;
                 self.room_load_window = Some(RoomLoadWindow {
                     remaining_ticks: pre_freeze.saturating_add(2),
                     target_room: room,
@@ -1657,13 +1648,7 @@ impl Sim {
                 if let Some(restore) = self.restored_player.take() {
                     let mut player = Player::new_ready();
                     let area = self.world.area.raw();
-                    let y = if let Some(area_def) = crate::content::installed_area_definition(area) {
-                        area_def.samus_y
-                    } else if game_data::assets::ensure_ready() {
-                        game_data::assets::area_header(area).samus_y
-                    } else {
-                        176
-                    };
+                    let y = crate::content::installed_area_definition(area).map_or(176, |area_def| area_def.samus_y);
                     player.position.x = 128;
                     player.position.y = i32::from(y);
                     player.set_abilities(restore.abilities);
@@ -2559,7 +2544,7 @@ impl Sim {
             return;
         };
         let area = self.world.area.raw();
-        let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
+        let pre_freeze = MODERN_ROOM_LOAD_PRE_FREEZE_TICKS;
         self.room_load_window = Some(RoomLoadWindow {
             remaining_ticks: pre_freeze.saturating_add(2),
             target_room: room,
@@ -2629,7 +2614,7 @@ impl Sim {
         self.world.scroll = scroll.runtime;
         if let Some(room) = self.world.scroll.pending_room.take() {
             let area = self.world.area.raw();
-            let pre_freeze = load_window_pre_freeze_ticks(area, room, ROOM_LOAD_DATA_BASE).unwrap_or(0);
+            let pre_freeze = MODERN_ROOM_LOAD_PRE_FREEZE_TICKS;
             self.room_load_window = Some(RoomLoadWindow {
                 // 窗口内剩余拍数（完成拍 + 末冻拍 + 预冻结拍）；供测试/观测判断窗是否已 settle。
                 remaining_ticks: pre_freeze.saturating_add(2),

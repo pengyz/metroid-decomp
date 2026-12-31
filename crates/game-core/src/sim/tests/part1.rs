@@ -426,9 +426,7 @@ fn place_room_waits_for_intro_lock_before_scrolling() {
     assert_eq!(sim.world().viewport.map_x, 16);
     assert_eq!(sim.scroll_x(), 3);
     assert_eq!(sim.room_load_window.as_ref().map(|w| w.target_room), Some(21));
-    // 803 pre_freeze=1 冻结；804 完成拍：finish_room_load + 第二次 ScrollDoor（3→4）。
-    tick_with(&mut sim, Buttons::none());
-    assert!(sim.room_state().other_layout.is_none());
+    // 现代固定载入窗（pre_freeze=0）：下一拍即完成拍：finish_room_load + 第二次 ScrollDoor（3→4）。
     tick_with(&mut sim, Buttons::none());
     assert!(sim.room_state().other_layout.is_some());
     assert_eq!(sim.scroll_x(), 4);
@@ -737,9 +735,9 @@ fn world_state_starts_at_start_room_and_does_not_change_s1_start_state() {
     let area = crate::AreaId::from_raw(0);
     assert_eq!(sim.world().area, area);
     assert_eq!(sim.world().room, Some(crate::RoomKey::new(area, 9)));
-    let header = game_data::assets::area_header(0);
-    assert_eq!(sim.world().viewport.map_x, header.map_x);
-    assert_eq!(sim.world().viewport.map_y, header.map_y);
+    let (map_x, map_y) = area0_start();
+    assert_eq!(sim.world().viewport.map_x, map_x);
+    assert_eq!(sim.world().viewport.map_y, map_y);
     assert_eq!(sim.world().viewport.direction, crate::ScrollDirection::Left);
     assert_eq!(sim.world().door, None);
     assert_eq!(sim.world_state(), sim.world());
@@ -1272,19 +1270,13 @@ fn horizontal_walk_scrolls_at_right_threshold_loads_neighbor_and_swaps_page() {
         };
         let _ = tick_with(&mut sim, held);
     }
-    let header = game_data::assets::area_header(0);
+    let (map_x, map_y) = area0_start();
     let start_map = (sim.map_x(), sim.map_y());
-    assert_eq!(start_map, (header.map_x, header.map_y));
+    assert_eq!(start_map, (map_x, map_y));
     let start_layout = sim.room_layout().clone();
-    let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
-    let expected_next = RoomState::load(
-        0,
-        right_room,
-        header.map_x + 1,
-        header.map_y,
-        crate::ScrollDirection::Right,
-    )
-    .expect("右邻房应能加载");
+    let right_room = crate::world::world_room_number(map_x + 1, map_y).expect("起始房右邻房必须存在");
+    let expected_next =
+        RoomState::load(0, right_room, map_x + 1, map_y, crate::ScrollDirection::Right).expect("右邻房应能加载");
 
     let right = Buttons {
         right: true,
@@ -1298,7 +1290,7 @@ fn horizontal_walk_scrolls_at_right_threshold_loads_neighbor_and_swaps_page() {
         if sim.scroll_x() > 0 && !reached_scroll {
             reached_scroll = true;
             assert_eq!(sim.scroll_direction(), crate::ScrollDirection::Right);
-            assert_eq!(sim.map_x(), header.map_x + 1);
+            assert_eq!(sim.map_x(), map_x + 1);
             assert_eq!(sim.contract_room_number(), right_room);
             assert_eq!(sim.room_layout(), &start_layout, "载房窗内旧房页仍承担碰撞");
             assert_eq!(sim.room_state().layout, start_layout);
@@ -1406,10 +1398,10 @@ fn door_scroll_advances_two_pixels_per_tick_in_sim() {
     sim.mode = Mode::Game;
     sim.entering_remaining = 0;
     sim.intro_lock_remaining = 0;
-    let header = game_data::assets::area_header(0);
+    let (map_x, map_y) = area0_start();
     sim.world.viewport.scroll_x = 240;
-    sim.world.viewport.map_x = header.map_x;
-    sim.world.viewport.map_y = header.map_y;
+    sim.world.viewport.map_x = map_x;
+    sim.world.viewport.map_y = map_y;
     sim.world.viewport.direction = crate::ScrollDirection::Right;
     let mut player = Player::new_ready();
     player.position.x = 200;
@@ -1435,14 +1427,14 @@ fn applying_scroll_after_tick_loads_neighbor_page_and_advances_door_page() {
     sim.mode = Mode::Game;
     sim.entering_remaining = 0;
     sim.intro_lock_remaining = 0;
-    let header = game_data::assets::area_header(0);
-    let right_room = crate::world::world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
+    let (map_x, map_y) = area0_start();
+    let right_room = crate::world::world_room_number(map_x + 1, map_y).expect("起始房右邻房必须存在");
     let mut player = Player::new_ready();
     player.position.x = 300;
     sim.player = Some(player);
     sim.world.viewport.scroll_x = 44;
-    sim.world.viewport.map_x = header.map_x + 1;
-    sim.world.viewport.map_y = header.map_y;
+    sim.world.viewport.map_x = map_x + 1;
+    sim.world.viewport.map_y = map_y;
     sim.world.viewport.direction = crate::ScrollDirection::Right;
     let mut runtime = crate::scroll::ScrollRuntime::new(crate::ScrollDirection::Right);
     runtime.pending_room = Some(right_room);
@@ -1481,15 +1473,15 @@ fn door_scroll_room_load_window_interleaves_second_room_scroll_call() {
     }
     assert_eq!(
         observed.iter().map(|(_, sx, _, _)| *sx).collect::<Vec<_>>(),
-        vec![1, 1, 2, 2, 4, 6, 8, 10, 12],
-        "门滚动首帧 +1、载房窗期间交替一拍后恢复 +2/帧"
+        vec![1, 2, 2, 4, 6, 8, 10, 12, 14],
+        "门滚动首帧 +1、现代固定载房窗后恢复 +2/帧"
     );
     assert!(observed.iter().all(|(_, _, map_x, _)| *map_x == 6));
     assert_eq!(entry_at_1456, (5, 0, 1));
     let player = sim.player().expect("玩家应仍在房间");
     assert_eq!(sim.contract_room_number(), 255);
     assert_eq!(sim.room_state().room, 24);
-    assert_eq!((player.position.x & 255, player.position.y & 255), (53, 113));
+    assert_eq!((player.position.x & 255, player.position.y & 255), (54, 113));
     assert_eq!(player.action, PlayerAction::Standing);
     assert_eq!(sim.door_system().entry_status(), 0);
 }

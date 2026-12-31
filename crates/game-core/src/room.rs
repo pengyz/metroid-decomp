@@ -607,13 +607,11 @@ mod tests {
     use super::*;
     use crate::world::{neighbor_room, world_room_number};
     use crate::{AreaId, ElevatorDestination};
-    use game_data::assets;
 
-    fn require_assets() {
-        assert!(
-            assets::ensure_ready(),
-            "测试前置失败：内容资源包未就绪（ensure_ready=false）"
-        );
+    fn area0_start() -> (u8, u8) {
+        crate::content::installed_area_definition(0)
+            .expect("area 0 definition 应由测试内容包提供")
+            .start_cell
     }
 
     #[test]
@@ -666,7 +664,6 @@ mod tests {
 
     #[test]
     fn room0_loads_doors_from_room_tail_and_palette_item() {
-        require_assets();
         let room = RoomState::load(0, 0, 12, 7, ScrollDirection::Right).expect("room0 loaded");
         assert_eq!(room.layout.columns, 32);
         assert_eq!(room.layout.rows, 30);
@@ -695,14 +692,12 @@ mod tests {
 
     #[test]
     fn room0_without_matching_map_has_no_palette_change() {
-        require_assets();
         let room = RoomState::load(0, 0, 0, 0, ScrollDirection::Left).expect("room0 loaded");
         assert_eq!(room.palette_change, None);
     }
 
     #[test]
     fn norfair_door_item_and_elevators_decode_from_special_items() {
-        require_assets();
         // Norfair room 16 @ (29,17)：特殊物品 9 提供右红门。
         let room = RoomState::load(1, 16, 29, 17, ScrollDirection::Right).expect("room loaded");
         assert!(
@@ -727,7 +722,6 @@ mod tests {
 
     #[test]
     fn tourian_elevators_cover_ending_and_brinstar_upward_rows() {
-        require_assets();
         // Tourian room 14 @ (1,3)：143 → Ending。
         let room = RoomState::load(3, 14, 1, 3, ScrollDirection::Left).expect("room loaded");
         assert!(
@@ -750,7 +744,6 @@ mod tests {
 
     #[test]
     fn tourian_special_items_decode_cannon_brain_zebetite_and_spawners() {
-        require_assets();
         let room_number = world_room_number(2, 11).expect("MotherBrain 房号");
         let room = RoomState::load(3, room_number, 2, 11, ScrollDirection::Left).expect("room loaded");
         assert!(room
@@ -773,7 +766,6 @@ mod tests {
 
     #[test]
     fn special_spawns_decode_mellow_and_squeept_handlers_in_order() {
-        require_assets();
         // Brinstar room 40 @ (21,9)：handler 3 SpawnMellows。
         let mellow_room = RoomState::load(0, 40, 21, 9, ScrollDirection::Left).expect("room40");
         assert_eq!(mellow_room.special_spawns, vec![RoomSpecialSpawn::Mellows]);
@@ -798,7 +790,6 @@ mod tests {
 
     #[test]
     fn rooms_without_fd_are_loadable() {
-        require_assets();
         // Brinstar room 1 无 $FD，直终 $FF（此前 parse_room 失败的样本）。
         let room = RoomState::load(0, 1, 0, 0, ScrollDirection::Left).expect("room1 loaded");
         assert_eq!(room.layout.columns, 32);
@@ -809,14 +800,12 @@ mod tests {
 
     #[test]
     fn invalid_area_or_room_returns_none() {
-        require_assets();
         assert!(RoomState::load(5, 0, 0, 0, ScrollDirection::Left).is_none());
         assert!(RoomState::load(0, 255, 0, 0, ScrollDirection::Left).is_none());
     }
 
     #[test]
     fn destroy_tile_updates_layout_dedups_and_reload_restores() {
-        require_assets();
         let mut room = RoomState::load(0, 9, 3, 14, ScrollDirection::Left).expect("start room");
         // 起始房 (16,24) 是地板阻挡瓦。
         let original = *room.layout.cell(16, 24).expect("cell");
@@ -835,7 +824,6 @@ mod tests {
 
     #[test]
     fn world_map_queries_respect_bounds_and_empty_cells() {
-        require_assets();
         assert_eq!(world_room_number(3, 14), Some(9));
         assert_eq!(world_room_number(12, 7), Some(0));
         assert_eq!(world_room_number(23, 21), None, "255 表示无房");
@@ -854,15 +842,14 @@ mod tests {
 
     #[test]
     fn load_neighbor_keeps_active_layout_until_page_switch() {
-        require_assets();
-        let header = assets::area_header(0);
-        let start = RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left).expect("起始房应能加载");
-        let right_room = world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
-        let expected_next = RoomState::load(0, right_room, header.map_x + 1, header.map_y, ScrollDirection::Right)
-            .expect("右邻房应能加载");
+        let (map_x, map_y) = area0_start();
+        let start = RoomState::load(0, 9, map_x, map_y, ScrollDirection::Left).expect("起始房应能加载");
+        let right_room = world_room_number(map_x + 1, map_y).expect("起始房右邻房必须存在");
+        let expected_next =
+            RoomState::load(0, right_room, map_x + 1, map_y, ScrollDirection::Right).expect("右邻房应能加载");
         let start_layout = start.layout.clone();
         let mut state = start;
-        assert!(state.load_neighbor(right_room, header.map_x + 1, header.map_y, ScrollDirection::Right));
+        assert!(state.load_neighbor(right_room, map_x + 1, map_y, ScrollDirection::Right));
         assert_eq!(state.key(), crate::RoomKey::new(AreaId::from_raw(0), right_room));
         assert_eq!(state.layout, start_layout, "页切换前活动碰撞仍用当前页");
         assert_eq!(state.other_layout.as_ref(), Some(&expected_next.layout));
@@ -877,10 +864,8 @@ mod tests {
     }
     #[test]
     fn activate_page_swaps_metadata_pairs_with_layout() {
-        require_assets();
-        let header = assets::area_header(0);
-        let mut state =
-            RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left).expect("起始房应能加载");
+        let (map_x, map_y) = area0_start();
+        let mut state = RoomState::load(0, 9, map_x, map_y, ScrollDirection::Left).expect("起始房应能加载");
         let current_layout = state.layout.clone();
         state.doors = vec![RoomDoor {
             side: DoorSide::Right,
@@ -948,24 +933,22 @@ mod tests {
 
     #[test]
     fn destroyed_tiles_are_page_scoped_and_old_page_preserved_on_swap_back() {
-        require_assets();
-        let header = assets::area_header(0);
-        let mut state =
-            RoomState::load(0, 9, header.map_x, header.map_y, ScrollDirection::Left).expect("起始房应能加载");
+        let (map_x, map_y) = area0_start();
+        let mut state = RoomState::load(0, 9, map_x, map_y, ScrollDirection::Left).expect("起始房应能加载");
         let old_coord = (1..31u8)
             .flat_map(|column| (1..29u8).map(move |row| (column, row)))
             .find(|&(column, row)| !state.layout.is_passable(u16::from(column), u16::from(row)))
             .expect("起始房应有实心格");
         assert!(state.destroy_tile(old_coord.0, old_coord.1));
         let old_layout_destroyed = state.layout.clone();
-        let right_room = world_room_number(header.map_x + 1, header.map_y).expect("起始房右邻房必须存在");
-        let neighbor = RoomState::load(0, right_room, header.map_x + 1, header.map_y, ScrollDirection::Right)
-            .expect("右邻房应能加载");
+        let right_room = world_room_number(map_x + 1, map_y).expect("起始房右邻房必须存在");
+        let neighbor =
+            RoomState::load(0, right_room, map_x + 1, map_y, ScrollDirection::Right).expect("右邻房应能加载");
         let neighbor_coord = (1..31u8)
             .flat_map(|column| (1..29u8).map(move |row| (column, row)))
             .find(|&(column, row)| !neighbor.layout.is_passable(u16::from(column), u16::from(row)))
             .expect("邻房应有实心格");
-        assert!(state.load_neighbor(right_room, header.map_x + 1, header.map_y, ScrollDirection::Right));
+        assert!(state.load_neighbor(right_room, map_x + 1, map_y, ScrollDirection::Right));
         assert_eq!(state.destroyed_tiles, vec![old_coord]);
         assert!(state.activate_page(1));
         assert_eq!(state.layout, neighbor.layout);

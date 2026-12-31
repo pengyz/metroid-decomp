@@ -7,12 +7,15 @@
 //! 产物缓存在 `<workspace>/target/test-content/dev/`（不入库），由目录锁串行
 //! 构建，避免多个测试进程重复 5s 转换。
 
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(180);
+const FINGERPRINT_FILE: &str = ".fingerprint";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -47,8 +50,20 @@ fn acquire_lock(path: &Path) -> Result<DirLock, String> {
     let deadline = Instant::now() + LOCK_TIMEOUT;
     loop {
         match fs::create_dir(path) {
-            Ok(()) => return Ok(DirLock(path.to_path_buf())),
+            Ok(()) => {
+                let _ = fs::write(path.join("owner"), std::process::id().to_string());
+                return Ok(DirLock(path.to_path_buf()));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                // 锁目录残留且持有进程已退出时回收，避免异常退出后固定等待到超时。
+                let stale = fs::read_to_string(path.join("owner"))
+                    .ok()
+                    .and_then(|pid| pid.trim().parse::<u32>().ok())
+                    .is_some_and(|pid| !Path::new("/proc").join(pid.to_string()).exists());
+                if stale {
+                    let _ = fs::remove_dir_all(path);
+                    continue;
+                }
                 if Instant::now() >= deadline {
                     return Err(format!("等待测试内容包缓存锁超时：{}", path.display()));
                 }
@@ -64,6 +79,7 @@ fn pack_tool_cmd(root: &Path, args: &[&str]) -> Command {
     cmd.current_dir(root)
         .arg("run")
         .arg("-q")
+        .arg("--offline")
         .arg("--locked")
         .arg("--manifest-path")
         .arg(root.join("Cargo.toml"))
@@ -72,20 +88,88 @@ fn pack_tool_cmd(root: &Path, args: &[&str]) -> Command {
     cmd
 }
 
+fn hash_file(hasher: &mut DefaultHasher, root: &Path, path: &Path) -> Result<(), String> {
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    rel.to_string_lossy().hash(hasher);
+    let bytes = fs::read(path).map_err(|e| format!("读取测试内容包输入失败 {}：{e}", path.display()))?;
+    bytes.hash(hasher);
+    Ok(())
+}
+
+fn hash_tree(hasher: &mut DefaultHasher, root: &Path, dir: &Path) -> Result<(), String> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut entries = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        for entry in fs::read_dir(&current).map_err(|e| format!("遍历测试内容包输入失败 {}：{e}", current.display()))?
+        {
+            let entry = entry.map_err(|e| format!("遍历测试内容包输入失败 {}：{e}", current.display()))?;
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                entries.push(path);
+            }
+        }
+    }
+    entries.sort();
+    for path in entries {
+        hash_file(hasher, root, &path)?;
+    }
+    Ok(())
+}
+
+/// 对影响测试内容包产物的输入做内容指纹（源内容、转换器/数据源/内容格式源码、ROM、锁定依赖）。
+fn cache_fingerprint(root: &Path) -> Result<String, String> {
+    let mut hasher = DefaultHasher::new();
+    let mut files = vec![
+        root.join("Cargo.toml"),
+        root.join("Cargo.lock"),
+        root.join("crates/game-data/Cargo.toml"),
+        root.join("crates/game-core/Cargo.toml"),
+        root.join("crates/pack-tool/Cargo.toml"),
+        root.join("rom/Metroid (USA).nes"),
+    ];
+    files.sort();
+    for path in &files {
+        if path.is_file() {
+            hash_file(&mut hasher, root, path)?;
+        }
+    }
+    for dir in [
+        "data/content",
+        "crates/pack-tool/src",
+        "crates/game-data/src",
+        "crates/game-core/src/content",
+    ] {
+        hash_tree(&mut hasher, root, &root.join(dir))?;
+    }
+    Ok(format!("{:016x}", hasher.finish()))
+}
+
 /// 返回缓存中的 dev 内容包目录（含 `content.json`），必要时现场生成。
 ///
-/// 需要 `rom/Metroid (USA).nes`。同一 workspace 的测试进程共享缓存与目录锁。
+/// 需要 `rom/Metroid (USA).nes`。同一 workspace 的测试进程共享缓存与目录锁；
+/// 内容源/转换器/ROM/锁定依赖变化会使缓存指纹失效并自动重建。
 pub fn ensure_test_content_bundle() -> Result<PathBuf, String> {
     let root = workspace_root();
     let cache = root.join("target").join("test-content");
     let bundle = cache.join("dev");
-    if bundle.join("content.json").is_file() {
+    let fingerprint = cache_fingerprint(&root)?;
+    let fingerprint_path = cache.join(FINGERPRINT_FILE);
+    let cache_fresh = || {
+        bundle.join("content.json").is_file()
+            && fs::read_to_string(&fingerprint_path).is_ok_and(|stored| stored == fingerprint)
+    };
+    if cache_fresh() {
         return Ok(bundle);
     }
 
     fs::create_dir_all(&cache).map_err(|e| format!("创建测试内容包缓存目录失败 {}：{e}", cache.display()))?;
     let _lock = acquire_lock(&cache.join(".lock"))?;
-    if bundle.join("content.json").is_file() {
+    if cache_fresh() {
         return Ok(bundle);
     }
 
@@ -143,6 +227,8 @@ pub fn ensure_test_content_bundle() -> Result<PathBuf, String> {
             fs::remove_dir_all(&bundle).map_err(|e| format!("清理旧内容包缓存失败 {}：{e}", bundle.display()))?;
         }
         fs::rename(&out, &bundle).map_err(|e| format!("发布测试内容包缓存失败 {}：{e}", bundle.display()))?;
+        fs::write(&fingerprint_path, &fingerprint)
+            .map_err(|e| format!("写入测试内容包缓存指纹失败 {}：{e}", fingerprint_path.display()))?;
         Ok(())
     })();
     let _ = fs::remove_dir_all(&tmp);

@@ -111,7 +111,7 @@ fn minimal_pack() -> ContentPack {
 }
 
 #[test]
-fn install_content_pack_serves_room_and_map_queries_then_clear_falls_back() {
+fn install_content_pack_serves_room_and_map_queries_then_clear_leaves_no_fallback() {
     let _guard = serial();
     clear_content_pack();
     assert!(!is_content_pack_installed());
@@ -147,9 +147,10 @@ fn install_content_pack_serves_room_and_map_queries_then_clear_falls_back() {
     clear_content_pack();
     assert!(!is_content_pack_installed());
     assert!(installed_content_pack().is_none());
-    // 未安装时走旧资产 fallback：ROM 资产未就绪返回 None，且不 panic。
-    // 未安装时旧资产 fallback 生效（工作区若已有 assets/metroid.pack 会返回内容）。
-    let _ = load_room_layout(0, 11);
+    // 未安装内容包时没有旧 NES 资产 fallback：房间/地图查询一律 None。
+    assert!(load_room_layout(0, 11).is_none());
+    assert!(world_room_number_in(0, 22, 11).is_none());
+    assert!(RoomState::load(0, 11, 22, 11, ScrollDirection::Left).is_none());
 }
 
 #[test]

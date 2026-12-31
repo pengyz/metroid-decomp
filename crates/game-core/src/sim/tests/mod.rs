@@ -8,6 +8,12 @@ fn require_sim() -> Sim {
     Sim::new().expect("测试前置失败：起始房间内容未就绪（ensure_ready=false）")
 }
 
+fn area0_start() -> (u8, u8) {
+    crate::content::installed_area_definition(0)
+        .expect("area 0 definition 应由测试内容包提供")
+        .start_cell
+}
+
 fn case_001_held(tick: u32) -> Buttons {
     if tick == 310 || tick == 350 {
         Buttons {
