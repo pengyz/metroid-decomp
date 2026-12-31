@@ -44,8 +44,9 @@ fn usage() -> &'static str {
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
      --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口；\n\
      该诊断路径仍使用 NES 保真渲染后端，其余路径默认使用现代渲染后端。\n\
-     --map-overlay 启用实时小地图与暂停大地图叠加（仅窗口模式；默认关闭，不改变现有像素；
-     小地图按每区域 32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
+     --map-overlay 强制启用实时小地图与暂停大地图叠加（仅窗口模式；默认值来自 config.json 的
+     settings.map_overlay，初始关闭；本次强制开启后在设置菜单保存时按有效状态写回；小地图按每区域
+     32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
      --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（默认 0）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
@@ -660,14 +661,19 @@ fn persist_settings_if_changed(
     config_path: &Path,
     has_script: bool,
 ) -> Result<(), String> {
-    persist_settings(
-        session.take_settings_changed(),
+    let changed = session.take_settings_changed();
+    let result = persist_settings(
+        changed,
         session.map_overlay_enabled(),
         session.hud_text_enabled(),
         input_config,
         config_path,
         has_script,
-    )
+    );
+    if result.is_err() {
+        session.mark_settings_changed();
+    }
+    result
 }
 
 fn run_window(
@@ -911,6 +917,58 @@ mod tests {
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(loaded.settings.map_overlay);
         assert!(!loaded.settings.hud_text);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn persist_settings_if_changed_integrates_session_settings_menu() {
+        use game_platform::PadState;
+        let _guard = TEST_INSTALL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
+        game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
+        let mut session = create_session().expect("modern session");
+        for frame in 1..=801u64 {
+            let pad = if frame == 310 || frame == 350 {
+                PadState::START
+            } else {
+                0
+            };
+            session.step_pad(pad, 0);
+        }
+        assert!(session.game_mode().in_game(), "801 帧后应进入游戏");
+        session.step_pad(PadState::START, 0);
+        assert!(session.activity().is_paused(), "START 应进入暂停");
+
+        // 暂停菜单：UP 选 SETTINGS → A 进入 → A 切 MAP OVERLAY → DOWN → A 切 HUD TEXT
+        session.step_pad(0, 0);
+        session.step_pad(PadState::UP, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::DOWN, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        assert!(session.map_overlay_enabled());
+        assert!(!session.hud_text_enabled());
+
+        let path = std::env::temp_dir().join(format!("metroid-settings-session-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut config = InputConfig::default();
+        persist_settings_if_changed(&mut session, &mut config, &path, false).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert!(loaded.settings.map_overlay, "MAP OVERLAY 切换应写回配置");
+        assert!(!loaded.settings.hud_text, "HUD TEXT 切换应写回配置");
+        assert!(!session.take_settings_changed(), "保存后不应残留 dirty 标志");
+
+        // 脚本/TAS 模式：再切换 HUD TEXT，配置写回被跳过但运行状态生效。
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        persist_settings_if_changed(&mut session, &mut config, &path, true).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert!(!loaded.settings.hud_text, "脚本模式不应把新设置落盘");
+        assert!(session.hud_text_enabled(), "脚本模式下运行状态仍应切换");
         let _ = std::fs::remove_file(&path);
     }
 

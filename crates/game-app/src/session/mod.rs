@@ -392,6 +392,11 @@ impl SimSession {
         std::mem::take(&mut self.settings_dirty)
     }
 
+    /// 配置写回失败时重新置位，使后续帧可以重试持久化（不改变当前运行状态）。
+    pub fn mark_settings_changed(&mut self) {
+        self.settings_dirty = true;
+    }
+
     /// 只读仿真态（测试/观测用）。
     pub fn sim(&self) -> &Sim {
         &self.sim

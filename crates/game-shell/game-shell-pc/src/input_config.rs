@@ -1,12 +1,14 @@
 //! 现代输入与界面配置：键位重绑定、界面开关与 JSON 持久化。
 //!
 //! 配置文件为版本化 JSON（`schema_version: 1` + `bindings` 表 + 可选 `settings` 表；
-//! 旧配置缺少 `settings` 时按默认值补全）；缺失文件时使用
+//! 旧配置缺少 `settings` 或缺少 settings 中某个字段时按默认值补全）；缺失文件时使用
 //! 默认键位（NES 手柄形：X=A、Z=B、Enter=Start、RightShift=Select、方向键=方向、
 //! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）与默认界面设置
 //! （地图叠加关闭、HUD 文本读数开启）。
 //! 加载时校验 schema 版本、键名与重复绑定；`rebind`/设置修改后由调用方原子写回。
 //! 配置文件属于设置（与存档目录分离），不含任何游戏进度。
+//! 兼容性：`schema_version` 保持 1；新增的 `settings` 字段对旧版二进制的
+//! `deny_unknown_fields` 不向前兼容（旧版会拒绝含 `settings` 的配置文件，无降级支持）。
 
 use std::fs;
 use std::path::Path;
@@ -42,7 +44,7 @@ impl Default for InputConfig {
 
 /// 可持久化的界面开关。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct UiSettings {
     /// 启用实时小地图与暂停大地图叠加（默认关闭）。
     pub map_overlay: bool,
@@ -300,8 +302,8 @@ impl std::fmt::Display for InputConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "InputConfig(schema_version={}, bindings={:?})",
-            self.schema_version, self.bindings
+            "InputConfig(schema_version={}, bindings={:?}, settings={:?})",
+            self.schema_version, self.bindings, self.settings
         )
     }
 }
@@ -521,6 +523,12 @@ mod tests {
             UiSettings::default(),
             "旧配置缺少 settings 应使用默认值"
         );
+
+        let mut partial = serde_json::to_value(InputConfig::default()).unwrap();
+        partial["settings"] = serde_json::json!({ "map_overlay": true });
+        let loaded: InputConfig = serde_json::from_value(partial).unwrap();
+        assert!(loaded.settings.map_overlay);
+        assert!(loaded.settings.hud_text, "settings 缺 hud_text 字段应回落到默认值 true");
 
         let path = temp_config_path("settings");
         let mut config = InputConfig::default();

@@ -1396,8 +1396,10 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));
+    assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
     session.step_pad(0, 0);
     session.step_pad(PadState::A, 0);
+    assert!(!session.take_settings_changed(), "BACK 返回不应置位设置修改标志");
     let paused = texts(&session.scene_overlays());
     assert!(paused.iter().any(|text| text == "PAUSED"));
     assert!(paused.iter().any(|text| text == "> SETTINGS"));
@@ -1423,4 +1425,8 @@ fn session_settings_toggle_is_ignored_when_start_is_pressed_same_frame() {
     session.step_pad(PadState::START | PadState::A, 0);
     assert!(!session.sim().paused());
     assert!(!session.map_overlay_enabled());
+    assert!(
+        !session.take_settings_changed(),
+        "START 同帧的 A 不应切换设置或置位修改标志"
+    );
 }
