@@ -121,10 +121,16 @@ pub const DEFAULT_BUFFER_FRAMES: u8 = 6;
 ///
 /// 按键按下当帧记为可消费；每调用一次 [`Self::age`] 递减一帧，
 /// 窗口耗尽后自动清除。按住不放不会重复记录，避免旧连发节奏回来。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InputBuffer {
     window_frames: u8,
-    pending: [u8; 8],
+    pending: [u8; ModernButton::ALL.len()],
+}
+
+impl Default for InputBuffer {
+    fn default() -> Self {
+        Self::new(DEFAULT_BUFFER_FRAMES)
+    }
 }
 
 impl InputBuffer {
@@ -133,7 +139,7 @@ impl InputBuffer {
     pub const fn new(window_frames: u8) -> Self {
         Self {
             window_frames,
-            pending: [0; 8],
+            pending: [0; ModernButton::ALL.len()],
         }
     }
 
@@ -180,7 +186,7 @@ impl InputBuffer {
 
     /// 清空全部缓冲。
     pub fn clear(&mut self) {
-        self.pending = [0; 8];
+        self.pending = [0; ModernButton::ALL.len()];
     }
 }
 
@@ -302,10 +308,101 @@ mod tests {
         assert!(buffer.is_buffered(ModernButton::Right));
 
         let mut zero = InputBuffer::new(0);
-        zero.record(&decoder.decode(Buttons::none()));
+        let mut fresh = EdgeDecoder::new();
+        zero.record(&fresh.decode(right_jump()));
         assert!(!zero.is_buffered(ModernButton::Jump));
+        assert!(!zero.is_buffered(ModernButton::Right));
 
         buffer.clear();
         assert!(!buffer.is_buffered(ModernButton::Right));
+    }
+    #[test]
+    fn edges_treat_shoot_as_normal_button_without_nes_b_suppression() {
+        let mut decoder = EdgeDecoder::new();
+        let shoot = Buttons {
+            shoot: true,
+            ..Buttons::none()
+        };
+        let pressed = decoder.decode(shoot);
+        assert!(pressed.is_pressed(ModernButton::Shoot));
+        assert_eq!(pressed.pressed, shoot);
+
+        let shoot_and_right = Buttons {
+            shoot: true,
+            right: true,
+            ..Buttons::none()
+        };
+        let second = decoder.decode(shoot_and_right);
+        assert!(second.is_pressed(ModernButton::Right));
+        assert!(!second.is_pressed(ModernButton::Shoot));
+
+        for _ in 0..40 {
+            let held = decoder.decode(shoot_and_right);
+            assert!(!held.is_pressed(ModernButton::Shoot));
+        }
+        let released = decoder.decode(Buttons {
+            right: true,
+            ..Buttons::none()
+        });
+        assert!(released.is_released(ModernButton::Shoot));
+        assert!(!released.is_released(ModernButton::Right));
+    }
+
+    #[test]
+    fn button_indices_are_unique_and_match_all_order() {
+        for (position, button) in ModernButton::ALL.iter().enumerate() {
+            assert_eq!(button.index(), position, "{button:?}");
+        }
+        for (left, a) in ModernButton::ALL.iter().enumerate() {
+            for b in ModernButton::ALL.iter().skip(left + 1) {
+                assert_ne!(a.index(), b.index());
+            }
+        }
+    }
+
+    #[test]
+    fn buffer_default_uses_default_window() {
+        let buffer = InputBuffer::default();
+        assert_eq!(buffer.window_frames(), DEFAULT_BUFFER_FRAMES);
+        assert_eq!(InputBuffer::new(0).window_frames(), 0);
+    }
+
+    #[test]
+    fn buffer_refreshes_on_repress_and_handles_partial_release() {
+        let mut decoder = EdgeDecoder::new();
+        let mut buffer = InputBuffer::new(3);
+        let jump = Buttons {
+            jump: true,
+            ..Buttons::none()
+        };
+        let jump_and_right = Buttons {
+            jump: true,
+            right: true,
+            ..Buttons::none()
+        };
+        buffer.record(&decoder.decode(jump));
+        buffer.age();
+        let release = decoder.decode(Buttons::none());
+        assert!(release.is_released(ModernButton::Jump));
+        buffer.record(&release);
+        buffer.age();
+        assert!(buffer.is_buffered(ModernButton::Jump));
+
+        // 再次按下刷新为完整窗口。
+        buffer.record(&decoder.decode(jump));
+        buffer.age();
+        buffer.age();
+        assert!(buffer.is_buffered(ModernButton::Jump));
+        buffer.age();
+        assert!(!buffer.is_buffered(ModernButton::Jump));
+
+        // 部分释放：只报告松开的那个键。
+        let _ = decoder.decode(jump_and_right);
+        let partial = decoder.decode(Buttons {
+            right: true,
+            ..Buttons::none()
+        });
+        assert!(partial.is_released(ModernButton::Jump));
+        assert!(!partial.is_released(ModernButton::Right));
     }
 }
