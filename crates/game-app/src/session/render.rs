@@ -3,7 +3,9 @@
 use game_core::sound::ToneWrite;
 use game_render::{Overlay, Renderer, Scene};
 
-use crate::ui::{area_banner_overlays, minimap_overlays, pause_map_overlays, save_feedback_overlays, SaveFeedback};
+use crate::ui::{
+    area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, save_feedback_overlays, SaveFeedback,
+};
 use crate::view::{screen_kind, screen_view_wide};
 
 use super::SimSession;
@@ -53,6 +55,11 @@ impl SimSession {
         if let Some(banner) = self.area_banner.as_ref() {
             if !self.activity().is_paused() {
                 overlays.extend(area_banner_overlays(banner));
+            }
+        }
+        if self.game_mode().in_game() && !self.activity().is_paused() {
+            if let Some(player) = self.sim.player() {
+                overlays.extend(hud_text_overlays(player.health.energy, player.missiles));
             }
         }
         overlays

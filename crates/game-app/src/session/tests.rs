@@ -803,7 +803,27 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
     assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
     session.set_viewport(WIDESCREEN_VIEWPORT);
     assert!(!session.map_overlay_enabled());
-    assert!(session.scene_overlays().is_empty());
+    let hud = session.scene_overlays();
+    assert!(hud.iter().all(|overlay| match overlay {
+        Overlay::Rect(rect) => {
+            rect.x >= 0
+                && rect.y >= 0
+                && rect.x + i32::from(rect.width) <= i32::from(WIDESCREEN_VIEWPORT.width)
+                && rect.y + i32::from(rect.height) <= i32::from(WIDESCREEN_VIEWPORT.height)
+        }
+        Overlay::Text(text) => {
+            text.x >= 0
+                && text.y >= 0
+                && text.x < i32::from(WIDESCREEN_VIEWPORT.width)
+                && text.y < i32::from(WIDESCREEN_VIEWPORT.height)
+        }
+    }));
+    assert!(hud
+        .iter()
+        .any(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "ENERGY 420")));
+    assert!(hud
+        .iter()
+        .any(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "MISSILES 08")));
 
     session.set_map_overlay_enabled(true);
     let overlays = session.scene_overlays();
@@ -1101,6 +1121,38 @@ fn session_shows_area_banner_after_restoring_snapshot_into_another_area() {
     assert!(session.restore_snapshot(&snapshot));
     let _ = session.step(&InputFrame::default());
     assert_eq!(area_banner_text(&session), Some(area.name.trim().to_owned()));
+}
+
+#[test]
+fn session_hud_text_reflects_player_and_hides_when_paused() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert!(session.restore_snapshot(&snapshot_with_full_player(false, 0)));
+    let texts = |session: &SimSession| -> Vec<String> {
+        session
+            .scene_overlays()
+            .into_iter()
+            .filter_map(|overlay| match overlay {
+                Overlay::Text(text) => Some(text.text),
+                Overlay::Rect(_) => None,
+            })
+            .collect()
+    };
+    let playing = texts(&session);
+    assert!(playing.iter().any(|text| text == "ENERGY 420"));
+    assert!(playing.iter().any(|text| text == "MISSILES 08"));
+
+    assert!(session.restore_snapshot(&snapshot_with_full_player(true, 0)));
+    let paused = texts(&session);
+    assert!(
+        !paused.iter().any(|text| text.starts_with("ENERGY ")),
+        "暂停时 HUD 文本应隐藏"
+    );
+    assert!(
+        !paused.iter().any(|text| text.starts_with("MISSILES ")),
+        "暂停时 HUD 文本应隐藏"
+    );
 }
 
 fn area_banner_text(session: &SimSession) -> Option<String> {

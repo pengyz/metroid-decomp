@@ -118,6 +118,27 @@ pub fn area_banner_overlays(banner: &AreaBanner) -> Vec<Overlay> {
     })]
 }
 
+/// 现代 HUD 文本读数：在视口左下角显示能量与导弹数（避开 NES HUD 与区域横幅）。
+#[must_use]
+pub fn hud_text_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
+    vec![
+        Overlay::Text(TextOverlay {
+            x: 8,
+            y: 208,
+            text: format!("ENERGY {energy}"),
+            color: rgb([255, 255, 255]),
+            scale: 1,
+        }),
+        Overlay::Text(TextOverlay {
+            x: 8,
+            y: 216,
+            text: format!("MISSILES {missiles:02}"),
+            color: rgb([255, 255, 255]),
+            scale: 1,
+        }),
+    ]
+}
+
 impl SaveFeedback {
     /// 默认反馈帧数（约 0.5 秒 @60Hz）。
     pub const DEFAULT_FRAMES: u8 = 30;
@@ -844,6 +865,23 @@ mod tests {
             draw_minimap(&mut empty, 0, 0, &p, 0, 0, 1),
             Err(OverlayError::EmptyFrame)
         );
+    }
+
+    #[test]
+    fn hud_text_overlays_show_energy_and_two_digit_missiles() {
+        let overlays = hud_text_overlays(420, 8);
+        assert_eq!(overlays.len(), 2);
+        let Overlay::Text(energy) = &overlays[0] else {
+            panic!("expected energy text overlay");
+        };
+        assert_eq!(energy.text, "ENERGY 420");
+        assert_eq!((energy.x, energy.y, energy.scale), (8, 208, 1));
+        assert_eq!(energy.color, rgb([255, 255, 255]));
+        let Overlay::Text(missiles) = &overlays[1] else {
+            panic!("expected missiles text overlay");
+        };
+        assert_eq!(missiles.text, "MISSILES 08");
+        assert_eq!((missiles.x, missiles.y, missiles.scale), (8, 216, 1));
     }
 
     #[test]
