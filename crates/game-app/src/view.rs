@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 
-use game_core::content::{installed_content_pack, load_room_layout};
+use game_core::content::{installed_content_pack, load_room_layout, ContentPack, PROJECT_ASSET_ID_BASE};
 use game_core::enemies::{EnemyExplosionSlot, EnemySlot, SkreeProjectileSlot};
 use game_core::flow::TitlePhase;
 use game_core::sim::Sim;
 use game_core::world::world_room_number_in;
-use game_core::{Facing, MapCell, Mode, PlayerAction, RoomLayout, StatueKind};
+use game_core::{AreaId, Facing, MapCell, Mode, PlayerAction, RoomKey, RoomLayout, StatueKind};
 use game_render::{
     CameraOffset, DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView,
     MenuSelection, MenuView, PageGrid, PlayerView, ProjectileView, Scene, SceneProjection, SceneView, ScreenKind,
@@ -77,6 +77,11 @@ fn project_skree_projectile_slots(
 
 /// 一页房间网格 → 中立 `PageGrid`。
 pub fn page_grid(layout: &RoomLayout) -> PageGrid {
+    page_grid_with_tileset(layout, None)
+}
+
+/// 一页房间网格 → 中立 `PageGrid`，并登记该页项目 tileset id。
+pub fn page_grid_with_tileset(layout: &RoomLayout, tileset: Option<u16>) -> PageGrid {
     PageGrid {
         columns: layout.columns,
         rows: layout.rows,
@@ -88,12 +93,44 @@ pub fn page_grid(layout: &RoomLayout) -> PageGrid {
                 palette: cell.tile.palette,
             })
             .collect(),
+        tileset,
     }
+}
+
+fn project_tileset(id: u16) -> Option<u16> {
+    (id >= PROJECT_ASSET_ID_BASE).then_some(id)
+}
+
+fn tileset_for_room(pack: &ContentPack, area: AreaId, room: u8) -> Option<u16> {
+    pack.room(RoomKey::new(area, room))
+        .and_then(|definition| definition.tileset)
+        .and_then(project_tileset)
+}
+
+fn tileset_for_cell(pack: &ContentPack, area: AreaId, cell: MapCell) -> Option<u16> {
+    let x = u8::try_from(cell.x).ok()?;
+    let y = u8::try_from(cell.y).ok()?;
+    let room = pack.grid(area)?.cell(x, y)?.instance.as_ref()?.room;
+    pack.room(room)?.tileset.and_then(project_tileset)
+}
+
+fn room_layout_tileset(pack: Option<&ContentPack>, room: &game_core::room::RoomState) -> Option<u16> {
+    pack.and_then(|pack| tileset_for_cell(pack, room.area, room.layout_cell))
+}
+
+fn other_layout_tileset(pack: Option<&ContentPack>, room: &game_core::room::RoomState) -> Option<u16> {
+    pack.and_then(|pack| {
+        room.other_layout_cell
+            .and_then(|cell| tileset_for_cell(pack, room.area, cell))
+    })
 }
 
 /// 构造一帧中立场景输入。
 pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
     let room = sim.room_state();
+    let pack = installed_content_pack();
+    let layout_tileset = room_layout_tileset(pack.as_deref(), room);
+    let other_tileset = other_layout_tileset(pack.as_deref(), room);
     let doors = sim
         .door_system()
         .pages()
@@ -221,8 +258,11 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         horizontal: sim.scroll_direction().code() & 2 != 0,
         smooth,
         active_page: room.active_page,
-        layout: page_grid(&room.layout),
-        other_layout: room.other_layout.as_ref().map(page_grid),
+        layout: page_grid_with_tileset(&room.layout, layout_tileset),
+        other_layout: room
+            .other_layout
+            .as_ref()
+            .map(|layout| page_grid_with_tileset(layout, other_tileset)),
         player,
         projectiles,
         enemies,
@@ -237,7 +277,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
         // OAM 阴影绘制拍的 NES FrameCount（冻结期保持，供 item 调色板/闪烁消费）。
         draw_frame_count: sim.drawn_frame_count(),
         hud_sprites,
-        content: installed_content_pack(),
+        content: pack,
     }
 }
 
@@ -354,6 +394,8 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
         }
         ScreenKind::Intro => {
             let room = sim.room_state();
+            let pack = installed_content_pack();
+            let tileset = room_layout_tileset(pack.as_deref(), room);
             let timer = sim.intro_timer();
             let stage = samus_palette_stage(timer);
             let draw = stage > 0 && frame % 2 == 0;
@@ -375,15 +417,17 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
             };
             ScreenView::Intro(IntroView {
                 area: sim.world().area.raw(),
-                layout: page_grid(&room.layout),
+                layout: page_grid_with_tileset(&room.layout, tileset),
                 samus,
                 samus_palette_stage: stage,
             })
         }
         ScreenKind::Entering => {
             let room = sim.room_state();
+            let pack = installed_content_pack();
+            let tileset = room_layout_tileset(pack.as_deref(), room);
             ScreenView::Entering(EnteringView {
-                layout: page_grid(&room.layout),
+                layout: page_grid_with_tileset(&room.layout, tileset),
                 room_visible: sim.entering_remaining() <= 1,
             })
         }
@@ -402,6 +446,9 @@ pub fn screen_view(sim: &Sim, smooth: bool) -> ScreenView {
 /// `layout`/`other_layout`，只有超出 256 的扩展列才依赖本函数的世界格。
 pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8), Option<PageGrid>>) -> WideView {
     let room = sim.room_state();
+    let pack = installed_content_pack();
+    let layout_tileset = room_layout_tileset(pack.as_deref(), room);
+    let other_tileset = other_layout_tileset(pack.as_deref(), room);
     let layout_cell = room.layout_cell();
     let other_cell = room.other_layout_cell();
     let display_page = sim.world().scroll.display_page;
@@ -416,9 +463,11 @@ pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8
         for dx in 0..3u16 {
             let cell = MapCell::new(base_cell.x.saturating_add(dx), base_cell.y.saturating_add(dy));
             let grid = if cell == layout_cell {
-                Some(page_grid(&room.layout))
+                Some(page_grid_with_tileset(&room.layout, layout_tileset))
             } else if Some(cell) == other_cell {
-                room.other_layout.as_ref().map(page_grid)
+                room.other_layout
+                    .as_ref()
+                    .map(|layout| page_grid_with_tileset(layout, other_tileset))
             } else {
                 let (Ok(cell_x), Ok(cell_y)) = (u8::try_from(cell.x), u8::try_from(cell.y)) else {
                     continue;
@@ -427,9 +476,13 @@ pub fn wide_view(sim: &Sim, viewport_width: u16, cache: &mut HashMap<(u8, u8, u8
                 if let Some(cached) = cache.get(&key) {
                     cached.clone()
                 } else {
-                    let grid = world_room_number_in(area, cell_x, cell_y)
-                        .and_then(|number| load_room_layout(area, number))
-                        .map(|layout| page_grid(&layout));
+                    let grid = world_room_number_in(area, cell_x, cell_y).and_then(|number| {
+                        let layout = load_room_layout(area, number)?;
+                        let tileset = pack
+                            .as_deref()
+                            .and_then(|pack| tileset_for_room(pack, AreaId::from_raw(area), number));
+                        Some(page_grid_with_tileset(&layout, tileset))
+                    });
                     cache.insert(key, grid.clone());
                     grid
                 }
@@ -817,7 +870,17 @@ mod tests {
             .iter()
             .find(|page| (page.map_x, page.map_y) == (wide.map_x, wide.map_y))
             .expect("宽视口 pages 应包含基准格");
-        assert_eq!(base_page.grid, page_grid(&room.layout));
+        assert_eq!(
+            base_page.grid,
+            page_grid_with_tileset(
+                &room.layout,
+                installed_content_pack().as_deref().and_then(|pack| tileset_for_cell(
+                    pack,
+                    room.area,
+                    room.layout_cell
+                ))
+            )
+        );
         assert!(wide.pages.iter().all(|page| {
             page.map_x >= wide.map_x
                 && page.map_x <= wide.map_x.saturating_add(2)
@@ -900,10 +963,29 @@ mod tests {
                     .find(|page| (page.map_x, page.map_y) == (wide.map_x, wide.map_y))
                     .expect("基准格必须在 pages 中");
                 if let Some(other) = room.other_layout.as_ref() {
-                    assert_eq!(base_page.grid, page_grid(other));
+                    assert_eq!(
+                        base_page.grid,
+                        page_grid_with_tileset(
+                            other,
+                            installed_content_pack().as_deref().and_then(|pack| {
+                                room.other_layout_cell
+                                    .and_then(|cell| tileset_for_cell(pack, room.area, cell))
+                            })
+                        )
+                    );
                     saw_with_other = true;
                 } else {
-                    assert_eq!(base_page.grid, page_grid(&room.layout));
+                    assert_eq!(
+                        base_page.grid,
+                        page_grid_with_tileset(
+                            &room.layout,
+                            installed_content_pack().as_deref().and_then(|pack| tileset_for_cell(
+                                pack,
+                                room.area,
+                                room.layout_cell
+                            ))
+                        )
+                    );
                 }
                 if saw_with_other {
                     break;

@@ -46,6 +46,8 @@ target/content/report.json  # BuildReport（包外；不内嵌 ContentPack）
 - release 构建也写包外 `target/content/report.json`（BuildReport）；不嵌入 `ContentPack`。
 
 ## 2.1 运行时资产加载（2026-12-31 现代渲染内容资产切片）
+- 项目 tileset 资产（`id >= 1000`，`kind=tileset`）：`game-app::load_content_bundle` 已把 blob 收进全局资产表；`game-render-modern` 解码 PNG（宽高为 8 的倍数、RGBA、alpha=0 透明）生成每格背景瓦片，透明像素露出 backdrop/下层的合成按 `TileGrid.tilesets` 逐格选择；PNG 格式非法/资产缺失时回退 NES CHR 渲染（不因项目纹理损坏中断启动）。
+
 
 - `game-app::load_content_bundle(path)`：目录按 dev bundle 读 `content.json` + `assets/index.json` + 各 blob；文件按 release `.pak` 解码 blobs；返回 `(ContentPack, BTreeMap<u16, Vec<u8>>)`（资产 id → 原始字节）。
 - 校验：pack `validate`/`verify_checksum`；dev `index.schema_version/pack_format_version/content_checksum` 与 pack 一致，条目与 `ContentPack.assets` 逐字段一致，blob 文件名 `<sha256>.<ext>` 安全（无路径分隔/`..`，扩展名 ASCII 字母数字），blob 长度与 sha256 与资产表一致；release blob 长度与 sha256 校验。

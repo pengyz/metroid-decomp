@@ -126,6 +126,7 @@ fn decode_nametable(blob: &[u8], fill: Option<u8>) -> Option<TileGrid> {
         columns: GRID_COLUMNS,
         rows: GRID_ROWS,
         cells,
+        tilesets: Vec::new(),
     })
 }
 
@@ -217,6 +218,7 @@ pub fn black_scene() -> Scene {
             columns: 0,
             rows: 0,
             cells: Vec::new(),
+            tilesets: Vec::new(),
         },
         sprites: Vec::new(),
         palette_background: bg,
@@ -309,6 +311,7 @@ pub fn project_intro(layout: &PageGrid, samus: Option<&game_render::PlayerView>,
         columns: layout.columns,
         rows: layout.rows,
         cells: layout.cells.clone(),
+        tilesets: Vec::new(),
     };
     let mut sprites = Vec::new();
     if let Some(player) = samus {

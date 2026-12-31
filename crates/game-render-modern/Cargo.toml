@@ -8,4 +8,5 @@ description = "现代呈现后端：去掉 NES 硬件精灵限制的中立场景
 game-data = { path = "../game-data" }
 game-render = { path = "../game-render" }
 game-render-scene = { path = "../game-render-scene" }
+png = "0.18.1"
 

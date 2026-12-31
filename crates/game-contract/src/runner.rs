@@ -213,6 +213,7 @@ mod tests {
                 columns: 32,
                 rows: 30,
                 cells: vec![TileRef { tile: 1, palette: 0 }; 32 * 30],
+                tilesets: Vec::new(),
             },
             background_layers: Vec::new(),
             sprites: Vec::new(),

@@ -90,6 +90,7 @@ data/content/
 ### 2.3 tilesets 与 frames
 
 - `tilesets/<id>.json`：`{ "id": 1000, "name": "...", "source": {"kind": "project", "path": "assets/tilesets/foo.png", "palette_path": "..."}, "tiles": { "<tile_id>": {"passable": true, "collision_type": null, "behavior_type": null} } }`；项目自有 tileset 元数据入库；NES tileset 元数据由构建期从 ROM 生成到 `target/content/cache/`（不入库、不嵌入源）；`tilesets/<id>.json` 的 `<id>` 即 `ContentPack.assets` 全局 asset id，必须 ≥1000。
+- 项目 tileset 在 dev/release 产物中为 `kind=tileset` 的 PNG blob（id≥1000，`assets/` 登记 license/source）。现代渲染器（2026-12-31 路线图切片 8）按 8×8 像素瓦片解码该 PNG：图片宽高必须是 8 的倍数，瓦片按行优先编号（`row * columns + column`），像素 RGBA 化后 alpha=0 视为透明，其余像素直接作为背景颜色（不按 NES 调色板重映射）；`TileGrid.tilesets` 每格记录 tileset id，无项目 tileset 的房间/格子回退 NES CHR 瓦片渲染。房间 JSON 的 `tileset` 字段仍只引用 id；PNG 解码失败或未登记该 id 时该格回退 NES 路径（构建期校验文件存在与文件格式由 manifest/author 流程承担）。
 - `frames/<name>.json`：`{ "name": "samus_modern", "frames": [ { "name": "aim_up", "elements": [ {"asset": 6, "index": 13, "palette": 0, "x": 4, "y": 8, "flip_h": false, "flip_v": false, "layer": 0}, ... ], "bbox": {...} } ] }`；元素为已解析几何（ARM_TILES 排除/例外帧由导出器展开；`layer` 为同帧元素绘制顺序（aim 帧基准在前、手臂最后）；选择条件（含 frame 7 正面基准不镜像/手臂镜像例外）留在 render-scene 代码）；`game-core` 只存数值类型（`FrameTable/Frame/FrameElement`，`asset: u16`），`game-render-scene` 解释绘制（依赖方向 core ← render-scene）。
 
 ## 3. 素材管线与构建产物

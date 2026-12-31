@@ -673,6 +673,7 @@ mod tests {
                 columns: 32,
                 rows: 30,
                 cells: vec![TileRef { tile: 0xFF, palette: 0 }; 32 * 30],
+                tilesets: Vec::new(),
             },
             sprites: Vec::new(),
             palette_background: [[bg; 4]; 4],
@@ -741,6 +742,7 @@ mod tests {
             columns: 32,
             rows: 30,
             cells: vec![TileRef { tile: 0xFF, palette: 0 }; 32 * 30],
+            tilesets: Vec::new(),
         };
         layer.cells[0] = TileRef { tile: 0, palette: 0 };
         scene.background_layers.push(layer);
@@ -944,6 +946,7 @@ mod tests {
                 columns: 32,
                 rows: 30,
                 cells: vec![TileRef { tile: 0, palette: 0 }; 32 * 30],
+                tilesets: Vec::new(),
             },
             background_layers: Vec::new(),
             overlays: Vec::new(),
@@ -1078,6 +1081,7 @@ mod tests {
             columns: 48,
             rows: 30,
             cells,
+            tilesets: Vec::new(),
         };
         // offset 0：第 48 列在屏幕外（x=376 ≥ 256）不绘制。
         let left = renderer.render_scrolled(&scene, 0, 0);
@@ -1101,6 +1105,7 @@ mod tests {
             columns: 33,
             rows: 30,
             cells,
+            tilesets: Vec::new(),
         };
         scene.sprites.push(Sprite {
             x: 8,

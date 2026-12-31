@@ -87,6 +87,7 @@ mod tests {
                 columns: 2,
                 rows: 1,
                 cells: vec![TileRef { tile: 1, palette: 0 }, TileRef { tile: 2, palette: 1 }],
+                tilesets: Vec::new(),
             },
             background_layers: Vec::new(),
             sprites: vec![Sprite {

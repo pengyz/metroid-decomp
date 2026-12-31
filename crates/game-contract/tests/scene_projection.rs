@@ -351,6 +351,7 @@ mod legacy_scene {
             columns: u16::try_from(columns).unwrap_or(32),
             rows: u16::try_from(rows).unwrap_or(30),
             cells,
+            tilesets: Vec::new(),
         };
         let area = sim.world().area.raw();
         // 房间显示调色板同步请求（旧 `PaletteDataPending` 的 `PaletteToggle`/Palette00

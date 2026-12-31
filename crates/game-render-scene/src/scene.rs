@@ -833,7 +833,17 @@ impl ModernSceneProjection {
         let columns = if fine_x == 0 { 32 } else { 33 };
         let rows = if fine_y == 0 { 30 } else { 31 };
         let display_page = view.display_page & 1;
+        let has_tilesets = view.layout.tileset.is_some()
+            || view
+                .other_layout
+                .as_ref()
+                .is_some_and(|layout| layout.tileset.is_some());
         let mut cells = Vec::with_capacity(columns * rows);
+        let mut tilesets = if has_tilesets {
+            Vec::with_capacity(columns * rows)
+        } else {
+            Vec::new()
+        };
         for ty in 0..rows {
             for tx in 0..columns {
                 let wx_full = base_x + i32::try_from(tx * 8).unwrap_or(0);
@@ -849,12 +859,16 @@ impl ModernSceneProjection {
                 let col = u16::try_from(wx_full.rem_euclid(256) / 8).unwrap_or(0);
                 let row = u16::try_from(wy_full.rem_euclid(240) / 8).unwrap_or(0);
                 cells.push(layout.cell(col, row).unwrap_or(TileRef { tile: 0, palette: 0 }));
+                if has_tilesets {
+                    tilesets.push(layout.tileset);
+                }
             }
         }
         let background = TileGrid {
             columns: u16::try_from(columns).unwrap_or(32),
             rows: u16::try_from(rows).unwrap_or(30),
             cells,
+            tilesets,
         };
         if self.palette.is_none() {
             self.palette = RoomPalette::for_area(view.area);
@@ -1024,9 +1038,11 @@ impl ModernSceneProjection {
         let nes_columns = if fine_x == 0 { 32 } else { 33 };
         let display_page = view.display_page & 1;
         let mut cells = Vec::with_capacity(usize::from(columns) * usize::from(rows));
+        let mut tilesets = Vec::new();
+        let mut has_tilesets = false;
         for ty in 0..rows {
             for tx in 0..columns {
-                let tile = if i32::from(tx) < nes_columns {
+                let (tile, tileset) = if i32::from(tx) < nes_columns {
                     let wx_full = base_x + i32::from(tx) * 8;
                     let wy_full = base_y + i32::from(ty) * 8;
                     let carry_x = ((wx_full / 256) & 1) as u8;
@@ -1039,7 +1055,10 @@ impl ModernSceneProjection {
                     };
                     let col = u16::try_from(wx_full.rem_euclid(256) / 8).unwrap_or(0);
                     let row = u16::try_from(wy_full.rem_euclid(240) / 8).unwrap_or(0);
-                    layout.cell(col, row).unwrap_or(TileRef { tile: 0, palette: 0 })
+                    (
+                        layout.cell(col, row).unwrap_or(TileRef { tile: 0, palette: 0 }),
+                        layout.tileset,
+                    )
                 } else {
                     let wx = i32::from(wide.map_x) * 256 + base_x + i32::from(tx) * 8;
                     let wy = i32::from(wide.map_y) * 240 + base_y + i32::from(ty) * 8;
@@ -1047,16 +1066,32 @@ impl ModernSceneProjection {
                     let cell_y = u8::try_from(wy.div_euclid(240)).unwrap_or(0);
                     let col = u16::try_from(wx.rem_euclid(256) / 8).unwrap_or(0);
                     let row = u16::try_from(wy.rem_euclid(240) / 8).unwrap_or(0);
-                    wide.pages
+                    let page = wide
+                        .pages
                         .iter()
-                        .find(|page| page.map_x == cell_x && page.map_y == cell_y)
-                        .and_then(|page| page.grid.cell(col, row))
-                        .unwrap_or(TileRef { tile: 0, palette: 0 })
+                        .find(|page| page.map_x == cell_x && page.map_y == cell_y);
+                    (
+                        page.and_then(|page| page.grid.cell(col, row))
+                            .unwrap_or(TileRef { tile: 0, palette: 0 }),
+                        page.and_then(|page| page.grid.tileset),
+                    )
                 };
                 cells.push(tile);
+                if tileset.is_some() {
+                    has_tilesets = true;
+                }
+                tilesets.push(tileset);
             }
         }
-        scene.background = TileGrid { columns, rows, cells };
+        if !has_tilesets {
+            tilesets.clear();
+        }
+        scene.background = TileGrid {
+            columns,
+            rows,
+            cells,
+            tilesets,
+        };
         (scene, fine_x, fine_y)
     }
 }
@@ -1091,6 +1126,8 @@ impl ModernSceneProjection {
         let columns = u16::try_from((i32::from(wide.viewport_width) + fine_x + 7) / 8).unwrap_or(32);
         let rows = u16::try_from((240 + fine_y + 7) / 8).unwrap_or(30);
         let mut cells = Vec::with_capacity(usize::from(columns) * usize::from(rows));
+        let mut tilesets = Vec::new();
+        let mut has_tilesets = false;
         for ty in 0..rows {
             for tx in 0..columns {
                 let wx = i32::from(wide.map_x) * 256 + base_x + i32::from(tx) * 8;
@@ -1099,16 +1136,30 @@ impl ModernSceneProjection {
                 let cell_y = u8::try_from(wy.div_euclid(240)).unwrap_or(0);
                 let col = u16::try_from(wx.rem_euclid(256) / 8).unwrap_or(0);
                 let row = u16::try_from(wy.rem_euclid(240) / 8).unwrap_or(0);
-                let tile = wide
+                let page = wide
                     .pages
                     .iter()
-                    .find(|page| page.map_x == cell_x && page.map_y == cell_y)
+                    .find(|page| page.map_x == cell_x && page.map_y == cell_y);
+                let tile = page
                     .and_then(|page| page.grid.cell(col, row))
                     .unwrap_or(TileRef { tile: 0, palette: 0 });
                 cells.push(tile);
+                let tileset = page.and_then(|page| page.grid.tileset);
+                if tileset.is_some() {
+                    has_tilesets = true;
+                }
+                tilesets.push(tileset);
             }
         }
-        scene.background = TileGrid { columns, rows, cells };
+        if !has_tilesets {
+            tilesets.clear();
+        }
+        scene.background = TileGrid {
+            columns,
+            rows,
+            cells,
+            tilesets,
+        };
         let nes_base_x = i32::from(view.scroll_x) - nes_fine_x;
         let nes_base_y = i32::from(view.scroll_y) - nes_fine_y;
         let dx = nes_base_x - base_x;
@@ -2146,6 +2197,7 @@ mod tests {
             columns: 32,
             rows: 30,
             cells,
+            tileset: None,
         }
     }
 
@@ -2480,10 +2532,15 @@ mod tests {
     }
 
     fn solid_grid(tile: u16, columns: u16, rows: u16) -> game_render::PageGrid {
+        solid_grid_with_tileset(tile, columns, rows, None)
+    }
+
+    fn solid_grid_with_tileset(tile: u16, columns: u16, rows: u16, tileset: Option<u16>) -> game_render::PageGrid {
         game_render::PageGrid {
             columns,
             rows,
             cells: vec![TileRef { tile, palette: 0 }; usize::from(columns) * usize::from(rows)],
+            tileset,
         }
     }
 
@@ -2494,11 +2551,11 @@ mod tests {
             horizontal: true,
             scroll_x: 0,
             scroll_y: 0,
-            display_page: 0,
+            display_page: 1,
             smooth: true,
             active_page: 0,
-            layout: solid_grid(1, 32, 30),
-            other_layout: Some(solid_grid(2, 32, 30)),
+            layout: solid_grid_with_tileset(1, 32, 30, Some(1000)),
+            other_layout: Some(solid_grid_with_tileset(2, 32, 30, Some(1001))),
             ..SceneView::default()
         };
         let wide = game_render::WideView {
@@ -2510,17 +2567,17 @@ mod tests {
                 game_render::WorldPage {
                     map_x: 5,
                     map_y: 5,
-                    grid: solid_grid(1, 32, 30),
+                    grid: solid_grid_with_tileset(1, 32, 30, Some(1000)),
                 },
                 game_render::WorldPage {
                     map_x: 6,
                     map_y: 5,
-                    grid: solid_grid(3, 32, 30),
+                    grid: solid_grid_with_tileset(3, 32, 30, Some(1002)),
                 },
                 game_render::WorldPage {
                     map_x: 7,
                     map_y: 5,
-                    grid: solid_grid(4, 32, 30),
+                    grid: solid_grid_with_tileset(4, 32, 30, Some(1003)),
                 },
             ],
         };
@@ -2530,10 +2587,12 @@ mod tests {
         assert_eq!(scene.background.columns, 48);
         assert_eq!(scene.background.rows, 30);
         for tx in 0..32usize {
-            assert_eq!(scene.background.cells[tx].tile, 1);
+            assert_eq!(scene.background.cells[tx].tile, 2);
+            assert_eq!(scene.background.tilesets[tx], Some(1001));
         }
         for tx in 32..48usize {
             assert_eq!(scene.background.cells[tx].tile, 3);
+            assert_eq!(scene.background.tilesets[tx], Some(1002));
         }
     }
 
@@ -2554,6 +2613,7 @@ mod tests {
             columns: 32,
             rows: 30,
             cells,
+            tileset: Some(1000),
         };
         let view = SceneView {
             area: 0,
@@ -2579,6 +2639,7 @@ mod tests {
                     layout.cell(x, y).expect("输入网格格存在"),
                     "background tile ({x},{y}) 必须与内容网格一致"
                 );
+                assert_eq!(scene.background.tilesets[index], Some(1000));
             }
         }
     }

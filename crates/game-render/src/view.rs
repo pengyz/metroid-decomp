@@ -13,6 +13,8 @@ pub struct PageGrid {
     pub columns: u16,
     pub rows: u16,
     pub cells: Vec<TileRef>,
+    /// 该页所属房间的项目 tileset id；`None` 表示使用默认 NES 图案表。
+    pub tileset: Option<u16>,
 }
 
 impl PageGrid {

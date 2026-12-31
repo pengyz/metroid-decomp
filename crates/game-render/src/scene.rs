@@ -18,6 +18,9 @@ pub struct TileGrid {
     pub columns: u16,
     pub rows: u16,
     pub cells: Vec<TileRef>,
+    /// 每格可选的项目 tileset id（与 `cells` 平行；空或短表示该格无项目 tileset，
+    /// 使用后端的默认 NES 图案表）。
+    pub tilesets: Vec<Option<u16>>,
 }
 
 /// 场景精灵（中立坐标，由具体后端的渲染器解释）。
@@ -108,6 +111,7 @@ mod tests {
                 columns: 2,
                 rows: 1,
                 cells: vec![TileRef { tile: 1, palette: 0 }, TileRef { tile: 2, palette: 1 }],
+                tilesets: Vec::new(),
             },
             background_layers: Vec::new(),
             sprites: vec![Sprite {
