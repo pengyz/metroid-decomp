@@ -1286,6 +1286,59 @@ mod tests {
         fs::write(content.join("assets/ok.png"), zero).unwrap();
         let err = build_and_write(&content, None, "dev", &out, None).unwrap_err();
         assert!(err.contains("宽高不能为 0"), "unexpected: {err}");
+
+        // SpritePage 宽高不是 8 的倍数：拒绝；8×8 通过
+        fs::write(content.join("assets/ok.png"), png_bytes(8, 8)).unwrap();
+        fs::write(content.join("assets/sprite.png"), png_bytes(7, 8)).unwrap();
+        manifest.assets.push(AssetDeclaration {
+            id: 1003,
+            name: "project.sprites.1003".to_string(),
+            kind: AssetKind::SpritePage,
+            path: "assets/sprite.png".to_string(),
+            source: Some("test".to_string()),
+            license: Some("CC0".to_string()),
+            attribution: None,
+        });
+        write_json_file(&content.join("manifest.json"), &manifest).unwrap();
+        let err = build_and_write(&content, None, "dev", &out, None).unwrap_err();
+        assert!(err.contains("8 的倍数"), "unexpected: {err}");
+        fs::write(content.join("assets/sprite.png"), png_bytes(8, 8)).unwrap();
+        let report = build_and_write(&content, None, "dev", &out, None).expect("8×8 SpritePage 应通过");
+        assert_eq!(report.assets_project, 4);
+
+        // 非 .png 扩展名但带 PNG 签名的 Image 资产也走校验并通过
+        fs::write(content.join("assets/raw.bin"), png_bytes(5, 8)).unwrap();
+        manifest.assets.push(AssetDeclaration {
+            id: 1004,
+            name: "project.image.1004".to_string(),
+            kind: AssetKind::Image,
+            path: "assets/raw.bin".to_string(),
+            source: Some("test".to_string()),
+            license: Some("CC0".to_string()),
+            attribution: None,
+        });
+        write_json_file(&content.join("manifest.json"), &manifest).unwrap();
+        build_and_write(&content, None, "dev", &out, None).expect("带 PNG 签名的非 .png Image 应通过");
+
+        // 直接校验畸形头部：短字节、IHDR 长度/类型错误、高度 0
+        assert!(validate_project_png(1001, AssetKind::Tileset, b"short")
+            .unwrap_err()
+            .contains("不是有效 PNG"));
+        let mut bad_ihdr_len = png_bytes(8, 8);
+        bad_ihdr_len[8..12].copy_from_slice(&12u32.to_be_bytes());
+        assert!(validate_project_png(1001, AssetKind::Tileset, &bad_ihdr_len)
+            .unwrap_err()
+            .contains("IHDR"));
+        let mut bad_ihdr_type = png_bytes(8, 8);
+        bad_ihdr_type[12..16].copy_from_slice(b"IDAT");
+        assert!(validate_project_png(1001, AssetKind::Tileset, &bad_ihdr_type)
+            .unwrap_err()
+            .contains("IHDR"));
+        let mut zero_height = png_bytes(8, 8);
+        zero_height[20..24].copy_from_slice(&0u32.to_be_bytes());
+        assert!(validate_project_png(1001, AssetKind::Tileset, &zero_height)
+            .unwrap_err()
+            .contains("宽高不能为 0"));
         let _ = fs::remove_dir_all(&root);
     }
 
