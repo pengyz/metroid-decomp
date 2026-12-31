@@ -185,6 +185,7 @@ fn decode_png_tileset(bytes: &[u8]) -> Option<ProjectTileset> {
     if width == 0 || height == 0 || width % 8 != 0 || height % 8 != 0 {
         return None;
     }
+    let expected_pixels = width.checked_mul(height)?;
     let data = &buf[..info.buffer_size()];
     let pixels = match info.color_type {
         ColorType::Rgba => data
@@ -205,9 +206,13 @@ fn decode_png_tileset(bytes: &[u8]) -> Option<ProjectTileset> {
             .collect::<Vec<_>>(),
         _ => return None,
     };
+    if pixels.len() != expected_pixels {
+        return None;
+    }
     let tile_columns = width / 8;
     let tile_rows = height / 8;
-    let mut tiles = vec![[0u8; 4]; tile_columns * tile_rows * 64];
+    let tile_count = tile_columns.checked_mul(tile_rows)?;
+    let mut tiles = vec![[0u8; 4]; tile_count.checked_mul(64)?];
     for ty in 0..tile_rows {
         for tx in 0..tile_columns {
             let tile = ty * tile_columns + tx;
@@ -881,6 +886,19 @@ mod tests {
         out
     }
 
+    fn encode_rgb_png(width: u32, height: u32, pixels: &[[u8; 3]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, width, height);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            let data: Vec<u8> = pixels.iter().flat_map(|pixel| *pixel).collect();
+            writer.write_image_data(&data).unwrap();
+        }
+        out
+    }
+
     #[test]
     fn project_png_tileset_draws_background_pixels_and_alpha_is_transparent() {
         let mut pixels = vec![[0u8; 4]; 16 * 8];
@@ -905,7 +923,19 @@ mod tests {
     }
 
     #[test]
-    fn missing_project_tileset_falls_back_to_nes_chr() {
+    fn project_png_tileset_accepts_rgb_and_rejects_unaligned_geometry() {
+        let mut pixels = vec![[0u8; 3]; 8 * 8];
+        pixels[0] = [1, 2, 3];
+        let png = encode_rgb_png(8, 8, &pixels);
+        let tileset = decode_png_tileset(&png).expect("rgb png should decode");
+        assert_eq!(tileset.pixel(0, 0, 0), Some([1, 2, 3, 255]));
+
+        let bad = encode_rgb_png(9, 8, &vec![[0u8; 3]; 72]);
+        assert!(decode_png_tileset(&bad).is_none(), "unaligned PNG must be rejected");
+    }
+
+    #[test]
+    fn missing_or_short_project_tileset_falls_back_to_nes_chr() {
         let mut s = scene();
         s.background = TileGrid {
             columns: 1,
@@ -916,6 +946,15 @@ mod tests {
         s.palette_background[1][1] = Rgb { r: 200, g: 100, b: 50 };
         let frame = synthetic_renderer().render(&s);
         assert_eq!(pixel(&frame, 0, 0), [200, 100, 50]);
+
+        let mut short = s.clone();
+        short.background.tilesets.clear();
+        let frame = synthetic_renderer().render(&short);
+        assert_eq!(
+            pixel(&frame, 0, 0),
+            [200, 100, 50],
+            "short tilesets must fall back per cell"
+        );
     }
 
     #[test]

@@ -311,3 +311,5 @@
 
 
 - 2026-12-31 路线图切片 8（现代项目 tileset PNG 背景）：`game-render` `TileGrid` 增 `tilesets: Vec<Option<u16>>`、`PageGrid` 增 `tileset: Option<u16>`（`game-app` 按房间/格从 ContentPack 推导，仅项目 id≥1000 进入 `tileset`，NES tileset 0 为 None）；`game-render-scene` 三处背景投影逐格填 tileset；`game-render-modern` 新增 `ProjectTileset`（`png` crate 解码，8 像素对齐、RGBA、alpha=0 透明）与 `project_tilesets`，背景逐格优先项目 PNG 瓦片、无项目渲染时回退 NES CHR（无项目 tileset 的 `tilesets` 保持空向量以维持旧/新 Scene 相等测试）；新增 3 个合成 PNG 测试（透明/回退/宽视口+priority）；`cargo test --workspace --locked --offline` 1138 passed/1 ignored（合计 1139），`gates check` PASS=22，`baseline update rust_test_count 1139`；待独立 verifier 复核。
+
+- 2026-12-31 路线图切片 8 verifier P2 收口：`game-render-modern::decode_png_tileset` 补 `width*height` 与 `tile_count*64` 的 checked 乘法及 `pixels.len()` 校验，明确宽高非零/8 倍数、支持颜色类型（RGBA/RGB/灰度+alpha/灰度，经 `EXPAND|STRIP_16`），alpha=0 透明、alpha>0 不透明实色（不做混合）语义并在三份文档同步；新增 RGB/非对齐拒绝测试与 `tilesets` 空/短向量逐格回退断言；`cargo test --workspace --locked --offline` 1139 passed/1 ignored（合计 1140），`gates baseline update rust_test_count 1140`；`gates check` PASS=22；待独立 verifier 复核。
