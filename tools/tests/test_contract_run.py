@@ -181,6 +181,7 @@ def test_capture_impl_for_modern_uses_contract_cli_and_contract_shots(monkeypatc
         build="test", data_dir=ROOT / "data" / "contract",
         scenarios_path=ROOT / "data" / "contract" / "scenarios.json",
         kernel="modern", contract_shots=shots,
+        content=ROOT / "target" / "content" / "dev",
     )
     argv = seen["argv"]
     assert path.is_file()
@@ -189,6 +190,7 @@ def test_capture_impl_for_modern_uses_contract_cli_and_contract_shots(monkeypatc
     assert "--poke" not in argv
     assert argv[argv.index("--contract-shots") + 1] == shots
     assert "--contract-observe" in argv and "s1-walk" in argv
+    assert argv[argv.index("--content") + 1] == str(ROOT / "target" / "content" / "dev")
 
 
 def test_capture_impl_for_defaults_to_modern_without_shots(monkeypatch, tmp_path):

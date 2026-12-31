@@ -265,6 +265,7 @@ def capture_impl_for(
     scenarios_path: Path,
     kernel: str = "modern",
     contract_shots: str | None = None,
+    content: Path | None = None,
 ) -> Path:
     """可替换的实现侧采集接口：调度输入 → 实现侧契约观测流。"""
     inputs.check_kernel_provisions(scenario, kernel)
@@ -283,6 +284,8 @@ def capture_impl_for(
         raise ValueError(f"未知输入类型: {kind!r}")
     out_path = out_dir / "impl.jsonl"
     argv = [str(bin_path), "--headless", "--tas-sched", str(sched)]
+    if content is not None:
+        argv += ["--content", str(content)]
     if contract_shots:
         argv += ["--contract-shots", contract_shots]
     argv += [
@@ -334,6 +337,7 @@ def run_scenario(
     kernel: str = "modern",
     contract_shots: str | None = None,
     functional_exit: bool = False,
+    content: Path | None = None,
 ) -> tuple[int, dict]:
     """重复采集两侧流、校验确定性并比较，写 report.json，返回 (退出码, 报告)。"""
     data_dir = Path(data_dir) if data_dir is not None else schema.DEFAULT_DATA_DIR
@@ -376,6 +380,7 @@ def run_scenario(
                 scenarios_path=norm_path,
                 kernel=kernel,
                 contract_shots=contract_shots,
+                content=content,
             ),
         ),
     ):
@@ -505,6 +510,7 @@ def cmd_capture_impl(args: argparse.Namespace) -> int:
             scenarios_path=norm_path,
             kernel=kernel,
             contract_shots=getattr(args, "contract_shots", None),
+            content=_resolve_path(getattr(args, "content", None), ROOT / "target" / "content" / "dev"),
         )
         if path != out_path:
             out_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -558,6 +564,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             kernel=getattr(args, "kernel", "modern"),
             contract_shots=getattr(args, "contract_shots", None),
             functional_exit=getattr(args, "functional_exit", False),
+            content=_resolve_path(getattr(args, "content", None), ROOT / "target" / "content" / "dev"),
         )
         print(report.summary_text(rep))
         worst = max(worst, rc)
@@ -622,6 +629,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ci.add_argument("--kernel", type=_kernel_choice, default="modern",
                       help="内核（仅 modern；legacy 已随 Task 8 退役）")
     p_ci.add_argument("--contract-shots", default=None)
+    p_ci.add_argument("--content", default=None)
     p_ci.set_defaults(func=cmd_capture_impl)
     p_run = sub.add_parser("run")
     p_run.add_argument("scenario")
@@ -637,6 +645,7 @@ def main(argv: list[str] | None = None) -> int:
                        help="内核（仅 modern；legacy 已随 Task 8 退役）")
     p_run.add_argument("--contract-shots", default=None)
     p_run.add_argument("--functional-exit", action="store_true")
+    p_run.add_argument("--content", default=None)
     p_run.set_defaults(func=cmd_run)
     args = parser.parse_args(argv)
     return args.func(args)
