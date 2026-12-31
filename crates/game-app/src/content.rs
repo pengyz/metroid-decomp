@@ -79,8 +79,8 @@ pub fn load_content_pack(path: &Path) -> io::Result<ContentPack> {
 /// 加载并安装运行时内容包与其全局资产字节；加载/校验失败时保持原已安装状态不变。
 ///
 /// 安装顺序：先安装内容包（校验与运行时锁竞态失败都会在此返回，此时尚未写资产表），
-/// 再以不会失败的写锁替换写入全局资产字节（锁中毒会恢复内部值），因此不会出现
-/// 「pack 已换、资产仍是旧的」的半安装状态。
+/// 再以不会失败的写锁替换写入全局资产字节（锁中毒会恢复内部值）。运行时只在启动时
+/// 单次安装，不支持并发安装/热切换；并发读者可能短暂观察到新 pack 与旧资产的中间态。
 pub fn install_content_pack_from_path(path: &Path) -> io::Result<ContentPack> {
     let (pack, assets) = load_bundle(path)?;
     install_content_pack(pack.clone()).map_err(|e| invalid(format!("安装内容包 {} 失败: {e}", path.display())))?;
@@ -261,6 +261,7 @@ mod tests {
     fn failed_install_preserves_previous_pack_and_assets() {
         use crate::content_assets::{clear_content_assets, installed_content_assets};
         use game_core::content::runtime::{clear_content_pack, installed_content_pack};
+        let _guard = crate::TEST_CONTENT_LOCK.lock().unwrap_or_else(|p| p.into_inner());
 
         let good_dir = temp_dir("atomic-good");
         let bad_dir = temp_dir("atomic-bad");
@@ -296,6 +297,9 @@ mod tests {
         );
         clear_content_pack();
         clear_content_assets();
+        // 恢复真实测试内容包，避免影响同进程并行测试的全局状态。
+        let bundle = game_data::test_support::ensure_test_content_bundle().expect("恢复测试内容包");
+        install_content_pack_from_path(&bundle).expect("恢复测试内容包安装");
         let _ = fs::remove_dir_all(&good_dir);
         let _ = fs::remove_dir_all(&bad_dir);
     }

@@ -57,10 +57,20 @@ pub fn ensure_content_pack() -> io::Result<()> {
         }
     }
     if game_core::content::is_content_pack_installed() {
-        if let Some(assets) = game_app::installed_content_assets() {
-            let _ = game_render_nes::install_content_assets(&assets);
+        let assets = game_app::installed_content_assets().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "game-contract 内容包资产未安装：内容包加载未完成或失败",
+            )
+        })?;
+        if game_render_nes::install_content_assets(&assets) {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "game-contract 内容包缺少或损坏 NES 图形/投影资产（id0、id1..=18）",
+            ))
         }
-        Ok(())
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,

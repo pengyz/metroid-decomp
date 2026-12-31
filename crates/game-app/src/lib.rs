@@ -15,11 +15,16 @@ pub mod view;
 pub use content::{install_content_pack_from_path, load_content_bundle, load_content_pack};
 pub use content_assets::{clear_content_assets, installed_content_assets};
 
+/// 单元测试用：序列化会改动全局内容包/资产状态的测试（仅 `cfg(test)`）。
+#[cfg(test)]
+pub(crate) static TEST_CONTENT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// 单元测试用：保证内容包已安装（经 `game-data` 测试夹具缓存；仅 `cfg(test)`）。
 #[cfg(test)]
 pub(crate) fn ensure_test_content_pack() {
     use std::sync::OnceLock;
     static INIT: OnceLock<()> = OnceLock::new();
+    let _guard = TEST_CONTENT_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     INIT.get_or_init(|| {
         if game_core::content::is_content_pack_installed() {
             return;

@@ -2,7 +2,9 @@
 //!
 //! 迁移期保留 `game-data::assets` 回退（仅当内容资产未安装时），以便单测与
 //! 过渡期调用方继续工作；产品/契约组合根在安装内容包后调用
-//! [`install_content_assets`] 把内容资产注入 NES 后端。
+//! [`install_content_assets`] 把内容资产注入 NES 后端，并必须检查其返回值：
+//! 安装失败（资产缺失/损坏）时不回退 legacy 资产，组合根应拒绝启动。
+//! 首次安装生效；运行时不支持切换内容包（进程内只安装一次）。
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -18,8 +20,19 @@ const GFX_INFO_LEN: usize = 29 * 7;
 const PALETTE_ENTRY_COUNT: usize = 159;
 const INTRO_STARS_LEN: usize = 160;
 const INTRO_STAR_PALETTES_LEN: usize = 80;
+const SPRITE_DATA_MIN_LEN: usize = 0x016D + 32;
+const EMPTY_ENEMY: EnemySprites = EnemySprites {
+    anim: &[],
+    fptr: &[],
+    pptr: &[],
+    frames: &[],
+    places: &[],
+    foffs: &[],
+    poffs: &[],
+};
 
-/// 内容包中的 NES 后端资产（一次性泄漏以提供 `'static` 切片，供既有切片 API 使用）。
+/// 内容包中的 NES 后端资产（校验全部通过后一次性泄漏以提供 `'static` 切片，
+/// 供既有切片 API 使用；安装成功后不可卸载）。
 pub struct NesContentAssets {
     gfx_data: Vec<u8>,
     gfx_info: Vec<u8>,
@@ -50,33 +63,17 @@ impl NesContentAssets {
             return None;
         }
         let sprite_data = assets.get(&NES_SPRITES_ASSET_ID)?.clone();
-        if sprite_data.len() <= 0x016D + 2 {
+        if sprite_data.len() < SPRITE_DATA_MIN_LEN {
             return None;
         }
-        let mut enemy = [EnemySprites {
-            anim: &[],
-            fptr: &[],
-            pptr: &[],
-            frames: &[],
-            places: &[],
-            foffs: &[],
-            poffs: &[],
-        }; 5];
-        for (area, slot) in enemy.iter_mut().enumerate() {
+        let mut enemy_blobs: Vec<&[u8]> = Vec::with_capacity(5);
+        let mut enemy_sections = Vec::with_capacity(5);
+        for area in 0..5usize {
             let id = NES_ENEMY_SPRITES_ASSET_ID_BASE + area as u16;
-            let blob = assets.get(&id)?.clone().into_boxed_slice();
-            let blob: &'static [u8] = Box::leak(blob);
+            let blob = assets.get(&id)?.as_slice();
             let sections = game_data::pack::en_spr_sections(blob)?;
-            let cut = |i: usize| -> &'static [u8] { &blob[sections[i].0..sections[i].0 + sections[i].1] };
-            *slot = EnemySprites {
-                anim: cut(0),
-                fptr: cut(1),
-                pptr: cut(2),
-                frames: cut(3),
-                places: cut(4),
-                foffs: cut(5),
-                poffs: cut(6),
-            };
+            enemy_blobs.push(blob);
+            enemy_sections.push(sections);
         }
         let pal_data = assets.get(&NES_PAL_DATA_ASSET_ID)?.clone();
         let pal_offs = assets.get(&NES_PAL_OFFS_ASSET_ID)?.clone();
@@ -103,6 +100,22 @@ impl NesContentAssets {
         {
             return None;
         }
+        // 全部校验通过后才泄漏敌精灵 blob，失败路径不泄漏内存。
+        let mut enemy = [EMPTY_ENEMY; 5];
+        for area in 0..5usize {
+            let blob: &'static [u8] = Box::leak(enemy_blobs[area].to_vec().into_boxed_slice());
+            let sections = enemy_sections[area];
+            let cut = |i: usize| -> &'static [u8] { &blob[sections[i].0..sections[i].0 + sections[i].1] };
+            enemy[area] = EnemySprites {
+                anim: cut(0),
+                fptr: cut(1),
+                pptr: cut(2),
+                frames: cut(3),
+                places: cut(4),
+                foffs: cut(5),
+                poffs: cut(6),
+            };
+        }
         Some(Self {
             gfx_data,
             gfx_info,
@@ -120,12 +133,21 @@ impl NesContentAssets {
 
 static CONTENT_ASSETS: OnceLock<&'static NesContentAssets> = OnceLock::new();
 
-/// 安装内容包全局资产供 NES 后端使用；读取/校验失败不改动已有安装。
+/// 安装内容包全局资产供 NES 后端使用；首次成功安装后生效。
+///
+/// 重复调用在已安装后直接返回 `true` 且不重建/不泄漏；资产缺失或校验失败返回
+/// `false` 且不改动已有安装（也不会回退到 game-data 资产）。
 pub fn install_content_assets(assets: &BTreeMap<u16, Vec<u8>>) -> bool {
+    if CONTENT_ASSETS.get().is_some() {
+        return true;
+    }
     let Some(built) = NesContentAssets::from_content_assets(assets) else {
         return false;
     };
-    CONTENT_ASSETS.set(Box::leak(Box::new(built))).is_ok()
+    match CONTENT_ASSETS.set(Box::leak(Box::new(built))) {
+        Ok(()) => true,
+        Err(_) => true,
+    }
 }
 
 fn content() -> Option<&'static NesContentAssets> {
@@ -198,9 +220,7 @@ pub fn sprite_data() -> &'static [u8] {
 pub fn enemy_sprites(area: u8) -> EnemySprites {
     if let Some(c) = content() {
         let a = usize::from(area & 0x0F);
-        if a < 5 {
-            return c.enemy_sprites[a];
-        }
+        return if a < 5 { c.enemy_sprites[a] } else { EMPTY_ENEMY };
     }
     game_data::assets::enemy_sprites(area)
 }
@@ -339,8 +359,11 @@ mod tests {
         let mut bad_offs = assets.clone();
         bad_offs.insert(NES_PAL_OFFS_ASSET_ID, vec![0u8; 16]);
         assert!(NesContentAssets::from_content_assets(&bad_offs).is_none());
-        let mut bad_stars = assets;
+        let mut bad_stars = assets.clone();
         bad_stars.insert(NES_INTRO_STARS_DATA_ASSET_ID, vec![0u8; 8]);
         assert!(NesContentAssets::from_content_assets(&bad_stars).is_none());
+        let mut bad_sprites = assets;
+        bad_sprites.insert(NES_SPRITES_ASSET_ID, vec![0u8; SPRITE_DATA_MIN_LEN - 1]);
+        assert!(NesContentAssets::from_content_assets(&bad_sprites).is_none());
     }
 }

@@ -4,7 +4,8 @@
 //!       `game-pc --headless [--content PATH] [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
-//!       `--content` 为必填（旧 game-data 资产回退已随 Task 6 删除）。
+//!       `--content` 为必填；内容包资产是产品入口的 NES 图形/投影资产来源（game-render-nes
+//!       内部仍保留未安装时的 game-data 测试/过渡回退）。
 //!
 //! 本入口不接受旧 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
 //! --lag-oracle/--room-draw-mode/--shot-* 等；旧 game-oracle 宿主已随 Task 8 退役）；
@@ -31,10 +32,11 @@ const DEFAULT_FPS: u32 = 60;
 const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 
 fn usage() -> &'static str {
-    "用法: game-pc [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
+    "用法: game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
      \x20     [--viewport 256x224|384x224 | --widescreen]\n\
-     \x20     game-pc --headless [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]\n\
-     \x20     game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
+     \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]\n\
+     \x20     game-pc --headless --index-face DIR --content PATH [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
+     --content PATH 必填：加载 dev bundle 目录或 release .pak（内容包及其 NES 图形/投影资产）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
@@ -72,6 +74,7 @@ fn area_renderer(area: u8) -> io::Result<ModernRenderer> {
 }
 
 fn create_session() -> io::Result<SimSession> {
+    install_nes_content_assets()?;
     let renderer = area_renderer(0)?;
     SimSession::new(
         Box::new(renderer),
@@ -86,15 +89,22 @@ fn create_session() -> io::Result<SimSession> {
     })
 }
 
-fn install_nes_content_assets() {
-    if let Some(assets) = game_app::installed_content_assets() {
-        let _ = game_render_nes::install_content_assets(&assets);
+fn install_nes_content_assets() -> io::Result<()> {
+    let assets = game_app::installed_content_assets()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "内容包资产未安装"))?;
+    if game_render_nes::install_content_assets(&assets) {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "内容包缺少或损坏 NES 图形/投影资产（id0、id1..=18）",
+        ))
     }
 }
 
 /// `--index-face` 诊断专用：NES 调色板索引面仍由保真后端提供。
 fn create_session_nes() -> io::Result<SimSession> {
-    install_nes_content_assets();
+    install_nes_content_assets()?;
     let renderer = NesRenderer::new()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "NES 诊断渲染器初始化失败（资产未就绪）"))?;
     SimSession::new(
@@ -634,7 +644,10 @@ fn main() {
     if let Some(path) = &args.content {
         match game_app::install_content_pack_from_path(path) {
             Ok(pack) => {
-                install_nes_content_assets();
+                if let Err(e) = install_nes_content_assets() {
+                    eprintln!("game-pc: {e}");
+                    std::process::exit(1);
+                }
                 println!(
                     "game-pc: 已安装内容包 {} (rooms={}, schema={})",
                     path.display(),

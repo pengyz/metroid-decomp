@@ -546,13 +546,13 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
             ),
             (
                 NES_INTRO_SCREEN_ASSET_ID,
-                "nes.vram_intro",
+                "nes.intro_screen",
                 AssetKind::Other,
                 assets::vram_intro(),
             ),
             (
                 NES_START_SCREEN_ASSET_ID,
-                "nes.vram_start_continue",
+                "nes.start_screen",
                 AssetKind::Other,
                 assets::vram_start_continue(),
             ),

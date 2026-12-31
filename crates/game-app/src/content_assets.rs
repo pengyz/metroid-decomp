@@ -33,14 +33,13 @@ fn invalid(msg: String) -> io::Error {
 /// 当前进程已安装内容包的全局资产字节（未安装时 `None`）。
 #[must_use]
 pub fn installed_content_assets() -> Option<ContentAssets> {
-    store().read().ok().and_then(|guard| guard.clone())
+    store().read().unwrap_or_else(|p| p.into_inner()).clone()
 }
 
 /// 清除已安装的资产字节（测试/重新安装前使用）。
 pub fn clear_content_assets() {
-    if let Ok(mut guard) = store().write() {
-        *guard = None;
-    }
+    let mut guard = store().write().unwrap_or_else(|p| p.into_inner());
+    *guard = None;
 }
 
 fn install_assets(assets: BTreeMap<u16, Vec<u8>>) {

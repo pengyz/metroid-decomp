@@ -238,13 +238,13 @@ pub fn convert_from_assets() -> Result<(ContentPack, ConversionReport), String> 
         ),
         (
             game_core::content::NES_INTRO_SCREEN_ASSET_ID,
-            "nes.vram_intro",
+            "nes.intro_screen",
             AssetKind::Other,
             assets::vram_intro(),
         ),
         (
             game_core::content::NES_START_SCREEN_ASSET_ID,
-            "nes.vram_start_continue",
+            "nes.start_screen",
             AssetKind::Other,
             assets::vram_start_continue(),
         ),
