@@ -2,7 +2,7 @@ use super::*;
 use crate::ui::SaveFeedbackKind;
 use crate::view::screen_kind;
 use game_core::player::Player;
-use game_core::sound::ToneWrite;
+use game_core::sound::{AudioEvent, ToneWrite};
 use game_core::InGamePhase;
 use game_core::{
     check_slot, AbilitySet, AreaId, DiagonalAim, Facing, ItemId, ItemKind, ModernAim, ModernInput, ModernPose,
@@ -20,6 +20,20 @@ struct StubAudio;
 
 impl AudioRenderer for StubAudio {
     fn write_tone(&mut self, _write: ToneWrite) {}
+
+    fn render_frame(&mut self, _out: &mut Vec<i16>) {}
+}
+
+struct RecordingAudio {
+    events: Rc<RefCell<Vec<AudioEvent>>>,
+}
+
+impl AudioRenderer for RecordingAudio {
+    fn write_tone(&mut self, _write: ToneWrite) {}
+
+    fn write_event(&mut self, event: &AudioEvent) {
+        self.events.borrow_mut().push(*event);
+    }
 
     fn render_frame(&mut self, _out: &mut Vec<i16>) {}
 }
@@ -985,4 +999,26 @@ fn session_phase1_script_drives_modern_crouch_and_air_aim() {
     assert_eq!(player.action, PlayerAction::Standing);
     assert_eq!(player.modern_crouch_timer, 0);
     assert_ne!(player.action, PlayerAction::Rolling);
+
+    #[test]
+    fn session_forwards_audio_events_to_renderer() {
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let mut session = SimSession::new(
+            Box::new(RecordingRenderer {
+                seen: Rc::new(RefCell::new(None)),
+            }),
+            Box::new(StubProjection),
+            Box::new(RecordingAudio { events: events.clone() }),
+        )
+        .expect("测试内容包应可加载");
+        session.sim_mut().submit_sound(game_core::sound::SoundRequest::SfxInit {
+            channel: game_core::sound::SfxChannel::Lead1,
+            id: game_core::sound::SfxId::Door,
+        });
+        let _ = session.step(&InputFrame::default());
+        assert!(events.borrow().contains(&AudioEvent::SfxInit {
+            channel: game_core::sound::SfxChannel::Lead1,
+            id: game_core::sound::SfxId::Door,
+        }));
+    }
 }

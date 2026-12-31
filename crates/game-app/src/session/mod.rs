@@ -113,6 +113,9 @@ impl SimSession {
         self.last_sound_writes.clear();
         if let Some(frame) = self.sim.take_sound_frame() {
             self.last_sound_writes = frame.writes.clone();
+            for event in &frame.events {
+                self.audio.write_event(event);
+            }
             for write in frame.writes {
                 self.audio.write_tone(write);
             }

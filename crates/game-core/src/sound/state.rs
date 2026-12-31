@@ -1,6 +1,6 @@
 //! Semantic state for the game sound scheduler.
 
-use crate::sound::{MusicId, SfxChannel, SfxId, ToneWrite};
+use crate::sound::{AudioEvent, MusicId, SfxChannel, SfxId, ToneWrite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SfxState {
@@ -72,6 +72,8 @@ pub struct SoundEngine {
     pub wave_change_high: u8,
     pub wave_divisor: u8,
     pub wave_remainder: u8,
+    /// 引擎接受但尚未随 `tick` 发出的事件队列。
+    pub pending_events: Vec<AudioEvent>,
 }
 
 impl Default for SoundEngine {
@@ -104,6 +106,7 @@ impl Default for SoundEngine {
             wave_change_high: 0,
             wave_divisor: 0,
             wave_remainder: 0,
+            pending_events: Vec::new(),
         }
     }
 }

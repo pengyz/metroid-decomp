@@ -7,7 +7,7 @@
 use crate::sound::music;
 use crate::sound::sfx::{length_for_id, request_slot};
 use crate::sound::state::{bit_value, clear_sounds, tone_for_channel, SfxState, SoundEngine};
-use crate::sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
+use crate::sound::{AudioEvent, MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 use game_data::assets;
 
 #[derive(Debug, Clone, Default)]
@@ -44,7 +44,10 @@ fn record(id: SfxId) -> [u8; 4] {
 impl SoundEngine {
     pub fn submit(&mut self, request: SoundRequest) {
         match request {
-            SoundRequest::Silence(value) => self.silence = value,
+            SoundRequest::Silence(value) => {
+                self.silence = value;
+                self.pending_events.push(AudioEvent::Silence(value));
+            }
             SoundRequest::Pause(value) => {
                 if value {
                     if !self.pause_active {
@@ -56,11 +59,13 @@ impl SoundEngine {
                     self.pause_active = false;
                     self.sfx_paused = false;
                 }
+                self.pending_events.push(AudioEvent::Pause(value));
             }
-            SoundRequest::SfxInit { channel: _, id } => {
+            SoundRequest::SfxInit { channel, id } => {
                 if id == SfxId::GamePaused {
                     return;
                 }
+                self.pending_events.push(AudioEvent::SfxInit { channel, id });
                 let (target, bit) = request_slot(id);
                 let slot = bit as usize;
                 self.slot_ids[target.index() as usize][slot] = Some(id);
@@ -71,7 +76,8 @@ impl SoundEngine {
                     SfxChannel::Multi | SfxChannel::Lead2 => self.multi_init |= bit_value(bit),
                 }
             }
-            SoundRequest::SfxContinue { channel: _, id } => {
+            SoundRequest::SfxContinue { channel, id } => {
+                self.pending_events.push(AudioEvent::SfxContinue { channel, id });
                 let (target, bit) = request_slot(id);
                 let ct = target.index() as usize;
                 if ct < self.sfx.len() {
@@ -79,6 +85,7 @@ impl SoundEngine {
                 }
             }
             SoundRequest::MusicInit(id) => {
+                self.pending_events.push(AudioEvent::MusicInit(id));
                 if id.index() < 8 {
                     self.music_init_flags |= bit_value(7 - id.index());
                 } else {
@@ -86,6 +93,7 @@ impl SoundEngine {
                 }
             }
             SoundRequest::MusicContinue(id) => {
+                self.pending_events.push(AudioEvent::MusicContinue(id));
                 if self.music.id == Some(id) && self.music_cont_flags != 0 {
                     // Already playing: keep the continuing flags.
                 } else if id.index() < 8 {
@@ -95,6 +103,7 @@ impl SoundEngine {
                 }
             }
             SoundRequest::MusicLoop => {
+                self.pending_events.push(AudioEvent::MusicLoop);
                 if self.music_cont_flags != 0 {
                     self.music_loop_flags = self.music_cont_flags;
                 }
@@ -138,6 +147,7 @@ impl SoundEngine {
 
     pub fn tick(&mut self, _frame_count: u8) -> SoundFrame {
         let mut writes = vec![ToneWrite::FrameCounter(self.frame_counter)];
+        let mut events = std::mem::take(&mut self.pending_events);
         self.music_frame_started = None;
 
         if self.silence {
@@ -148,6 +158,7 @@ impl SoundEngine {
                 writes,
                 sfx_used: self.used_triplet(),
                 music_started: None,
+                events,
             };
         }
 
@@ -167,6 +178,7 @@ impl SoundEngine {
                 writes,
                 sfx_used: self.used_triplet(),
                 music_started: None,
+                events,
             };
         }
 
@@ -180,10 +192,14 @@ impl SoundEngine {
 
         self.clear_init_flags();
         let music_started = self.music_frame_started;
+        if let Some(id) = music_started {
+            events.push(AudioEvent::MusicStarted(id));
+        }
         SoundFrame {
             writes,
             sfx_used: self.used_triplet(),
             music_started,
+            events,
         }
     }
 
@@ -1532,5 +1548,69 @@ mod tests {
         }
         assert!(saw_volume);
         assert!(ended);
+    }
+
+    #[test]
+    fn tick_reports_high_level_audio_events_and_keeps_tone_writes() {
+        let mut engine = SoundEngine::new();
+        engine.submit(SoundRequest::MusicInit(MusicId::Brinstar));
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::WaveBeam,
+        });
+        engine.submit(SoundRequest::Silence(true));
+        let out = engine.tick(0);
+        assert_eq!(
+            out.events,
+            vec![
+                AudioEvent::MusicInit(MusicId::Brinstar),
+                AudioEvent::SfxInit {
+                    channel: SfxChannel::Lead1,
+                    id: SfxId::WaveBeam
+                },
+                AudioEvent::Silence(true),
+            ]
+        );
+        // NES 写流保持原有 silence 清理行为：帧计数器 + 清除各通道。
+        assert_eq!(
+            out.writes,
+            vec![
+                ToneWrite::FrameCounter(192),
+                ToneWrite::Lead1Control(16),
+                ToneWrite::Lead2Control(16),
+                ToneWrite::PercussionControl(16),
+                ToneWrite::WaveLinear(0),
+                ToneWrite::DirectLoad(0),
+            ]
+        );
+        assert_eq!(out.music_started, None);
+        assert!(engine.tick(0).events.is_empty(), "事件只应随接受它的那一帧发出");
+    }
+
+    #[test]
+    fn music_start_is_emitted_after_requested_events() {
+        let mut engine = SoundEngine::new();
+        engine.submit(SoundRequest::MusicInit(MusicId::Brinstar));
+        let out = engine.tick(0);
+        assert_eq!(out.music_started, Some(MusicId::Brinstar));
+        assert_eq!(
+            out.events,
+            vec![
+                AudioEvent::MusicInit(MusicId::Brinstar),
+                AudioEvent::MusicStarted(MusicId::Brinstar),
+            ]
+        );
+    }
+
+    #[test]
+    fn ignored_pause_sfx_request_is_not_reported_as_event() {
+        let mut engine = SoundEngine::new();
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::GamePaused,
+        });
+        let out = engine.tick(0);
+        assert!(out.events.is_empty());
+        assert_eq!(out.music_started, None);
     }
 }

@@ -105,3 +105,5 @@
 - 新增抽象必须立刻有生产消费者与测试；没有消费者的“现代化模型类型”不落地。
 - 改动后跑：`cargo test --workspace --locked`、`python3 tools/contract/run.py check`、`python3 gates/cli.py check`；
   每轮提交后独立 verifier 对抗复核 pass 才算完成。
+
+- 现代音频事件层（2027-01-01 路线图切片 14）：`game-core::sound` 新增 `AudioEvent`（Silence/Pause/SfxInit/SfxContinue/MusicInit/MusicContinue/MusicLoop/MusicStarted），`SoundFrame` 新增 `events: Vec<AudioEvent>`；`SoundEngine::submit` 记录被接受的请求事件，`tick` 随该帧 `SoundFrame` 发出并在音乐实际启动时追加 `MusicStarted`（忽略的 `SfxInit(GamePaused)` 不发事件），既有 `ToneWrite` 输出不变；`AudioRenderer` 新增默认空实现 `write_event(&mut self, &AudioEvent)`，`game-app` session 在消费 `SoundFrame` 时把事件转发给音频后端；测试覆盖事件顺序/单帧发出/音乐启动追加/忽略请求与 session 转发。NES APU 仍消费 `ToneWrite`，通用现代音频后端仍为后续切片。

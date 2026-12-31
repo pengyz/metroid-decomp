@@ -8,4 +8,4 @@ mod types;
 
 pub use engine::{highest_bit, EngineOutput};
 pub use state::{MusicBlock, MusicState, SfxState, SoundEngine};
-pub use types::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
+pub use types::{AudioEvent, MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};

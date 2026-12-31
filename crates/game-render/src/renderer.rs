@@ -1,6 +1,6 @@
 //! 渲染/音频后端契约与可见视口裁剪。
 
-use game_core::sound::ToneWrite;
+use game_core::sound::{AudioEvent, ToneWrite};
 use game_core::viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT};
 
 use crate::scene::{Frame, Scene};
@@ -70,6 +70,8 @@ pub trait AudioRenderer {
     fn start(&mut self) {}
     /// 消费一条语义音频写入。
     fn write_tone(&mut self, write: ToneWrite);
+    /// 消费一条高层音频事件（默认忽略；现代后端可按事件驱动音频）。
+    fn write_event(&mut self, _event: &AudioEvent) {}
     /// 推进一个 NTSC 帧并追加 PCM 采样（44.1 kHz 单声道 i16）。
     fn render_frame(&mut self, out: &mut Vec<i16>);
 }

@@ -204,6 +204,21 @@ pub struct SoundFrame {
     pub writes: Vec<ToneWrite>,
     pub sfx_used: [u8; 3],
     pub music_started: Option<MusicId>,
+    /// 本帧内被引擎接受的高层音频事件（现代后端可直接消费）。
+    pub events: Vec<AudioEvent>,
+}
+
+/// 高层音频事件：与 NES APU 写流解耦的语义流。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioEvent {
+    Silence(bool),
+    Pause(bool),
+    SfxInit { channel: SfxChannel, id: SfxId },
+    SfxContinue { channel: SfxChannel, id: SfxId },
+    MusicInit(MusicId),
+    MusicContinue(MusicId),
+    MusicLoop,
+    MusicStarted(MusicId),
 }
 
 /// 调用方提交给声音引擎的语义请求。
@@ -265,6 +280,7 @@ mod tests {
             ],
             sfx_used: [1, 0, 0],
             music_started: Some(MusicId::Brinstar),
+            events: vec![AudioEvent::MusicInit(MusicId::Brinstar)],
         };
         let b = a.clone();
         assert_eq!(a, b);
