@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use game_app::{clear_content_assets, install_content_pack_from_path, installed_content_assets};
-use game_core::content::pack_format::{encode_pack, AssetIndex, AssetIndexEntry, Blob, PACK_FORMAT_VERSION};
+use game_core::content::pack_format::{AssetIndex, AssetIndexEntry, Blob, PACK_FORMAT_VERSION};
 use game_core::content::runtime::{clear_content_pack, installed_content_pack};
 use game_core::content::{
     AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, RoomCellRef, RoomDefinition, RoomGraph,

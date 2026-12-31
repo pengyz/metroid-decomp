@@ -1,7 +1,7 @@
 //! game-pc —— 现代（Stage B）产品入口：窗口或 headless 运行现代内核。
 //!
-//! 用法：`game-pc [--content PATH] [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]`
-//!       `game-pc --headless [--content PATH] [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
+//! 用法：`game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]`
+//!       `game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
 //!       `--content` 为必填；内容包资产是产品入口的 NES 图形/投影资产来源（game-render-nes
@@ -694,8 +694,12 @@ fn main() {
 mod tests {
     use super::*;
 
+    /// 安装 API 只支持启动时单线程调用；同进程测试串行化全局安装。
+    static TEST_INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn default_session_uses_modern_renderer_and_nes_diagnostic_exposes_index_face() {
+        let _guard = TEST_INSTALL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
         game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
         let mut modern = create_session().expect("modern session");
@@ -756,6 +760,7 @@ mod tests {
 
     #[test]
     fn corrupt_save_file_is_rejected_without_changing_session() {
+        let _guard = TEST_INSTALL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let bundle = game_data::test_support::ensure_test_content_bundle().expect("准备测试内容包失败");
         game_app::install_content_pack_from_path(&bundle).expect("安装测试内容包失败");
         let mut session = create_session().expect("创建会话失败");

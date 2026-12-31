@@ -141,6 +141,9 @@ static CONTENT_ASSETS: OnceLock<&'static NesContentAssets> = OnceLock::new();
 /// `false` 且不改动已有安装。安装失败时本模块不自行回退 legacy，但若调用方忽略
 /// 返回值，后续资产读取仍会按「未安装」走 `game-data` 回退；组合根必须检查返回值
 /// 并拒绝启动。只支持启动时单线程调用（并发安装不受支持）。
+///
+/// 调用方必须先经 `game-app` 内容包加载器校验资产表（长度/sha256/checksum）；
+/// 本函数只校验 NES 结构，不验证 checksum/sha256 与 ContentPack 的绑定。
 pub fn install_content_assets(assets: &BTreeMap<u16, Vec<u8>>) -> bool {
     if CONTENT_ASSETS.get().is_some() {
         return true;
