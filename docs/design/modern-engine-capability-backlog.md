@@ -35,6 +35,8 @@
 | **P0-4 已有基础**：`SaveSnapshotV4`（【2026-12-31 更正】原记 `SaveSnapshotV3`；现 schema 为 V4，`crates/game-core/src/save.rs`，v1–v3 读入迁移；初版 `SaveSnapshotV1`，含 PlayerSnapshot/进度/道具历史/相机/小地图位图）、`SaveStorage` trait、CRC/校验、`Sim::restore_snapshot`；仍需：迁移/版本升级、多槽管理 UI、完整世界持久项 | **存档/读档**：扩展 schema 与迁移、UI 入口、更多持久项 |
 | `game-contract` 面向 NES 场景 | **确定性重放与回放框架**：输入日志、快照回放、新内容可复算测试 |
 
+- **2027-01-01 切片 19 已落地（部分）**：`game-core::modern_input` 新增 `EdgeDecoder`（`InputEdges{held, pressed, released}`，与 NES `InputDecoder` 的 B 位屏蔽/连发语义分离）与 `InputBuffer`（默认 6 帧窗口，`record/age/is_buffered/consume/clear`，按住不重复记录）；设备/按键映射仍由 `game-shell-pc::input_config` 提供；charge 与玩家/UI 消费接入待后续切片。
+
 ## 3. 呈现与交互（UI）层
 
 | 现状 | 需要增加 |
