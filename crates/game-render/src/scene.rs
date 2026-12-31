@@ -50,7 +50,9 @@ pub struct ColorRect {
 
 /// 视口像素坐标系下的文本叠加层图元（现代 UI 文本；NES 诊断后端忽略）。
 /// 文本按 5×7 位图字体逐字符绘制，`x`/`y` 为左上角，`scale` 为整数缩放倍数
-/// （0 与 1 均按 1 绘制），支持 `\n` 换行；坐标相对可见视口。
+/// （0 与 1 均按 1 绘制）；支持 `\n` 换行（`x` 复位、`y` 前进 8*scale）、`\r` 忽略、
+/// `\t` 前进 4 个字符宽度（24*scale 像素）；小写映射为大写，未知/非 ASCII 字符
+/// 留空但前进 6*scale 像素；坐标相对可见视口（绘制时叠加 `y_base`）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TextOverlay {
     pub x: i32,

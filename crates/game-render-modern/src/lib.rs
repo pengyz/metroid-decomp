@@ -922,13 +922,15 @@ mod tests {
         s.overlays.push(Overlay::Text(TextOverlay {
             x: 0,
             y: 0,
-            text: "a~".to_string(),
+            text: "a~B".to_string(),
             color: Rgb { r: 1, g: 2, b: 3 },
             scale: 1,
         }));
         let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
-        // 小写 'a' 按 'A' 绘制；未知 '~' 留空但前进 6 列。
+        // 小写 'a' 按 'A' 绘制；未知 '~' 留空但前进 6 列；'B' 从 x=12 开始。
         assert_eq!(pixel(&frame, 1, 8), [1, 2, 3]);
+        assert_eq!(pixel(&frame, 7, 8), [10, 20, 30]);
+        assert_eq!(pixel(&frame, 12, 8), [1, 2, 3]);
     }
 
     #[test]
