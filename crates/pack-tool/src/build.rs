@@ -1320,10 +1320,32 @@ mod tests {
         write_json_file(&content.join("manifest.json"), &manifest).unwrap();
         build_and_write(&content, None, "dev", &out, None).expect("带 PNG 签名的非 .png Image 应通过");
 
+        // 非 .png 扩展名但带 PNG 签名的无效 Tileset PNG 仍必须走校验并失败
+        // （若删除 bytes.starts_with(PNG_SIGNATURE) 条件，此用例会误通过）
+        fs::write(content.join("assets/bad.bin"), png_bytes(7, 8)).unwrap();
+        manifest.assets.push(AssetDeclaration {
+            id: 1005,
+            name: "project.tileset.1005".to_string(),
+            kind: AssetKind::Tileset,
+            path: "assets/bad.bin".to_string(),
+            source: Some("test".to_string()),
+            license: Some("CC0".to_string()),
+            attribution: None,
+        });
+        write_json_file(&content.join("manifest.json"), &manifest).unwrap();
+        let err = build_and_write(&content, None, "dev", &out, None).unwrap_err();
+        assert!(err.contains("8 的倍数"), "unexpected: {err}");
+
         // 直接校验畸形头部：短字节、IHDR 长度/类型错误、高度 0
         assert!(validate_project_png(1001, AssetKind::Tileset, b"short")
             .unwrap_err()
             .contains("不是有效 PNG"));
+        // 长度 ≥ 24 但签名错误：证明签名比较本身有效，而不只命中长度检查
+        let mut bad_signature = png_bytes(8, 8);
+        bad_signature[..8].copy_from_slice(b"NOTPNG!!");
+        assert!(validate_project_png(1001, AssetKind::Tileset, &bad_signature)
+            .unwrap_err()
+            .contains("不是有效 PNG（签名或长度不符）"));
         let mut bad_ihdr_len = png_bytes(8, 8);
         bad_ihdr_len[8..12].copy_from_slice(&12u32.to_be_bytes());
         assert!(validate_project_png(1001, AssetKind::Tileset, &bad_ihdr_len)
