@@ -22,6 +22,26 @@ pub use input_config::{
 /// 共享窗体（视频/输入两面共用 minifb::Window——Rc<RefCell> 借用安全面）。
 type SharedWindow = Rc<RefCell<minifb::Window>>;
 
+/// PC 窗口显示选项（现代窗口能力）：无边框与置顶。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PcWindowOptions {
+    /// 无系统标题栏/边框。
+    pub borderless: bool,
+    /// 窗口保持在其它窗口之上。
+    pub topmost: bool,
+}
+
+impl PcWindowOptions {
+    fn to_minifb(self) -> minifb::WindowOptions {
+        minifb::WindowOptions {
+            resize: true,
+            borderless: self.borderless,
+            topmost: self.topmost,
+            ..Default::default()
+        }
+    }
+}
+
 /// PC 视频面（RGB888→ARGB 呈现）。
 pub struct PcVideo {
     /// #536：仅当帧内容变化才转换+提交（默认 false = 旧行为）。
@@ -348,22 +368,26 @@ impl PcShell {
 
     /// 开壳并指定可见窗口逻辑尺寸（width×height 像素，窗口为 `width*scale`×`height*scale`）。
     pub fn with_frame_size(title: &str, scale: usize, fps: u32, width: usize, height: usize) -> std::io::Result<Self> {
+        Self::with_frame_options(title, scale, fps, width, height, PcWindowOptions::default())
+    }
+
+    /// 开壳并指定窗口显示选项（无边框/置顶；窗口仍允许 resize）。
+    pub fn with_frame_options(
+        title: &str,
+        scale: usize,
+        fps: u32,
+        width: usize,
+        height: usize,
+        options: PcWindowOptions,
+    ) -> std::io::Result<Self> {
         if width == 0 || height == 0 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "可见窗口逻辑尺寸不能为 0",
             ));
         }
-        let window = minifb::Window::new(
-            title,
-            width * scale,
-            height * scale,
-            minifb::WindowOptions {
-                resize: true,
-                ..Default::default()
-            },
-        )
-        .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let window = minifb::Window::new(title, width * scale, height * scale, options.to_minifb())
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
         let shared: SharedWindow = Rc::new(RefCell::new(window));
         Ok(Self {
             video: PcVideo {
@@ -412,6 +436,22 @@ mod frame_size_tests {
     fn with_frame_size_rejects_zero_dimensions() {
         assert!(PcShell::with_frame_size("x", 1, 60, 0, 224).is_err());
         assert!(PcShell::with_frame_size("x", 1, 60, 384, 0).is_err());
+    }
+
+    #[test]
+    fn window_options_apply_borderless_and_topmost_and_keep_resize() {
+        let opts = PcWindowOptions {
+            borderless: true,
+            topmost: true,
+        }
+        .to_minifb();
+        assert!(opts.resize);
+        assert!(opts.borderless);
+        assert!(opts.topmost);
+        let defaults = PcWindowOptions::default().to_minifb();
+        assert!(defaults.resize);
+        assert!(!defaults.borderless);
+        assert!(!defaults.topmost);
     }
 
     #[test]

@@ -30,6 +30,8 @@ fn help_prints_usage_and_exits_zero() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("game-pc"));
     assert!(text.contains("--headless"));
+    assert!(text.contains("--borderless"));
+    assert!(text.contains("--topmost"));
     assert!(text.contains("不支持 legacy 参数"));
 }
 
@@ -106,6 +108,19 @@ fn headless_script_routes_p1_and_p2() {
     // 此处锁定 game-pc CLI 接受 P1+P2 脚本且不吞掉脚本参数。
     assert!(String::from_utf8_lossy(&out2.stdout).contains("script.txt"));
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn borderless_and_topmost_are_window_only() {
+    for flag in ["--borderless", "--topmost"] {
+        let out = run(&["--headless", flag]);
+        assert_eq!(out.status.code(), Some(2), "flag={flag}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("仅支持窗口模式"),
+            "stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }
 
 #[test]

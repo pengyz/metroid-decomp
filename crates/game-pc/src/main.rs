@@ -1,6 +1,6 @@
 //! game-pc —— 现代（Stage B）产品入口：窗口或 headless 运行现代内核。
 //!
-//! 用法：`game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]`
+//! 用法：`game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE] [--borderless] [--topmost]`
 //!       `game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
@@ -24,7 +24,7 @@ use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
 use game_render_modern::{install_content_assets, ModernRenderer, ModernSceneProjection};
 use game_render_nes::present::NesRenderer;
-use game_shell_pc::{CompiledInputBindings, InputConfig, PcShell};
+use game_shell_pc::{CompiledInputBindings, InputConfig, PcShell, PcWindowOptions};
 
 const DEFAULT_SCALE: usize = 2;
 const DEFAULT_FPS: u32 = 60;
@@ -32,13 +32,14 @@ const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 
 fn usage() -> &'static str {
     "用法: game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
-     \x20     [--viewport 256x224|384x224 | --widescreen]\n\
+     \x20     [--viewport 256x224|384x224 | --widescreen] [--borderless] [--topmost]\n\
      \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]\n\
      \x20     game-pc --headless --index-face DIR --content PATH [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
      --content PATH 必填：加载 dev bundle 目录或 release .pak（内容包及其 NES 图形/投影资产）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
+     --borderless 无系统边框；--topmost 窗口置顶（均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
      --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口；\n\
@@ -140,6 +141,8 @@ struct CliArgs {
     save_slot: u8,
     config: std::path::PathBuf,
     rebinds: Vec<String>,
+    borderless: bool,
+    topmost: bool,
 }
 
 fn parse_args() -> CliArgs {
@@ -161,6 +164,8 @@ fn parse_args() -> CliArgs {
     let mut save_slot: u8 = 0;
     let mut config = std::path::PathBuf::from("config.json");
     let mut rebinds: Vec<String> = Vec::new();
+    let mut borderless = false;
+    let mut topmost = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -233,6 +238,8 @@ fn parse_args() -> CliArgs {
             "--rebind" => {
                 rebinds.push(args.next().unwrap_or_else(|| fail("--rebind 需要 ACTION=KEY")));
             }
+            "--borderless" => borderless = true,
+            "--topmost" => topmost = true,
             "--index-face" => {
                 index_face = Some(args.next().unwrap_or_else(|| fail("--index-face 需要一个目录")));
             }
@@ -264,6 +271,9 @@ fn parse_args() -> CliArgs {
     }
     if map_overlay.enabled && headless {
         fail("--map-overlay 仅支持窗口模式（headless 没有 RGB 可见帧）");
+    }
+    if (borderless || topmost) && headless {
+        fail("--borderless/--topmost 仅支持窗口模式");
     }
     if index_face.is_none() && index_case != "modern" {
         fail("--index-case 需要配合 --index-face 使用");
@@ -297,6 +307,8 @@ fn parse_args() -> CliArgs {
         save_slot,
         config,
         rebinds,
+        borderless,
+        topmost,
     }
 }
 
@@ -557,6 +569,8 @@ fn run_window(
     save_dir: std::path::PathBuf,
     save_slot: u8,
     bindings: CompiledInputBindings,
+    borderless: bool,
+    topmost: bool,
 ) -> io::Result<()> {
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
@@ -564,12 +578,13 @@ fn run_window(
     let mut session = create_session()?;
     session.set_viewport(viewport);
     session.set_map_overlay_enabled(map_overlay.enabled);
-    let mut shell = PcShell::with_frame_size(
+    let mut shell = PcShell::with_frame_options(
         "Metroid (modern)",
         scale,
         fps,
         usize::from(viewport.width),
         usize::from(viewport.height),
+        PcWindowOptions { borderless, topmost },
     )?;
     shell.input().set_bindings(bindings);
     if !shell.audio.start_live() {
@@ -734,6 +749,8 @@ fn main() {
             args.save_dir,
             args.save_slot,
             bindings,
+            args.borderless,
+            args.topmost,
         )
     };
     if let Err(e) = r {
