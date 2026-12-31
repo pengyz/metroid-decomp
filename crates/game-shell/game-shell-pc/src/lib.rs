@@ -5,7 +5,7 @@
 //! 结构裁定（r24）：平台实现=独立 crate（本件）；平台 trait 漏斗=game-platform。
 //!
 //! 键位（NES 手柄形）：X/Z=A/B，Enter=Start，RShift=Select，方向键=方向，Esc=退出。
-//! 功能键：F5=保存、F9=读取（边沿触发，由调用方处理存档/读档）。
+//! 功能键：F5=保存、F9=读取、F12=截图（边沿触发，由调用方处理存档/读档/截图）。
 //! 现代输入配置（`input_config`）支持键位重绑定与 JSON 持久化；默认键位与上述一致。
 
 use std::cell::RefCell;
@@ -120,6 +120,13 @@ impl PcInput {
         self.window
             .borrow()
             .is_key_pressed(self.bindings.map_toggle, minifb::KeyRepeat::No)
+    }
+
+    /// 本帧是否按下了截图键（F12，边沿触发；由调用方保存当前画面）。
+    pub fn pressed_screenshot(&self) -> bool {
+        self.window
+            .borrow()
+            .is_key_pressed(minifb::Key::F12, minifb::KeyRepeat::No)
     }
 
     /// 现代输入：对角瞄准键是否按住（默认左 Shift / 右 Alt）。

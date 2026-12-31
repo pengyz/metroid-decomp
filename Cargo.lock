@@ -259,6 +259,7 @@ dependencies = [
  "game-render-modern",
  "game-render-nes",
  "game-shell-pc",
+ "png",
 ]
 
 [[package]]

@@ -21,6 +21,7 @@ analysis/
 # 运行截图/录屏：ROM 衍生数据，不入库（核心 TAS 测试物料按白名单入库，见 movies/README.md）
 shots/
 shots_rust/
+screenshots/
 movies/*
 !movies/README.md
 !movies/lordtom-metroid-100p.fm2

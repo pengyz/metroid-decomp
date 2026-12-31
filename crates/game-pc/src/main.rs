@@ -49,6 +49,7 @@ fn usage() -> &'static str {
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
      --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（默认 0）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
+     --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
      --config PATH 输入配置 JSON（默认 ./config.json；文件不存在时使用默认键位）；
      --rebind ACTION=KEY 重绑定一个动作并原子写回配置（可重复；动作 a,b,select,start,up,down,left,right,save,load,map_toggle,diagonal_aim_1,diagonal_aim_2；
      例如 --rebind a=Q --rebind start=Space；键位冲突/未知键会报错且不写文件；Escape 保留为窗口退出键不可重绑定）。
@@ -139,6 +140,7 @@ struct CliArgs {
     content: Option<std::path::PathBuf>,
     save_dir: std::path::PathBuf,
     save_slot: u8,
+    screenshot_dir: std::path::PathBuf,
     config: std::path::PathBuf,
     rebinds: Vec<String>,
     borderless: bool,
@@ -166,6 +168,8 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut content: Option<std::path::PathBuf> = None;
     let mut save_dir = std::path::PathBuf::from("saves");
     let mut save_slot: u8 = 0;
+    let mut screenshot_dir = std::path::PathBuf::from("screenshots");
+    let mut screenshot_dir_explicit = false;
     let mut config = std::path::PathBuf::from("config.json");
     let mut rebinds: Vec<String> = Vec::new();
     let mut borderless = false;
@@ -235,6 +239,11 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
                     _ => fail(format!("--save-slot 需要 0..={}", SAVE_SLOT_COUNT - 1)),
                 };
             }
+            "--screenshot-dir" => {
+                screenshot_dir =
+                    std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--screenshot-dir 需要一个目录")));
+                screenshot_dir_explicit = true;
+            }
             "--config" => {
                 config = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--config 需要一个配置文件路径")));
             }
@@ -278,6 +287,9 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     if (borderless || topmost) && headless {
         fail("--borderless/--topmost 仅支持窗口模式");
     }
+    if screenshot_dir_explicit && headless {
+        fail("--screenshot-dir 仅支持窗口模式（F12 截图需要可见窗口）");
+    }
     if index_face.is_none() && index_case != "modern" {
         fail("--index-case 需要配合 --index-face 使用");
     }
@@ -308,6 +320,7 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
         content,
         save_dir,
         save_slot,
+        screenshot_dir,
         config,
         rebinds,
         borderless,
@@ -603,6 +616,28 @@ fn apply_load(session: &mut SimSession, storage: &mut FileSaveStorage, save_slot
     }
 }
 
+fn screenshot_path(dir: &Path, step: u64) -> std::path::PathBuf {
+    dir.join(format!("screenshot-{step:06}.png"))
+}
+
+/// 把当前可见 RGB 帧写为 PNG（8-bit RGB；目录不存在时创建）。
+fn write_screenshot(dir: &Path, step: u64, rgb: &[u8], width: usize, height: usize) -> io::Result<std::path::PathBuf> {
+    if width == 0 || height == 0 || rgb.len() != width * height * 3 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "截图尺寸与 RGB 缓冲不一致"));
+    }
+    std::fs::create_dir_all(dir)?;
+    let path = screenshot_path(dir, step);
+    let file = File::create(&path)?;
+    let mut encoder = png::Encoder::new(BufWriter::new(file), width as u32, height as u32);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let to_io = |e: png::EncodingError| io::Error::new(io::ErrorKind::Other, e);
+    let mut writer = encoder.write_header().map_err(to_io)?;
+    writer.write_image_data(rgb).map_err(to_io)?;
+    writer.finish().map_err(to_io)?;
+    Ok(path)
+}
+
 fn run_window(
     scale: usize,
     fps: u32,
@@ -613,6 +648,7 @@ fn run_window(
     map_overlay: MapOverlay,
     save_dir: std::path::PathBuf,
     save_slot: u8,
+    screenshot_dir: std::path::PathBuf,
     bindings: CompiledInputBindings,
     pause_hints: PauseKeyHints,
     borderless: bool,
@@ -708,6 +744,18 @@ fn run_window(
         let frame = session.render_with(&mut renderer);
         let visible = crop_visible_rgb(frame, viewport)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "视口裁剪失败：帧缓冲尺寸不匹配"))?;
+        if shell.input().pressed_screenshot() {
+            match write_screenshot(
+                &screenshot_dir,
+                step_count,
+                &visible,
+                usize::from(viewport.width),
+                usize::from(viewport.height),
+            ) {
+                Ok(path) => println!("game-pc: 已保存截图 {}", path.display()),
+                Err(e) => eprintln!("game-pc: 截图失败：{e}"),
+            }
+        }
         shell.video().present(&visible);
         shell.clock().wait_next();
     }
@@ -786,6 +834,7 @@ fn main() {
             args.map_overlay,
             args.save_dir,
             args.save_slot,
+            args.screenshot_dir,
             bindings,
             pause_key_hints(&input_config),
             args.borderless,
@@ -925,5 +974,37 @@ mod tests {
         let mut storage = FileSaveStorage::new(dir.clone());
         assert!(session.load_from(&mut storage, 0).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_screenshot_encodes_rgb_png() {
+        let dir = std::env::temp_dir().join(format!("metroid-decomp-shot-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rgb = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120];
+        let path = write_screenshot(&dir, 42, &rgb, 2, 2).expect("写截图");
+        assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("screenshot-000042.png"));
+        let decoder = png::Decoder::new(std::io::BufReader::new(File::open(&path).expect("打开截图")));
+        let mut reader = decoder.read_info().expect("读 PNG 头");
+        let mut buf = vec![0u8; reader.output_buffer_size().expect("输出缓冲大小")];
+        let info = reader.next_frame(&mut buf).expect("解码截图");
+        assert_eq!((info.width, info.height), (2, 2));
+        assert_eq!(info.color_type, png::ColorType::Rgb);
+        assert_eq!(&buf[..info.buffer_size()], rgb.as_slice());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_screenshot_rejects_mismatched_buffer() {
+        let dir = std::env::temp_dir().join(format!("metroid-decomp-shot-bad-{}", std::process::id()));
+        let err = write_screenshot(&dir, 1, &[1, 2, 3], 2, 2).expect_err("尺寸不匹配应拒绝");
+        assert!(err.to_string().contains("尺寸"), "{err}");
+    }
+
+    #[test]
+    fn parse_args_carries_screenshot_dir() {
+        let args = parse_args_from(["--screenshot-dir", "shots"].into_iter().map(String::from));
+        assert_eq!(args.screenshot_dir, std::path::PathBuf::from("shots"));
+        let defaults = parse_args_from(std::iter::empty());
+        assert_eq!(defaults.screenshot_dir, std::path::PathBuf::from("screenshots"));
     }
 }

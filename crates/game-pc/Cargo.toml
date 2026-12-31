@@ -15,6 +15,7 @@ game-platform = { path = "../game-platform" }
 game-render-nes = { path = "../game-render-nes" }
 game-render-modern = { path = "../game-render-modern" }
 game-shell-pc = { path = "../game-shell/game-shell-pc" }
+png = "0.18.1"
 
 [dev-dependencies]
 game-data = { path = "../game-data", features = ["test-support"] }
