@@ -26,13 +26,19 @@ impl AudioRenderer for StubAudio {
 
 struct RecordingAudio {
     events: Rc<RefCell<Vec<AudioEvent>>>,
+    writes: Rc<RefCell<Vec<ToneWrite>>>,
+    order: Rc<RefCell<Vec<&'static str>>>,
 }
 
 impl AudioRenderer for RecordingAudio {
-    fn write_tone(&mut self, _write: ToneWrite) {}
+    fn write_tone(&mut self, write: ToneWrite) {
+        self.writes.borrow_mut().push(write);
+        self.order.borrow_mut().push("write");
+    }
 
     fn write_event(&mut self, event: &AudioEvent) {
         self.events.borrow_mut().push(*event);
+        self.order.borrow_mut().push("event");
     }
 
     fn render_frame(&mut self, _out: &mut Vec<i16>) {}
@@ -999,26 +1005,46 @@ fn session_phase1_script_drives_modern_crouch_and_air_aim() {
     assert_eq!(player.action, PlayerAction::Standing);
     assert_eq!(player.modern_crouch_timer, 0);
     assert_ne!(player.action, PlayerAction::Rolling);
+}
 
-    #[test]
-    fn session_forwards_audio_events_to_renderer() {
-        let events = Rc::new(RefCell::new(Vec::new()));
-        let mut session = SimSession::new(
-            Box::new(RecordingRenderer {
-                seen: Rc::new(RefCell::new(None)),
-            }),
-            Box::new(StubProjection),
-            Box::new(RecordingAudio { events: events.clone() }),
-        )
-        .expect("测试内容包应可加载");
-        session.sim_mut().submit_sound(game_core::sound::SoundRequest::SfxInit {
+#[test]
+fn session_forwards_audio_events_to_renderer() {
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let writes = Rc::new(RefCell::new(Vec::new()));
+    let order = Rc::new(RefCell::new(Vec::new()));
+    let mut session = SimSession::new(
+        Box::new(RecordingRenderer {
+            seen: Rc::new(RefCell::new(None)),
+        }),
+        Box::new(StubProjection),
+        Box::new(RecordingAudio {
+            events: events.clone(),
+            writes: writes.clone(),
+            order: order.clone(),
+        }),
+    )
+    .expect("测试内容包应可加载");
+    session.sim_mut().submit_sound(game_core::sound::SoundRequest::SfxInit {
+        channel: game_core::sound::SfxChannel::Lead1,
+        id: game_core::sound::SfxId::Door,
+    });
+    let _ = session.step(&InputFrame::default());
+    let forwarded_events = events.borrow();
+    assert_eq!(
+        forwarded_events.as_slice(),
+        &[AudioEvent::SfxInit {
             channel: game_core::sound::SfxChannel::Lead1,
             id: game_core::sound::SfxId::Door,
-        });
-        let _ = session.step(&InputFrame::default());
-        assert!(events.borrow().contains(&AudioEvent::SfxInit {
-            channel: game_core::sound::SfxChannel::Lead1,
-            id: game_core::sound::SfxId::Door,
-        }));
-    }
+        }]
+    );
+    let forwarded_writes = writes.borrow();
+    assert_eq!(forwarded_writes.as_slice(), session.last_sound_writes.as_slice());
+    assert!(!forwarded_writes.is_empty(), "SfxInit 应产生 APU 写入");
+    let order = order.borrow();
+    let first_write = order.iter().position(|call| *call == "write").expect("应有写入转发");
+    assert!(order[..first_write].iter().all(|call| *call == "event"));
+    assert_eq!(
+        order[..first_write].iter().filter(|call| **call == "event").count(),
+        forwarded_events.len()
+    );
 }

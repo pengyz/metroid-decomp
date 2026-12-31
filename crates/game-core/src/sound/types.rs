@@ -204,11 +204,19 @@ pub struct SoundFrame {
     pub writes: Vec<ToneWrite>,
     pub sfx_used: [u8; 3],
     pub music_started: Option<MusicId>,
-    /// 本帧内被引擎接受的高层音频事件（现代后端可直接消费）。
+    /// 本帧内引擎接受的高层音频请求事件（`AudioEvent` 语义见其文档；
+    /// 含 `Silence`/`Pause` 早退分支与 `MusicStarted` 实际启动事件）。
     pub events: Vec<AudioEvent>,
 }
 
 /// 高层音频事件：与 NES APU 写流解耦的语义流。
+///
+/// 语义是「引擎接受的声音请求」而非「本帧实际发声」：`submit` 接受的
+/// 请求在本帧 `tick` 随 `SoundFrame.events` 发出，包括 `SoundRequest::Silence`
+/// 与 `SoundRequest::Pause` 早退分支中的队列事件；`MusicStarted` 仅在音乐
+/// 实际启动时追加。`Silence(true)` 会清空初始化标志并使同帧后续请求不发声，
+/// 但被接受的请求仍会出现在事件流中。现代后端消费时应把事件视为请求日志，
+/// 不要假定每个事件都已实际播放。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioEvent {
     Silence(bool),

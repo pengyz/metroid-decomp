@@ -68,6 +68,6 @@ pub use save::{
     SAVE_SLOT_COUNT,
 };
 pub use scroll::{ScrollDirection, Viewport};
-pub use sound::{MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
+pub use sound::{AudioEvent, MusicId, SfxChannel, SfxId, SoundFrame, SoundRequest, ToneWrite};
 pub use viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT, NES_VIEWPORT, WIDESCREEN_VIEWPORT};
 pub use world::{MapCell, Minimap, WorldExtent};

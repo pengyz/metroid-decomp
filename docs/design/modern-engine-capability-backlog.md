@@ -51,7 +51,7 @@
 
 | 现状 | 需要增加 |
 |---|---|
-| `game-audio-apu` 为 NES APU；`AudioRenderer` 收 `ToneWrite` 与默认空实现 `write_event(&AudioEvent)`（2027-01-01 切片 14 起 `SoundFrame.events` 提供高层音频事件；`crates/game-render/src/lib.rs`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦（高层事件流已落地；现代音频后端/完整事件语义待后续切片） |
+| `game-audio-apu` 为 NES APU；`AudioRenderer` 收 `ToneWrite` 与默认空实现 `write_event(&AudioEvent)`（2027-01-01 切片 14 起 `SoundFrame.events` 提供高层音频事件；`crates/game-render/src/renderer.rs`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦（高层事件流已落地；现代音频后端/完整事件语义待后续切片） |
 | `game-platform::AudioSink::push_frame` 已有 PCM 推送口 | **混音器/输出**：SFX+音乐混合、采样率/声道适配、平台设备输出 |
 
 ## 5. 平台壳、输入与持久化

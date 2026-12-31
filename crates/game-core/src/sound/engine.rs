@@ -1613,4 +1613,28 @@ mod tests {
         assert!(out.events.is_empty());
         assert_eq!(out.music_started, None);
     }
+
+    #[test]
+    fn pause_branch_carries_events_and_clears_queue() {
+        let mut engine = SoundEngine::new();
+        engine.submit(SoundRequest::Pause(true));
+        engine.submit(SoundRequest::SfxInit {
+            channel: SfxChannel::Lead1,
+            id: SfxId::WaveBeam,
+        });
+        let out = engine.tick(0);
+        assert_eq!(
+            out.events,
+            vec![
+                AudioEvent::Pause(true),
+                AudioEvent::SfxInit {
+                    channel: SfxChannel::Lead1,
+                    id: SfxId::WaveBeam
+                },
+            ]
+        );
+        assert_eq!(out.music_started, None);
+        assert!(out.writes.contains(&ToneWrite::FrameCounter(192)));
+        assert!(engine.tick(0).events.is_empty(), "暂停分支同样只发一帧事件");
+    }
 }
