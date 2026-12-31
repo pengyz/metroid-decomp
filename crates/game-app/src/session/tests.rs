@@ -1087,6 +1087,22 @@ fn session_shows_area_banner_on_area_change_and_expires_after_180_frames() {
     assert!(area_banner_text(&session).is_none());
 }
 
+#[test]
+fn session_shows_area_banner_after_restoring_snapshot_into_another_area() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    let mut snapshot = snapshot_with_full_player(false, 0);
+    let area = game_core::content::installed_area_definition(1).expect("area 1 definition");
+    snapshot.run.area = AreaId::from_raw(1);
+    snapshot.run.room = area.start_room;
+    snapshot.run.map_x = area.start_cell.0;
+    snapshot.run.map_y = area.start_cell.1;
+    assert!(session.restore_snapshot(&snapshot));
+    let _ = session.step(&InputFrame::default());
+    assert_eq!(area_banner_text(&session), Some(area.name.trim().to_owned()));
+}
+
 fn area_banner_text(session: &SimSession) -> Option<String> {
     session.scene_overlays().into_iter().find_map(|overlay| match overlay {
         Overlay::Text(text) if text.y == 48 => Some(text.text),

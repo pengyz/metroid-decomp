@@ -103,7 +103,7 @@ impl AreaBanner {
     }
 }
 
-/// 区域名横幅叠加层：位于视口上部偏下（y=48；避开 NES HUD 的 framebuffer 行 34..51）。
+/// 区域名横幅叠加层：位于视口上部偏下（y=48；避开 NES HUD 的 framebuffer 行 24..51）。
 #[must_use]
 pub fn area_banner_overlays(banner: &AreaBanner) -> Vec<Overlay> {
     if !banner.active() {
@@ -863,7 +863,7 @@ mod tests {
         let Overlay::Text(text) = &overlays[0] else {
             panic!("expected banner text overlay");
         };
-        assert!(text.y + 8 >= 52, "区域名横幅不得覆盖 NES HUD（framebuffer 34..51）");
+        assert!(text.y + 8 >= 52, "区域名横幅不得覆盖 NES HUD（framebuffer 24..51）");
         for _ in 0..AREA_BANNER_FRAMES {
             banner.tick();
         }

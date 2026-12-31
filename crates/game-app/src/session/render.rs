@@ -51,7 +51,9 @@ impl SimSession {
             overlays.extend(save_feedback_overlays(feedback));
         }
         if let Some(banner) = self.area_banner.as_ref() {
-            overlays.extend(area_banner_overlays(banner));
+            if !self.activity().is_paused() {
+                overlays.extend(area_banner_overlays(banner));
+            }
         }
         overlays
     }
