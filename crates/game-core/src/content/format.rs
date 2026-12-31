@@ -876,10 +876,12 @@ impl ContentPack {
             errors.push("checksum is empty".to_string());
         }
         let mut asset_ids = BTreeSet::new();
+        let mut asset_kinds = BTreeMap::new();
         for asset in &self.assets {
             if !asset_ids.insert(asset.id) {
                 errors.push(format!("duplicate asset id {}", asset.id));
             }
+            asset_kinds.insert(asset.id, asset.kind.clone());
             if asset.name.is_empty() {
                 errors.push(format!("asset {} has empty name", asset.id));
             }
@@ -925,11 +927,16 @@ impl ContentPack {
                     errors.push(format!("frame table {} duplicate frame {}", table.name, frame.name));
                 }
                 for element in &frame.elements {
-                    if !asset_ids.contains(&element.asset) {
-                        errors.push(format!(
+                    match asset_kinds.get(&element.asset) {
+                        None => errors.push(format!(
                             "frame table {} frame {} references missing asset {}",
                             table.name, frame.name, element.asset
-                        ));
+                        )),
+                        Some(AssetKind::SpritePage) => {}
+                        Some(_) => errors.push(format!(
+                            "frame table {} frame {} asset {} is not a sprite page",
+                            table.name, frame.name, element.asset
+                        )),
                     }
                 }
                 if let Some(bbox) = &frame.bbox {

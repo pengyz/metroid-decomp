@@ -151,30 +151,30 @@ fn gfx_ids_for_area(area: u8) -> Option<&'static [u8]> {
     }
 }
 
-/// 项目 tileset（PNG 解码后的 8×8 瓦片集合）。
+/// 项目 PNG 表（8×8 瓦片集合；背景 Tileset 与精灵 SpritePage 共用同一布局）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct ProjectTileset {
+struct ProjectSheet {
     /// 按 `tile_id * 64 + y * 8 + x` 存储的 RGBA 像素。
     tiles: Vec<[u8; 4]>,
 }
 
-impl ProjectTileset {
+impl ProjectSheet {
     fn pixel(&self, tile: u16, px: usize, py: usize) -> Option<[u8; 4]> {
         self.tiles.get(usize::from(tile) * 64 + py * 8 + px).copied()
     }
 }
 
-/// 解码 `id >= PROJECT_ASSET_ID_BASE` 的 PNG 资产为项目 tileset；非 PNG/损坏/尺寸
-/// 不是 8 的倍数者跳过（视为无项目 tileset）。
-fn decode_project_tilesets(assets: &BTreeMap<u16, Vec<u8>>) -> BTreeMap<u16, ProjectTileset> {
+/// 解码 `id >= PROJECT_ASSET_ID_BASE` 的 PNG 资产为项目表（背景 tileset 或精灵页）；
+/// 非 PNG/损坏/尺寸不是 8 的倍数者跳过（视为无项目表，按 NES 回退）。
+fn decode_project_sheets(assets: &BTreeMap<u16, Vec<u8>>) -> BTreeMap<u16, ProjectSheet> {
     assets
         .iter()
         .filter(|(id, _)| **id >= PROJECT_ASSET_ID_BASE)
-        .filter_map(|(id, bytes)| decode_png_tileset(bytes).map(|tileset| (*id, tileset)))
+        .filter_map(|(id, bytes)| decode_png_sheet(bytes).map(|sheet| (*id, sheet)))
         .collect()
 }
 
-fn decode_png_tileset(bytes: &[u8]) -> Option<ProjectTileset> {
+fn decode_png_sheet(bytes: &[u8]) -> Option<ProjectSheet> {
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
@@ -223,7 +223,7 @@ fn decode_png_tileset(bytes: &[u8]) -> Option<ProjectTileset> {
             }
         }
     }
-    Some(ProjectTileset { tiles })
+    Some(ProjectSheet { tiles })
 }
 
 /// 现代呈现后端：持有从内容包资产构建的只读图案表与项目 PNG tileset。
@@ -232,7 +232,7 @@ pub struct ModernRenderer {
     gfx_ids: Vec<u8>,
     gfx_data: Vec<u8>,
     gfx_info: Vec<u8>,
-    project_tilesets: BTreeMap<u16, ProjectTileset>,
+    project_sheets: BTreeMap<u16, ProjectSheet>,
 }
 
 fn build_chr(gfx_data: &[u8], gfx_info: &[u8], ids: &[u8]) -> Option<Vec<u8>> {
@@ -274,7 +274,7 @@ impl ModernRenderer {
             gfx_ids: ids.to_vec(),
             gfx_data: gfx_data.clone(),
             gfx_info: gfx_info.clone(),
-            project_tilesets: decode_project_tilesets(assets),
+            project_sheets: decode_project_sheets(assets),
         })
     }
 
@@ -371,7 +371,7 @@ impl ModernRenderer {
                         .get(index)
                         .copied()
                         .flatten()
-                        .and_then(|id| self.project_tilesets.get(&id));
+                        .and_then(|id| self.project_sheets.get(&id));
                     let group = usize::from(cell.palette & 3);
                     for py in 0..8i32 {
                         for px in 0..8i32 {
@@ -501,14 +501,33 @@ fn draw_sprite(
 ) {
     let group = usize::from(sprite.palette & 3);
     let tile = sprite.tile & !SMALL_SPRITE_FLAG;
+    let project_sheet = sprite.asset.and_then(|id| renderer.project_sheets.get(&id));
     for sy in 0..8i32 {
         for sx in 0..8i32 {
             let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
             let fy = if sprite.flip_vertical { 7 - sy } else { sy };
-            let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, tile, fx as usize, fy as usize);
-            if pix == 0 {
-                continue;
-            }
+            let color = match project_sheet {
+                Some(sheet) => {
+                    let Some(pixel) = sheet.pixel(tile, fx as usize, fy as usize) else {
+                        continue;
+                    };
+                    if pixel[3] == 0 {
+                        continue;
+                    }
+                    Rgb {
+                        r: pixel[0],
+                        g: pixel[1],
+                        b: pixel[2],
+                    }
+                }
+                None => {
+                    let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, tile, fx as usize, fy as usize);
+                    if pix == 0 {
+                        continue;
+                    }
+                    scene.palette_sprite[group][usize::from(pix)]
+                }
+            };
             let x = sprite.x - offset_x + sx;
             let y = sprite.y - offset_y + sy;
             if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
@@ -519,7 +538,7 @@ fn draw_sprite(
             if !sprite.priority && bg_opaque[yi * width + xi] {
                 continue;
             }
-            put(rgb, width, xi, yi, scene.palette_sprite[group][usize::from(pix)]);
+            put(rgb, width, xi, yi, color);
         }
     }
 }
@@ -564,7 +583,7 @@ mod tests {
             gfx_ids: Vec::new(),
             gfx_data: Vec::new(),
             gfx_info: Vec::new(),
-            project_tilesets: BTreeMap::new(),
+            project_sheets: BTreeMap::new(),
         }
     }
 
@@ -620,6 +639,7 @@ mod tests {
                 tile: 1,
                 palette: 0,
                 priority: true,
+                asset: None,
                 ..Sprite::default()
             });
         }
@@ -644,6 +664,7 @@ mod tests {
             tile: 1,
             palette: 0,
             priority: true,
+            asset: None,
             ..Sprite::default()
         });
         s.sprites.push(Sprite {
@@ -652,6 +673,7 @@ mod tests {
             tile: 1,
             palette: 1,
             priority: true,
+            asset: None,
             ..Sprite::default()
         });
         let frame = synthetic_renderer().render(&s);
@@ -675,6 +697,7 @@ mod tests {
             tile: 1,
             palette: 0,
             priority: false,
+            asset: None,
             ..Sprite::default()
         });
         let frame = synthetic_renderer().render(&s);
@@ -700,6 +723,7 @@ mod tests {
             tile: 1 | SMALL_SPRITE_FLAG,
             palette: 0,
             priority: true,
+            asset: None,
             ..Sprite::default()
         });
         s.sprites.push(Sprite {
@@ -708,6 +732,7 @@ mod tests {
             tile: 1,
             palette: 1,
             priority: true,
+            asset: None,
             ..Sprite::default()
         });
         let geometry = game_render::WIDESCREEN_VIEWPORT;
@@ -745,6 +770,7 @@ mod tests {
         s.sprites.push(Sprite {
             tile: 1,
             priority: true,
+            asset: None,
             flip_horizontal: true,
             ..Sprite::default()
         });
@@ -771,6 +797,7 @@ mod tests {
         s.sprites.push(Sprite {
             tile: 1,
             priority: false,
+            asset: None,
             ..Sprite::default()
         });
         let frame = synthetic_renderer().render(&s);
@@ -785,12 +812,14 @@ mod tests {
         s.sprites.push(Sprite {
             tile: 1,
             priority: true,
+            asset: None,
             ..Sprite::default()
         });
         let small = [Sprite {
             tile: 1,
             palette: 1,
             priority: true,
+            asset: None,
             ..Sprite::default()
         }];
         let frame = synthetic_renderer().render_with_small_sprites(&s, &small);
@@ -927,11 +956,11 @@ mod tests {
         let mut pixels = vec![[0u8; 3]; 8 * 8];
         pixels[0] = [1, 2, 3];
         let png = encode_rgb_png(8, 8, &pixels);
-        let tileset = decode_png_tileset(&png).expect("rgb png should decode");
+        let tileset = decode_png_sheet(&png).expect("rgb png should decode");
         assert_eq!(tileset.pixel(0, 0, 0), Some([1, 2, 3, 255]));
 
         let bad = encode_rgb_png(9, 8, &vec![[0u8; 3]; 72]);
-        assert!(decode_png_tileset(&bad).is_none(), "unaligned PNG must be rejected");
+        assert!(decode_png_sheet(&bad).is_none(), "unaligned PNG must be rejected");
     }
 
     #[test]
@@ -962,7 +991,7 @@ mod tests {
         let mut renderer = synthetic_renderer();
         let mut tiles = vec![[0u8; 4]; 64];
         tiles[0] = [30, 40, 50, 255];
-        renderer.project_tilesets.insert(1000, ProjectTileset { tiles });
+        renderer.project_sheets.insert(1000, ProjectSheet { tiles });
         let mut s = scene();
         s.background = TileGrid {
             columns: 1,
@@ -977,6 +1006,7 @@ mod tests {
             tile: 1,
             palette: 0,
             priority: false,
+            asset: None,
             ..Sprite::default()
         });
         let frame = renderer.render(&s);
@@ -993,5 +1023,70 @@ mod tests {
         assert_eq!(frame.width, 384);
         assert_eq!(pixel(&frame, 320, 0), [30, 40, 50]);
         assert_eq!(pixel(&frame, 383, 0), [10, 20, 30]);
+    }
+    #[test]
+    fn project_png_sprite_draws_and_alpha_is_transparent() {
+        let mut renderer = synthetic_renderer();
+        let mut tiles = vec![[0u8; 4]; 64];
+        tiles[0] = [11, 22, 33, 255];
+        renderer.project_sheets.insert(1000, ProjectSheet { tiles });
+        let mut s = scene();
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 0,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+            asset: Some(1000),
+        });
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [11, 22, 33]);
+        assert_eq!(pixel(&frame, 1, 0), [10, 20, 30], "alpha=0 必须透明");
+    }
+
+    #[test]
+    fn missing_project_sprite_sheet_falls_back_to_nes_chr() {
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 44, g: 55, b: 66 };
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1,
+            palette: 0,
+            priority: true,
+            asset: Some(9999),
+            ..Sprite::default()
+        });
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [44, 55, 66]);
+    }
+
+    #[test]
+    fn project_png_sprite_with_priority_false_stays_behind_opaque_background() {
+        let mut renderer = synthetic_renderer();
+        let mut tiles = vec![[0u8; 4]; 64];
+        tiles[0] = [11, 22, 33, 255];
+        renderer.project_sheets.insert(1000, ProjectSheet { tiles });
+        let mut s = scene();
+        s.background = TileGrid {
+            columns: 1,
+            rows: 1,
+            cells: vec![TileRef { tile: 0, palette: 0 }],
+            tilesets: Vec::new(),
+        };
+        s.palette_background[0][1] = Rgb { r: 9, g: 8, b: 7 };
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 0,
+            palette: 0,
+            priority: false,
+            asset: Some(1000),
+            ..Sprite::default()
+        });
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [9, 8, 7]);
     }
 }

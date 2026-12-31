@@ -68,6 +68,7 @@ impl TitleAssets {
             flip_horizontal: false,
             flip_vertical: false,
             priority: true,
+            asset: None,
         };
         let cursor_continue = Sprite {
             y: CURSOR_Y_CONTINUE + 1,
@@ -147,6 +148,7 @@ fn decode_stars() -> Option<Vec<Sprite>> {
             flip_horizontal: attr & 0x40 != 0,
             flip_vertical: attr & 0x80 != 0,
             priority: attr & 0x20 == 0,
+            asset: None,
         });
     }
     Some(stars)

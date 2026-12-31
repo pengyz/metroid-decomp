@@ -240,6 +240,7 @@ pub fn scene_view(sim: &Sim, smooth: bool) -> SceneView {
                 flip_horizontal: hud.flip_horizontal,
                 flip_vertical: hud.flip_vertical,
                 priority: hud.priority,
+                asset: None,
             })
             .collect()
     } else {

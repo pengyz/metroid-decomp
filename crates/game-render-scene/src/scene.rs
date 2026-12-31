@@ -146,6 +146,7 @@ where
                 flip_horizontal: final_attr & 64 != 0,
                 flip_vertical: final_attr & 128 != 0,
                 priority: final_attr & 32 == 0,
+                asset: None,
             });
             place_i += 2;
             frame_i += 1;
@@ -1582,6 +1583,7 @@ mod tests {
             flip_horizontal: true,
             flip_vertical: false,
             priority: false,
+            asset: None,
         });
         assert_eq!(diagonal.sprites, expected);
         // 下蹲独立成帧（头/胸/腿三行 + 手臂，7 个精灵）。
@@ -1624,6 +1626,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: false,
+            asset: None,
         });
         assert_eq!(scene.sprites, expected);
     }
@@ -1656,8 +1659,9 @@ mod tests {
             },
         ];
         let placed = modern_frames::place(&mixed, 10, 20, false);
-        assert_eq!(placed.len(), 1);
-        assert_eq!(placed[0].tile, 14);
+        assert_eq!(placed.len(), 2);
+        assert_eq!((placed[0].tile, placed[0].asset), (13, Some(1000)));
+        assert_eq!((placed[1].tile, placed[1].asset), (14, None));
         if !assets_ready_for_test() {
             return;
         }
@@ -2282,6 +2286,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: false,
+            asset: None,
         };
         let view = SceneView {
             area: 0,
@@ -2375,6 +2380,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: false,
+            asset: None,
         };
         let view = SceneView {
             area: 0,

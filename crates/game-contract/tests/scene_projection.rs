@@ -125,6 +125,7 @@ mod legacy_scene {
                     flip_horizontal: final_attr & 64 != 0,
                     flip_vertical: final_attr & 128 != 0,
                     priority: final_attr & 32 == 0,
+                    asset: None,
                 });
                 place_i += 2;
                 frame_i += 1;
@@ -421,6 +422,7 @@ mod legacy_scene {
                     flip_horizontal: hud.flip_horizontal,
                     flip_vertical: hud.flip_vertical,
                     priority: hud.priority,
+                    asset: None,
                 });
             }
         }

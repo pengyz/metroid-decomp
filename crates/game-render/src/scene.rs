@@ -33,6 +33,9 @@ pub struct Sprite {
     pub flip_horizontal: bool,
     pub flip_vertical: bool,
     pub priority: bool,
+    /// 项目精灵页资产 id（`Some(id)` 表示由现代渲染器按项目 PNG 精灵页绘制；
+    /// `None` 表示走后端默认的 NES 图案表 CHR）。
+    pub asset: Option<u16>,
 }
 
 /// 视口像素坐标系下的实心矩形（叠加层图元）。

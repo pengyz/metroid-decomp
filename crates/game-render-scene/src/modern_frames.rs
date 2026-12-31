@@ -6,7 +6,10 @@
 //! （作者源 `data/content/frames/samus_modern.json`）。素材来源与许可登记见
 //! `docs/findings/modern-player-action-assets.md`。
 
-use game_render::{AssetKind, ContentPack, FrameElement, FrameTable, ModernAim, ModernPose, ShotDirection, Sprite};
+use game_render::{
+    AssetKind, ContentPack, FrameElement, FrameTable, ModernAim, ModernPose, ShotDirection, Sprite,
+    PROJECT_ASSET_ID_BASE,
+};
 
 /// 现代玩家动作帧表名（`data/content/frames/samus_modern.json`）。
 pub(crate) const TABLE_NAME: &str = "samus_modern";
@@ -96,12 +99,13 @@ pub(crate) fn projectile_tiles(
 
 /// 把图块表放到场景锚点（`sx`/`sy` 为玩家/弹丸屏幕坐标，`mirror` 镜像朝左）。
 ///
-/// 只绘制 `asset == 6`（NES 精灵页）的元素；其它资产类型目前没有对应的
-/// 现代精灵页绘制通路，跳过而不是按 tile 序号误读 NES 精灵。
+/// 绘制 `asset == 6`（NES 精灵页，后端按 CHR 绘制）与 `asset >= PROJECT_ASSET_ID_BASE`
+/// （项目 SpritePage PNG，现代渲染器按 PNG 绘制）的元素；其它资产类型跳过，
+/// 避免按 tile 序号误读 NES 精灵。
 pub(crate) fn place(tiles: &[FrameElement], sx: u8, sy: u8, mirror: bool) -> Vec<Sprite> {
     tiles
         .iter()
-        .filter(|t| t.asset == 6)
+        .filter(|t| t.asset == 6 || t.asset >= PROJECT_ASSET_ID_BASE)
         .map(|t| {
             let (dx, flip_h) = if mirror { (-t.x - 8, !t.flip_h) } else { (t.x, t.flip_h) };
             Sprite {
@@ -112,7 +116,34 @@ pub(crate) fn place(tiles: &[FrameElement], sx: u8, sy: u8, mirror: bool) -> Vec
                 flip_horizontal: flip_h,
                 flip_vertical: t.flip_v,
                 priority: false,
+                asset: (t.asset != 6).then_some(t.asset),
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn element(asset: u16, index: u16) -> FrameElement {
+        FrameElement {
+            asset,
+            index,
+            palette: 0,
+            x: 0,
+            y: 0,
+            flip_h: false,
+            flip_v: false,
+            layer: 0,
+        }
+    }
+
+    #[test]
+    fn place_maps_nes_and_project_sprite_assets_and_skips_other_assets() {
+        let sprites = place(&[element(6, 1), element(1000, 2), element(1, 3)], 10, 20, false);
+        assert_eq!(sprites.len(), 2);
+        assert_eq!((sprites[0].tile, sprites[0].asset), (1, None));
+        assert_eq!((sprites[1].tile, sprites[1].asset), (2, Some(1000)));
+    }
 }

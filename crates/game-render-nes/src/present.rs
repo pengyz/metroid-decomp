@@ -799,6 +799,7 @@ mod tests {
                 tile: 0x0101,
                 palette: 2,
                 priority: false,
+                asset: None,
                 ..Sprite::default()
             },
         ];
@@ -853,6 +854,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: true,
+            asset: None,
         };
         scene.sprites.push(sprite);
         // tile 1 的像素在 (7,0)：无翻转画在屏幕 (17,20)
@@ -892,6 +894,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: false,
+            asset: None,
         };
         scene.sprites.push(sprite);
         // priority=false：背景不透明处精灵被遮挡
@@ -920,10 +923,12 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: false,
+            asset: None,
         };
         let upper = Sprite {
             palette: 1,
             priority: true,
+            asset: None,
             ..lower
         };
         scene.sprites = vec![lower, upper];
@@ -958,6 +963,7 @@ mod tests {
                 flip_horizontal: false,
                 flip_vertical: false,
                 priority: true,
+                asset: None,
             }],
             palette_background: [[Rgb { r: 1, g: 2, b: 3 }; 4]; 4],
             palette_sprite: [[Rgb { r: 4, g: 5, b: 6 }; 4]; 4],
@@ -1019,6 +1025,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: true,
+            asset: None,
         });
         // 带 SMALL 标记：tile 1 像素 (7,0) 固定在屏幕 (7,0)，不随 offset 移动。
         scene.sprites.push(Sprite {
@@ -1029,6 +1036,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: true,
+            asset: None,
         });
         let frame = renderer.render_scrolled(&scene, 0, 4);
         assert_eq!(pixel(&frame, 0, 7), NES_PALETTE[0x20]);
@@ -1050,6 +1058,7 @@ mod tests {
                 flip_horizontal: false,
                 flip_vertical: false,
                 priority: true,
+                asset: None,
             });
         }
         let frame = renderer.render(&scene);
@@ -1115,6 +1124,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: true,
+            asset: None,
         });
         scene.sprites.push(Sprite {
             x: 0,
@@ -1124,6 +1134,7 @@ mod tests {
             flip_horizontal: false,
             flip_vertical: false,
             priority: true,
+            asset: None,
         });
         let frame = renderer.render_scrolled(&scene, 2, 0);
         // 第二列像素(0,0)=色1 左移2px → x=6；世界精灵像素(7,0)左移2px → x=13。
