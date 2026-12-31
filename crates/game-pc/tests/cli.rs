@@ -157,3 +157,74 @@ fn missing_option_values_are_rejected() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("需要一个值"));
     }
 }
+
+#[test]
+fn config_rebind_persists_and_invalid_rebind_leaves_file_unchanged() {
+    let dir = temp_dir("input-config");
+    let config = dir.join("config.json");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--config",
+        config.to_str().unwrap(),
+        "--rebind",
+        "a=Q",
+        "--rebind",
+        "save=S",
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let text = fs::read_to_string(&config).expect("重绑定应写出配置");
+    assert!(
+        text.contains("\"schema_version\": 1"),
+        "配置应带 schema_version: {text}"
+    );
+    assert!(text.contains("\"a\": \"Q\""), "配置应保存 a=Q: {text}");
+    assert!(text.contains("\"save\": \"S\""), "配置应保存 save=S: {text}");
+
+    let before = fs::read(&config).unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--config",
+        config.to_str().unwrap(),
+        "--rebind",
+        "b=Q",
+    ]);
+    assert!(!out.status.success(), "冲突重绑定必须失败");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("按键绑定冲突"), "stderr={stderr}");
+    assert_eq!(fs::read(&config).unwrap(), before, "失败的重绑定不得改写配置");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn invalid_config_file_is_reported_and_help_lists_input_options() {
+    let dir = temp_dir("input-config-bad");
+    let config = dir.join("bad.json");
+    fs::write(&config, "not json").unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--config",
+        config.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("解析输入配置"), "stderr={stderr}");
+
+    let help = run(&["--help"]);
+    assert!(help.status.success());
+    let text = String::from_utf8_lossy(&help.stdout);
+    assert!(text.contains("--config PATH"));
+    assert!(text.contains("--rebind ACTION=KEY"));
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -6,11 +6,18 @@
 //!
 //! 键位（NES 手柄形）：X/Z=A/B，Enter=Start，RShift=Select，方向键=方向，Esc=退出。
 //! 功能键：F5=保存、F9=读取（边沿触发，由调用方处理存档/读档）。
+//! 现代输入配置（`input_config`）支持键位重绑定与 JSON 持久化；默认键位与上述一致。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use game_platform::{AudioSink, FrameClock, InputSource, PadState, PlatformShell, VideoSink, FRAME_H, FRAME_W};
+
+pub mod input_config;
+
+pub use input_config::{
+    pad_state_from_keys, parse_key_name, CompiledInputBindings, InputBindings, InputConfig, INPUT_CONFIG_SCHEMA_VERSION,
+};
 
 /// 共享窗体（视频/输入两面共用 minifb::Window——Rc<RefCell> 借用安全面）。
 type SharedWindow = Rc<RefCell<minifb::Window>>;
@@ -57,39 +64,50 @@ impl VideoSink for PcVideo {
     }
 }
 
-/// PC 输入面（minifb 键盘→NES 位形）。
+/// PC 输入面（minifb 键盘→NES 位形；键位由 `CompiledInputBindings` 决定）。
 pub struct PcInput {
     window: SharedWindow,
+    bindings: CompiledInputBindings,
 }
 
 impl PcInput {
-    /// 本帧是否按下了保存键 F5（边沿触发）。
+    /// 替换键位绑定（启动时由 `game-pc` 从 `InputConfig` 编译后注入）。
+    pub fn set_bindings(&mut self, bindings: CompiledInputBindings) {
+        self.bindings = bindings;
+    }
+
+    /// 当前生效的键位绑定。
+    pub fn bindings(&self) -> &CompiledInputBindings {
+        &self.bindings
+    }
+
+    /// 本帧是否按下了保存键（默认 F5，边沿触发）。
     pub fn pressed_save(&self) -> bool {
         self.window
             .borrow()
-            .is_key_pressed(minifb::Key::F5, minifb::KeyRepeat::No)
+            .is_key_pressed(self.bindings.save, minifb::KeyRepeat::No)
     }
 
-    /// 本帧是否按下了读取键 F9（边沿触发）。
+    /// 本帧是否按下了读取键（默认 F9，边沿触发）。
     pub fn pressed_load(&self) -> bool {
         self.window
             .borrow()
-            .is_key_pressed(minifb::Key::F9, minifb::KeyRepeat::No)
+            .is_key_pressed(self.bindings.load, minifb::KeyRepeat::No)
     }
 
-    /// 本帧是否按下了大地图切换键 M（边沿触发；暂停中由应用层处理）。
+    /// 本帧是否按下了大地图切换键（默认 M，边沿触发；暂停中由应用层处理）。
     pub fn pressed_map_toggle(&self) -> bool {
         self.window
             .borrow()
-            .is_key_pressed(minifb::Key::M, minifb::KeyRepeat::No)
+            .is_key_pressed(self.bindings.map_toggle, minifb::KeyRepeat::No)
     }
 
-    /// 现代输入：对角瞄准键（键盘左 Shift / 右 Alt）是否按住。
+    /// 现代输入：对角瞄准键是否按住（默认左 Shift / 右 Alt）。
     pub fn diagonal_aim_held(&self) -> bool {
         let w = self.window.borrow();
         diagonal_aim_from_keys(
-            w.is_key_down(minifb::Key::LeftShift),
-            w.is_key_down(minifb::Key::RightAlt),
+            w.is_key_down(self.bindings.diagonal_aim_1),
+            w.is_key_down(self.bindings.diagonal_aim_2),
         )
     }
 }
@@ -101,18 +119,9 @@ pub fn diagonal_aim_from_keys(left_shift: bool, right_alt: bool) -> bool {
 
 impl InputSource for PcInput {
     fn poll(&mut self) -> (PadState, PadState) {
-        use minifb::Key;
         let w = self.window.borrow();
-        let mut p = PadState::default();
-        p = p.with(PadState::A, w.is_key_down(Key::X));
-        p = p.with(PadState::B, w.is_key_down(Key::Z));
-        p = p.with(PadState::SELECT, w.is_key_down(Key::RightShift));
-        p = p.with(PadState::START, w.is_key_down(Key::Enter));
-        p = p.with(PadState::UP, w.is_key_down(Key::Up));
-        p = p.with(PadState::DOWN, w.is_key_down(Key::Down));
-        p = p.with(PadState::LEFT, w.is_key_down(Key::Left));
-        p = p.with(PadState::RIGHT, w.is_key_down(Key::Right));
-        (p, PadState::default())
+        let pad = pad_state_from_keys(&self.bindings, |key| w.is_key_down(key));
+        (pad, PadState::default())
     }
 }
 
@@ -367,7 +376,10 @@ impl PcShell {
             },
             present_dirty_only: false,
             audio: PcAudio::default(),
-            input: PcInput { window: shared },
+            input: PcInput {
+                window: shared,
+                bindings: InputConfig::default().compile().expect("默认输入绑定必须合法"),
+            },
             clock: PcClock::new(fps),
         })
     }

@@ -306,6 +306,8 @@ version = "0.1.0"
 dependencies = [
  "game-platform",
  "minifb",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
