@@ -51,7 +51,7 @@ fn usage() -> &'static str {
      --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（覆盖 config.json 的 settings.save_slot；未指定时取配置值，缺省 0；若随后在设置菜单修改存档槽，将按有效状态写回 settings.save_slot）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
-     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot）；文件不存在时使用默认值）；
+     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot/volume）；文件不存在时使用默认值）；
      --rebind ACTION=KEY 重绑定一个动作并原子写回配置（可重复；动作 a,b,select,start,up,down,left,right,save,load,map_toggle,diagonal_aim_1,diagonal_aim_2；
      例如 --rebind a=Q --rebind start=Space；键位冲突/未知键会报错且不写文件；Escape 保留为窗口退出键不可重绑定）。
      窗口默认键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
@@ -1067,6 +1067,26 @@ mod tests {
         let mut over = vec![100i16];
         scale_pcm(&mut over, 9);
         assert_eq!(over, vec![100], "越界档位按 4 处理（防御）");
+
+        for (volume, expected) in [(1u8, 25i16), (3, 75)] {
+            let mut samples = vec![100i16, -100, 1, -1];
+            scale_pcm(&mut samples, volume);
+            let factor = i32::from(volume);
+            let check: Vec<i16> = [100i16, -100, 1, -1]
+                .iter()
+                .map(|s| (i32::from(*s) * factor / 4) as i16)
+                .collect();
+            assert_eq!(samples, check);
+            assert_eq!(samples[0], expected, "1 档/3 档应按整数截断");
+        }
+
+        let mut empty: Vec<i16> = Vec::new();
+        scale_pcm(&mut empty, 2);
+        assert!(empty.is_empty(), "空切片不应 panic");
+
+        let mut large = vec![i16::MIN, i16::MAX];
+        scale_pcm(&mut large, 3);
+        assert_eq!(large, vec![-24_576, 24_575], "大值按 trunc(sample*3/4)");
     }
 
     #[test]

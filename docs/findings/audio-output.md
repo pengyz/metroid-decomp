@@ -58,3 +58,4 @@ xvfb-run -a ./target/debug/game-shell-pc --frames 180 --scale 1
 - 本卡窗口内噪声通道（`$400C-$400F`）只在启动瞬时被写（`$4015=15` 之前），没有捕获完整噪声 SFX；
   三角 SFX 已覆盖。
 - `--audio-log` 目前记录原始流（含 `$4014`），不按通道过滤；若验收要求纯 APU 面，可加白名单过滤。
+- 音量语义（2027-01-01 起）：`--audio-dump`/实时播放输出的是**应用音量档位后**的 PCM（`settings.volume` 0..=4，默认 4=100%，`trunc(sample*v/4)`，0 全静音；headless 也按配置音量缩放）；`--audio-log` 记录合成器寄存器写流，是**增益前**的 pre-gain 数据，不随音量档位变化。

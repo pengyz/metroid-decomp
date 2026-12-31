@@ -2,6 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use game_shell_pc::input_config::{InputConfig, INPUT_CONFIG_VOLUME_LEVELS};
+
 fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_game-pc")
 }
@@ -70,6 +72,75 @@ fn headless_audio_writes_wav_and_log() {
     assert_eq!(lines.len(), 400);
     assert!(lines[0].starts_with("{\"frame\":1,\"writes\":["));
     assert!(lines[0].len() > "{\"frame\":1,\"writes\":[]}".len(), "首帧应有寄存器写");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn volume_constants_are_in_sync_across_crates() {
+    assert_eq!(INPUT_CONFIG_VOLUME_LEVELS, game_app::ui::VOLUME_LEVELS);
+    assert_eq!(game_app::ui::VOLUME_LEVELS, 5);
+    assert_eq!(InputConfig::default().settings.volume, game_app::ui::VOLUME_MAX);
+    assert_eq!(game_app::ui::volume_percent(0), 0);
+    assert_eq!(game_app::ui::volume_percent(1), 25);
+    assert_eq!(game_app::ui::volume_percent(2), 50);
+    assert_eq!(game_app::ui::volume_percent(3), 75);
+    assert_eq!(game_app::ui::volume_percent(4), 100);
+    assert_eq!(game_app::ui::volume_percent(9), 100, "越界档位按最高档换算");
+}
+
+#[test]
+fn headless_volume_zero_silences_wav_and_keeps_audio_log() {
+    let dir = temp_dir("volume");
+    let script = dir.join("script.txt");
+    fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
+    let wav4 = dir.join("v4.wav");
+    let log4 = dir.join("v4.jsonl");
+    let wav0 = dir.join("v0.wav");
+    let log0 = dir.join("v0.jsonl");
+    let config4 = dir.join("v4.json");
+    let config0 = dir.join("v0.json");
+    let mut cfg = InputConfig::default();
+    assert_eq!(cfg.settings.volume, 4);
+    cfg.save_atomic(&config4).unwrap();
+    cfg.settings.volume = 0;
+    cfg.save_atomic(&config0).unwrap();
+    let run_one = |config: &Path, wav: &Path, log: &Path| {
+        let out = run(&[
+            "--content",
+            content_bundle().to_str().unwrap(),
+            "--config",
+            config.to_str().unwrap(),
+            "--headless",
+            "--frames",
+            "400",
+            "--script",
+            script.to_str().unwrap(),
+            "--audio-dump",
+            wav.to_str().unwrap(),
+            "--audio-log",
+            log.to_str().unwrap(),
+        ]);
+        assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    };
+    run_one(&config4, &wav4, &log4);
+    run_one(&config0, &wav0, &log0);
+    let full = fs::read(&wav4).unwrap();
+    assert!(full[44..]
+        .chunks_exact(2)
+        .any(|c| i16::from_le_bytes([c[0], c[1]]) != 0));
+    let silent = fs::read(&wav0).unwrap();
+    assert!(silent[44..].len() == full[44..].len());
+    assert!(
+        silent[44..]
+            .chunks_exact(2)
+            .all(|c| i16::from_le_bytes([c[0], c[1]]) == 0),
+        "volume=0 应为全静音 WAV"
+    );
+    assert_eq!(
+        fs::read(&log4).unwrap(),
+        fs::read(&log0).unwrap(),
+        "--audio-log 是增益前寄存器流，不随音量变化"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 

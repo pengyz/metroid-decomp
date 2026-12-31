@@ -4,7 +4,7 @@
 //! 旧配置缺少 `settings` 或缺少 settings 中某个字段时按默认值补全）；缺失文件时使用
 //! 默认键位（NES 手柄形：X=A、Z=B、Enter=Start、RightShift=Select、方向键=方向、
 //! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）与默认界面设置
-//! （地图叠加关闭、HUD 文本读数开启、存档槽 0）。
+//! （地图叠加关闭、HUD 文本读数开启、存档槽 0、音量 4=100%）。
 //! 加载时校验 schema 版本、键名与重复绑定；`rebind`/设置修改后由调用方原子写回。
 //! 配置文件属于设置（与存档目录分离），不含任何游戏进度。
 //! 兼容性：`schema_version` 保持 1；新增的 `settings` 字段对旧版二进制的
@@ -660,6 +660,13 @@ mod tests {
         assert!(InputConfig::load_or_default(&duplicate)
             .unwrap_err()
             .contains("按键绑定冲突"));
+        let bad_volume = write(
+            "volume.json",
+            &r#"{"schema_version":1,"bindings":{"a":"X","b":"Z","select":"RightShift","start":"Enter","up":"Up","down":"Down","left":"Left","right":"Right","save":"F5","load":"F9","map_toggle":"M","diagonal_aim_1":"LeftShift","diagonal_aim_2":"RightAlt"},"settings":{"volume":5}}"#,
+        );
+        assert!(InputConfig::load_or_default(&bad_volume)
+            .unwrap_err()
+            .contains("volume=5"));
         let _ = fs::remove_dir_all(&dir);
     }
 

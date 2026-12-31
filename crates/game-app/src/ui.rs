@@ -254,7 +254,7 @@ impl SettingsMenu {
         self.selected
     }
 
-    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → SAVE SLOT → BACK → MAP OVERLAY）。
+    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → SAVE SLOT → VOLUME → BACK → MAP OVERLAY）。
     pub fn next(&mut self) {
         self.selected = match self.selected {
             SettingsMenuItem::MapOverlay => SettingsMenuItem::HudText,
@@ -265,7 +265,7 @@ impl SettingsMenu {
         };
     }
 
-    /// 循环移到上一项（MAP OVERLAY → BACK → SAVE SLOT → HUD TEXT → MAP OVERLAY）。
+    /// 循环移到上一项（MAP OVERLAY → BACK → VOLUME → SAVE SLOT → HUD TEXT → MAP OVERLAY）。
     pub fn previous(&mut self) {
         self.selected = match self.selected {
             SettingsMenuItem::MapOverlay => SettingsMenuItem::Back,
@@ -275,6 +275,19 @@ impl SettingsMenu {
             SettingsMenuItem::Back => SettingsMenuItem::Volume,
         };
     }
+}
+
+/// 音量档位数（0..=4，共 5 档；4=100%）。与 `game-shell-pc::input_config::INPUT_CONFIG_VOLUME_LEVELS` 保持一致（由跨 crate 测试守护）。
+pub const VOLUME_LEVELS: u8 = 5;
+/// 最高音量档位（100%）。
+pub const VOLUME_MAX: u8 = VOLUME_LEVELS - 1;
+/// 每档音量对应的百分比步长（25%）。
+pub const VOLUME_PERCENT_STEP: u16 = 25;
+
+/// 将音量档位换算成显示百分比；越界按最高档处理（防御）。
+#[must_use]
+pub fn volume_percent(volume: u8) -> u16 {
+    u16::from(volume.min(VOLUME_MAX)) * VOLUME_PERCENT_STEP
 }
 
 /// 暂停菜单叠加层：全屏暗底 + 居中 PAUSED + 两行可选菜单项（`> ` 标记选中）+ 三行操作提示。
@@ -370,10 +383,7 @@ pub fn settings_menu_overlays(
             format!("HUD TEXT: {}", if hud_text_enabled { "ON" } else { "OFF" }),
         ),
         (SettingsMenuItem::SaveSlot, format!("SAVE SLOT: {save_slot}")),
-        (
-            SettingsMenuItem::Volume,
-            format!("VOLUME: {}%", usize::from(volume) * 25),
-        ),
+        (SettingsMenuItem::Volume, format!("VOLUME: {}%", volume_percent(volume))),
         (SettingsMenuItem::Back, "BACK".to_owned()),
     ];
     let menu_gap = 2usize;

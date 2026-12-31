@@ -275,7 +275,7 @@ impl SimSession {
                                 self.settings_dirty = true;
                             }
                             SettingsMenuItem::Volume => {
-                                self.volume = (self.volume + 1) % 5;
+                                self.volume = (self.volume + 1) % crate::ui::VOLUME_LEVELS;
                                 self.settings_dirty = true;
                             }
                             SettingsMenuItem::Back => {
@@ -416,9 +416,9 @@ impl SimSession {
         self.volume
     }
 
-    /// 注入启动配置的音量档位（越界值取模；CLI/config 已校验 0..=4）。
+    /// 注入启动配置的音量档位（越界值钳制到最高档；CLI/config 已校验 0..=4）。
     pub fn set_volume(&mut self, volume: u8) {
-        self.volume = volume % 5;
+        self.volume = volume.min(crate::ui::VOLUME_MAX);
     }
 
     /// 取走本帧设置菜单是否修改了界面开关（供组合根写回配置；每帧最多一次）。
