@@ -5,7 +5,7 @@
 
 use game_core::{Activity, MapProjection, MAP_GRID};
 use game_platform::PadState;
-use game_render::{ColorRect, Overlay, Rgb};
+use game_render::{ColorRect, Overlay, Rgb, TextOverlay};
 
 /// 应用层输入路由：Map 状态下屏蔽 START，避免地图打开时直接退出暂停
 /// （需先用 M 键关闭地图再按 START 恢复）；其余活动原样透传手柄位形。
@@ -42,6 +42,18 @@ pub enum SaveFeedbackKind {
     Loaded,
     /// 保存/读取失败或无存档（红色）。
     Failed,
+}
+
+impl SaveFeedbackKind {
+    /// 现代文本反馈标签（NES 诊断后端忽略文本叠加层）。
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Saved => "SAVED",
+            Self::Loaded => "LOADED",
+            Self::Failed => "FAILED",
+        }
+    }
 }
 
 /// 短暂显示的存档/读档反馈；不进入 sim 状态。
@@ -296,6 +308,13 @@ pub fn pause_map_overlays(width: u16, height: u16, projection: &MapProjection) -
         i32::try_from(origin_y).unwrap_or(0),
         cell_px,
     ));
+    overlays.push(Overlay::Text(TextOverlay {
+        x: 8,
+        y: 6,
+        text: "PAUSE MAP".to_string(),
+        color: Rgb { r: 255, g: 255, b: 255 },
+        scale: 1,
+    }));
     overlays
 }
 
@@ -316,6 +335,13 @@ pub fn save_feedback_overlays(feedback: &SaveFeedback) -> Vec<Overlay> {
             width: 8,
             height: 8,
             color: rgb(feedback.color()),
+        }),
+        Overlay::Text(TextOverlay {
+            x: 20,
+            y: 6,
+            text: feedback.kind.label().to_string(),
+            color: rgb(feedback.color()),
+            scale: 1,
         }),
     ]
 }
@@ -589,6 +615,13 @@ mod tests {
                     height: 6,
                     color: Rgb { r: 255, g: 224, b: 64 },
                 }),
+                Overlay::Text(TextOverlay {
+                    x: 8,
+                    y: 6,
+                    text: "PAUSE MAP".to_string(),
+                    color: Rgb { r: 255, g: 255, b: 255 },
+                    scale: 1,
+                }),
             ]
         );
     }
@@ -613,6 +646,13 @@ mod tests {
                     height: 8,
                     color: Rgb { r: 64, g: 224, b: 96 },
                 }),
+                Overlay::Text(TextOverlay {
+                    x: 20,
+                    y: 6,
+                    text: "SAVED".to_string(),
+                    color: Rgb { r: 64, g: 224, b: 96 },
+                    scale: 1,
+                }),
             ]
         );
         let failed = save_feedback_overlays(&SaveFeedback::failed());
@@ -624,6 +664,27 @@ mod tests {
                 width: 8,
                 height: 8,
                 color: Rgb { r: 255, g: 80, b: 80 },
+            })
+        );
+        assert_eq!(
+            failed[2],
+            Overlay::Text(TextOverlay {
+                x: 20,
+                y: 6,
+                text: "FAILED".to_string(),
+                color: Rgb { r: 255, g: 80, b: 80 },
+                scale: 1,
+            })
+        );
+        let loaded = save_feedback_overlays(&SaveFeedback::loaded());
+        assert_eq!(
+            loaded[2],
+            Overlay::Text(TextOverlay {
+                x: 20,
+                y: 6,
+                text: "LOADED".to_string(),
+                color: Rgb { r: 96, g: 160, b: 255 },
+                scale: 1,
             })
         );
     }

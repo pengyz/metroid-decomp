@@ -44,6 +44,7 @@
 | 无 UI 状态机/菜单/文字/叠加层 | **UI 场景栈与输入路由**：Explore / Pause / Map / DoorTransition / SaveFeedback；暂停冻结策略；UI 不污染 sim tick |
 | **P0-5 已有基础**：`MapProjection`/`project_minimap`（每区 32×32 `Minimap` 位图投影；2026-12-30 Task 2 后将改由内容包地图格/房间图派生，见顶部更正）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
 | **2026-12-31 切片 11 已落地（部分）**：`game-render` 新增 `TextOverlay`/`Overlay::Text`，`game-render-modern` 内嵌 5×7 位图字体并支持缩放/换行/裁剪/实色绘制，`game-render-nes` 诊断后端忽略文本图元 | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
+| **2026-12-31 切片 12 已落地（部分）**：`game-app` 暂停地图叠加 `"PAUSE MAP"` 文本标签，存档/读档反馈叠加 `"SAVED"`/`"LOADED"`/`"FAILED"` 文本标签（颜色与反馈色一致）；NES 诊断后端仍忽略文本 | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
 
 ## 4. 音频
