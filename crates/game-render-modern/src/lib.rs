@@ -19,6 +19,10 @@
 
 use std::collections::BTreeMap;
 
+pub use game_render_scene::oam_impl;
+pub use game_render_scene::palette;
+pub use game_render_scene::{install_content_assets, ModernSceneProjection, SMALL_SPRITE_FLAG};
+
 use game_render::{
     Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT,
     NES_GFX_INFO_ASSET_ID, NES_TILESET_ASSET_ID,
@@ -32,12 +36,6 @@ pub const HEIGHT: u32 = 240;
 const CHR_SIZE: usize = 0x2000;
 const BG_PATTERN_BASE: usize = 0x1000;
 const SPRITE_PATTERN_BASE: usize = 0x0000;
-
-/// `Sprite.tile` 的高位标记：带此位的是屏幕固定（忽略世界滚动 offset）的 8×8
-/// 小精灵（HUD/标题星/菜单游标）；世界精灵不带此位，随 offset 平移。
-///
-/// 数值与 `game-render-nes` 的约定一致，便于场景投影在两个后端间共享。
-pub const SMALL_SPRITE_FLAG: u16 = 0x0100;
 
 /// `game-data` GFXInfo 描述子 id（资产表序常量，与 `game-render-nes::gfx_id` 相同）。
 mod gfx_id {

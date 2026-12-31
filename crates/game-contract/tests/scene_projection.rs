@@ -1,4 +1,4 @@
-//! 真实后端场景投影回归：ge_game-app SceneView + NesSceneProjection，
+//! 真实后端场景投影回归：game-app SceneView + ModernSceneProjection，
 //! 并与迁移前的 legacy build_scene 构建器逐项等价校验。
 
 use game_app::view::{scene_view, screen_view};
@@ -6,7 +6,7 @@ use game_core::input::{Buttons, InputFrame};
 use game_core::sim::Sim;
 use game_core::ScrollDirection;
 use game_render::{Rgb, Scene, SceneProjection, ScreenView, Sprite, TileGrid, TileRef};
-use game_render_nes::{present::SMALL_SPRITE_FLAG, NesSceneProjection};
+use game_render_modern::{ModernSceneProjection, SMALL_SPRITE_FLAG};
 
 fn ensure_test_content_pack() {
     static INIT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
@@ -32,7 +32,7 @@ fn press(start: bool) -> InputFrame {
     }
 }
 
-fn project(sim: &Sim, projection: &mut NesSceneProjection, smooth: bool) -> (Scene, i32, i32) {
+fn project(sim: &Sim, projection: &mut ModernSceneProjection, smooth: bool) -> (Scene, i32, i32) {
     projection.project(&screen_view(sim, smooth))
 }
 
@@ -464,7 +464,7 @@ fn build_scene_uses_room_grid_and_player_sprite() {
         return;
     }
     let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     // tick 0..17 为 boot 黑屏；标题首可见帧 f19 ← tick 18。
     let boot = project(&sim, &mut projection, false).0;
     assert_eq!(boot.background.cells.len(), 0, "boot 帧应为黑屏");
@@ -525,7 +525,7 @@ fn scene_projects_door_sprites_at_fixed_door_positions() {
         return;
     }
     let mut sim = test_sim().expect("Sim::new 需要资产包与起始房间内容");
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let mut door_tiles = 0usize;
     let mut frames = 0u32;
     for frame in 1..=2000u32 {
@@ -627,7 +627,7 @@ fn scene_palette_tracks_room_request_over_persistent_state() {
         };
         sim.tick(&input);
     }
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let scene = project(&sim, &mut projection, false).0;
     let expected = game_render_nes::present::RoomPalette::for_area(0).unwrap();
     assert_eq!(scene.palette_background, expected.colors().0);
@@ -655,7 +655,7 @@ fn scene_palette_uses_request_not_pending_and_persists() {
     let mut pending_only = game_render_nes::present::RoomPalette::for_area(0).unwrap();
     assert!(pending_only.apply_request(0, 2));
     assert_ne!(expected, pending_only);
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let scene1 = project(&sim, &mut projection, false).0;
     assert_eq!(scene1.palette_background, expected.colors().0);
     assert_eq!(scene1.palette_sprite, expected.colors().1);
@@ -680,7 +680,7 @@ fn build_scene_uses_hud_projection_and_scrolled_view() {
         };
         let _ = sim.tick(&input);
     }
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let (scene, fine_x, fine_y) = project(&sim, &mut projection, true);
     assert_eq!(scene.background.columns, 32 + u16::from(fine_x != 0));
     assert_eq!(scene.background.rows, 30 + u16::from(fine_y != 0));
@@ -754,7 +754,7 @@ fn vertical_scroll_samus_sprite_uses_cross_nametable_offset() {
     assert_ne!(sy, py8.wrapping_sub(scroll_y));
     let mut old_palette = None;
     let (old_scene, old_fx, old_fy) = legacy_scene::build_scene_scrolled_with_palette(&sim, &mut old_palette);
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let view_full = scene_view(&sim, true);
     let (new_scene, new_fx, new_fy) = projection.project(&ScreenView::Game(view_full));
     assert_eq!((old_fx, old_fy), (new_fx, new_fy));
@@ -777,7 +777,7 @@ fn game_app_view_matches_legacy_scene_builder() {
     }
     let mut old_palette = None;
     let (old_scene, old_fx, old_fy) = legacy_scene::build_scene_scrolled_with_palette(&sim, &mut old_palette);
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let view_full = scene_view(&sim, true);
     let (new_scene, new_fx, new_fy) = projection.project(&ScreenView::Game(view_full.clone()));
     assert_eq!((old_fx, old_fy), (new_fx, new_fy));
@@ -811,7 +811,7 @@ fn projection_includes_sim_enemies_and_player_animation_frame() {
         sim.player().expect("sim player").animation_frame()
     );
     assert!(!view.enemies.is_empty(), "room should expose enemy slots to render");
-    let mut projection = NesSceneProjection::new();
+    let mut projection = ModernSceneProjection::new();
     let (full, _, _) = projection.project(&ScreenView::Game(view.clone()));
     let mut without = view.clone();
     without.enemies.clear();

@@ -14,7 +14,7 @@
 ## 摘要
 
 本仓按**概念所有权**拆 crate：`game-core` 是规则、状态、内容模型与引擎语义（视口/相机/地图投影/模式）的唯一所有者；
-`game-data` 负责 ROM 原始数据解析；`pack-tool` 负责 ROM → 资产包转换；`game-render` 是中立呈现契约，
+`game-data` 负责 ROM 原始数据解析；`pack-tool` 负责 ROM → 资产包转换；`game-render` 是中立呈现契约，`game-render-scene` 是共享场景投影/内容资产支持，
 `game-render-nes` / `game-render-modern` / `game-audio-apu` 是后端；`game-app` 负责会话装配，`game-pc` 与 `game-contract` 是组合根。
 保真时代遗留的按层拆 crate（`game-engine`、`game-domain`）已按 D0.1 / D0.2 清理。
 
@@ -52,25 +52,26 @@
 | `game-core` | 规则、状态、内容模型与引擎语义：玩家、敌人、门/电梯/滚屏、相机/地图投影/模式/视口、密码、流程、结局、领域值对象与纯编解码 | `game-data` |
 | `game-data` | ROM 原始数据解析（房间/结构/metatile/CHR、敌人表、世界图、声音表） | 无内部依赖 |
 | `game-render` | 中立呈现契约：场景/视图数据与 `Renderer`/`AudioRenderer` trait | `game-core` |
-| `game-render-nes` | NES 保真呈现后端（PPU/OAM/VRAM/GFX/场景投影；`--index-face` 诊断仍用） | `game-data` + `game-render` |
-| `game-render-modern` | 现代呈现后端（无 NES 每线 8 精灵/OAM 抢占限制；暂用 game-data GFX 资产源） | `game-data` + `game-render` |
+| `game-render-scene` | 共享场景投影/内容资产/标题/调色板支持（`ModernSceneProjection`、`install_content_assets`；不实现 `Renderer`） | `game-data` + `game-render` |
+| `game-render-nes` | NES 保真呈现后端（PPU/OAM/VRAM/GFX 诊断渲染；`--index-face` 诊断仍用） | `game-data` + `game-render` + `game-render-scene` |
+| `game-render-modern` | 现代呈现后端（无 NES 每线 8 精灵/OAM 抢占限制；默认渲染器；重导出共享场景投影/内容资产） | `game-data` + `game-render` + `game-render-scene` |
 | `game-audio-apu` | 保真音频后端：2A03 APU 状态机与混音 | `game-render` + `game-core` |
 | `game-app` | 应用装配：会话、驱动、脚本、UI、core 状态到 `SceneView` 的投影 | `game-platform` + `game-core` + `game-data` + `game-render` |
 | `game-platform` | 平台壳 trait（video/audio/input/clock）与泛型运行环 | 零内部依赖 |
 | `game-shell/game-shell-pc` | PC 平台壳实现（minifb 窗口/键盘/时钟） | `game-platform` |
 | `game-contract` | 表现层契约测试台：manifest/观测器/headless 采集 | 组合根 |
-| `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-modern` + `game-render-nes`（仅 `--index-face` 诊断渲染器；默认会话仍注入 `NesSceneProjection` 过渡投影）+ `game-shell-pc` |
+| `game-pc` | 产品入口（窗口/headless） | `game-app` + `game-audio-apu` + `game-platform` + `game-render-modern`（默认渲染器 + 场景投影）+ `game-render-nes`（仅 `--index-face` 诊断渲染器）+ `game-shell-pc` |
 | `game-tools` | 观察面工具 Rust 基座（dump/state/事件读取） | 工具，独立 |
 | `pack-tool` | ROM 资产提取（ROM → 资产包） | `game-data`（extract feature） |
 
 依赖方向硬规则（`gates/cli.py` 的 `DEP_FORBIDDEN` 与 `gates/architecture_boundary.py` 的 `STRICT_DIRS`）：
 
 - `game-core` 只依赖 `game-data`，不依赖 render/app/platform。
-- `game-render` 只依赖 `game-core`；`game-render-nes` / `game-audio-apu` 只依赖各自契约/数据，不依赖规则内核（`game-audio-apu` 依赖 `game-core` 的类型属 D0.2 后的登记例外）。
+- `game-render` 只依赖 `game-core`；`game-render-scene` 依赖 `game-render`+`game-data`（共享呈现支持，不是后端）；`game-render-nes`/`game-render-modern` 依赖各自契约/数据/共享场景支持，不依赖规则内核；`game-audio-apu` 依赖 `game-core` 的类型属 D0.2 后的登记例外。
 - `game-app` 不依赖具体呈现/音频/平台后端（后端经 trait 注入）。
 - `game-pc`、`game-contract` 是组合根；`game-pc` 不直接依赖 core/data/render/domain。
 - 生产逻辑（`crates/*/src/`）禁止 `std::env::var*` 诊断钩子；strict 目录禁 NES 机器标识符与地址字面量。
-- 现代渲染过渡债务（2026-12-31）：`game-pc` 默认会话与 `game-contract` 仍注入 `NesSceneProjection`，后续由现代场景投影替换；`game-render-modern` 从运行时 ContentPack 全局资产（id0 `nes.tileset.0` + id7 `nes.gfxinfo`）构建 CHR；`NesSceneProjection`/`NesRenderer`（诊断）经 `game-render-nes::content_assets` 读取 ContentPack 的 NES 投影/标题/调色板/GFX 资产（id0/1..=5/6/7..=18），仅在未安装内容资产时保留 `game-data` 过渡回退（2026-12-31 路线图切片 5；产品入口 `game-pc` 与 `game-contract` 强制 `--content` 且检查 NES 内容资产安装失败即报错）；`game-render-modern` 与 `game-render-nes` 的 GFX id/标题 GFX 集合常量重复（待共享常量源）；`data/status/layer-ledger.json` 的 `game-render-modern.admission.zero_diff_evidence` 暂沿用 NES 模板路径（现代渲染不以 FCEUX 零差为验收，后续补现代证据或改口径）。
+- 现代渲染状态（2026-12-31 路线图切片 6）：`game-pc` 默认会话与 `game-contract` 已改用 `game_render_modern::ModernSceneProjection`（共享 `game-render-scene` 的投影/标题/调色板/内容资产）；`game-render-nes` 仅保留 `NesRenderer` 供 `--index-face` NES PPU 诊断，不再承载场景投影；`game-render-modern` 从运行时 ContentPack 全局资产（id0 `nes.tileset.0` + id7 `nes.gfxinfo`）构建 CHR；共享场景投影经 `game-render-scene::content_assets` 读取 ContentPack 的 NES 投影/标题/调色板/GFX 资产（id0/1..=5/6/7..=18），仅在未安装内容资产时保留 `game-data` 过渡回退（产品入口 `game-pc` 与 `game-contract` 强制 `--content` 且检查 NES 内容资产安装失败即报错）；`game-render-modern` 与 `game-render-nes` 的 GFX id 常量仍重复（待共享常量源）；`data/status/layer-ledger.json` 的 `game-render-modern`/`game-render-scene.admission.zero_diff_evidence` 暂沿用 NES 模板路径（现代渲染不以 FCEUX 零差为验收，后续补现代证据或改口径）。
 
 ## 概念所有权
 
@@ -85,7 +86,7 @@
 - 玩法规则、敌人行为、关卡流程、密码校验 → `game-core`。
 - 类型、枚举、存档格式、密码格式、进度结构 → `game-core` 对应概念模块。
 - 视口几何、相机机制、小地图投影、模式镜像 → `game-core`（D0.1 自 game-engine 并入）。
-- 场景/视图数据结构、Renderer 接口 → `game-render`；NES 像素呈现（含 `--index-face` 诊断）→ `game-render-nes`；现代像素呈现（默认）→ `game-render-modern`；APU → `game-audio-apu`。
+- 场景/视图数据结构、Renderer 接口 → `game-render`；共享场景投影/内容资产/标题/调色板 → `game-render-scene`；NES 像素呈现（含 `--index-face` 诊断）→ `game-render-nes`；现代像素呈现（默认）→ `game-render-modern`；APU → `game-audio-apu`。
 - 会话驱动、输入路由、存档读写、UI 叠加层、core→SceneView 投影 → `game-app`。
 - 窗口、平台壳、运行环 → `game-shell/game-shell-pc`、`game-platform`、`game-pc`。
 - 契约测试台、manifest、headless 观测 → `game-contract`。

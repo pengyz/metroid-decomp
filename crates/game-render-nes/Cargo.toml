@@ -5,12 +5,9 @@ edition = "2021"
 description = "NES 保真呈现后端：PPU/OAM/VRAM/GFX 与场景投影"
 
 [dependencies]
-
-[dependencies.game-data]
-path = "../game-data"
-
-[dependencies.game-render]
-path = "../game-render"
+game-render-scene = { path = "../game-render-scene" }
+game-data = { path = "../game-data" }
+game-render = { path = "../game-render" }
 
 [dev-dependencies]
 serde_json = "1"

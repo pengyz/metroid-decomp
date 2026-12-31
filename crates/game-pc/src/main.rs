@@ -22,9 +22,8 @@ use game_app::{
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
-use game_render_modern::ModernRenderer;
+use game_render_modern::{install_content_assets, ModernRenderer, ModernSceneProjection};
 use game_render_nes::present::NesRenderer;
-use game_render_nes::NesSceneProjection;
 use game_shell_pc::PcShell;
 
 const DEFAULT_SCALE: usize = 2;
@@ -78,7 +77,7 @@ fn create_session() -> io::Result<SimSession> {
     let renderer = area_renderer(0)?;
     SimSession::new(
         Box::new(renderer),
-        Box::new(NesSceneProjection::new()),
+        Box::new(ModernSceneProjection::new()),
         Box::new(Apu::new()),
     )
     .ok_or_else(|| {
@@ -92,7 +91,7 @@ fn create_session() -> io::Result<SimSession> {
 fn install_nes_content_assets() -> io::Result<()> {
     let assets = game_app::installed_content_assets()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "内容包资产未安装"))?;
-    if game_render_nes::install_content_assets(&assets) {
+    if install_content_assets(&assets) {
         Ok(())
     } else {
         Err(io::Error::new(
@@ -109,7 +108,7 @@ fn create_session_nes() -> io::Result<SimSession> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "NES 诊断渲染器初始化失败（资产未就绪）"))?;
     SimSession::new(
         Box::new(renderer),
-        Box::new(NesSceneProjection::new()),
+        Box::new(ModernSceneProjection::new()),
         Box::new(Apu::new()),
     )
     .ok_or_else(|| {

@@ -47,13 +47,13 @@ pub trait GfxMem {
 ///
 /// **机制形（去重修）**：asm `LoadGFX: ; 07:C7AB` 走 `ldy #7*id / lda GFXInfo,y..` 表间接读
 /// （表址 prg7_engine.asm:1669 `GFXInfo ; 07:C6E0`），rust 侧对应
-/// `crate::content_assets::gfx_info()`（ROM 29 项×7B 全表烘焙，`crates/game-data/src/extract.rs` 生成，
+/// `game_render_scene::content_assets::gfx_info()`（ROM 29 项×7B 全表烘焙，`crates/game-data/src/extract.rs` 生成，
 /// 已核 `GFX_INFO == ROM[0x1C6E0..+203]` 逐字节）。旧形是手写 13 条 match 折叠——
 /// 表值虽同，但机制是"编译器常量"而非"表间接读"，且与数据面重复烘焙两份。
 ///
 /// 越界（id>=29）fail-loud：ROM 表只有 29 项，读出去即越界。
 pub fn gfx_info(id: u8) -> [u8; 7] {
-    let info = crate::content_assets::gfx_info();
+    let info = game_render_scene::content_assets::gfx_info();
     let off = id as usize * 7;
     if off + 7 > info.len() {
         panic!("GFXInfo id {id} 超出 ROM 表 29 项"); // ROM 表 29 项外（表尾）
@@ -169,10 +169,10 @@ pub fn init_title_gfx(mem: &mut impl GfxMem) {
 /// 越界（id>=29）保持 fail-loud；32 位平台对 u32 偏移的安全边界由 `GFX_OFFS` 自身保证
 /// （生成期已校验 `off+size <= GFX_DATA.len()`）。
 pub fn gfx_block(id: u8) -> &'static [u8] {
-    let Some((off, size)) = crate::content_assets::gfx_offs(id as usize) else {
+    let Some((off, size)) = game_render_scene::content_assets::gfx_offs(id as usize) else {
         panic!("GFXInfo id {id} 超出 ROM 表 29 项"); // ROM 表 29 项外（表尾）
     };
-    let data = crate::content_assets::gfx_data();
+    let data = game_render_scene::content_assets::gfx_data();
     debug_assert!(off + size <= data.len(), "gfx_offs 越界（描述子应自洽）");
     &data[off..off + size]
 }

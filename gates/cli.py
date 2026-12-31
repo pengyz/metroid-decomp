@@ -2641,7 +2641,7 @@ def selftest_report_only() -> int:
 DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-data", "game-platform",
-    "game-shell-pc", "game-tools", "pack-tool", "game-render-nes", "game-render-modern",
+    "game-shell-pc", "game-tools", "pack-tool", "game-render-nes", "game-render-modern", "game-render-scene",
     "game-core", "game-render", "game-audio-apu",
     "game-app", "game-contract", "game-pc",
 }
@@ -2668,6 +2668,7 @@ DEP_FORBIDDEN = {
     # 保真呈现后端按宪章 §3.2 依赖 game-render + game-data（不再禁止 game-data）。
     "game-render-nes": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
     "game-render-modern": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
+    "game-render-scene": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-core 依赖 game-data；
     # 不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。

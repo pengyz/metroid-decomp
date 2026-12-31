@@ -1,0 +1,12 @@
+[package]
+name = "game-render-scene"
+version = "0.1.0"
+edition = "2021"
+description = "共享场景投影、内容资产读取、标题与调色板呈现支持"
+
+[dependencies]
+game-data = { path = "../game-data" }
+game-render = { path = "../game-render" }
+
+[dev-dependencies]
+serde_json = "1"

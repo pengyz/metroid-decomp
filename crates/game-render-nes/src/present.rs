@@ -5,8 +5,8 @@
 //! 输入是中立 `Scene`（语义瓦片、调色板、精灵），输出 256×240 RGB 帧，用于
 //! 契约检查点截图诊断（不要求与 FCEUX 逐像素相等——像素对比是诊断，不是门禁）。
 
-use crate::content_assets as assets;
 use game_render::{Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT};
+use game_render_scene::content_assets as assets;
 
 /// 输出帧宽（NES NTSC 可见宽）。
 pub const WIDTH: u32 = 256;
@@ -18,15 +18,12 @@ const CHR_SIZE: usize = 0x2000;
 const BG_PATTERN_BASE: usize = 0x1000;
 const SPRITE_PATTERN_BASE: usize = 0x0000;
 
-/// `Sprite.tile` 的高位标记：带此位的是**屏幕固定**（忽略世界滚动 offset）的 8×8 小精灵
-/// （HUD/标题星/菜单游标）；世界精灵（角色/敌人/门）不带此位，随 offset 平移。
-/// 两者都是 8×8 瓦（本作 `PPUCTRL` 恒 `OBJH_8`，无 8×16 精灵）。
-pub const SMALL_SPRITE_FLAG: u16 = 0x0100;
-
 /// 旧 `GetSpriteCntrlData`/`GetNewControlByte`：`ObjectCntrl` 的 MSB 覆盖形。
-pub use crate::oam_impl::new_ctrl_byte;
+pub use game_render_scene::oam_impl::new_ctrl_byte;
 /// 精灵帧流位件位移解码（翻转位按 16 像素镜像）；供语义呈现适配层复用。
-pub use crate::oam_impl::place_disp as sprite_placement_delta;
+pub use game_render_scene::oam_impl::place_disp as sprite_placement_delta;
+pub use game_render_scene::palette::{brinstar_room_palette, room_palette_for_area, RoomPalette};
+pub use game_render_scene::SMALL_SPRITE_FLAG;
 
 /// Brinstar 区域初始 GFX 集合（含 HUD 字体与玩家图案）。
 const BRINSTAR_GFX: &[u8] = &[
@@ -91,18 +88,6 @@ const RIDLEY_GFX: &[u8] = &[
     crate::gfx_id::SOLID_1FC0,
     crate::gfx_id::FONT_HUD,
 ];
-
-/// 区域号 → 区域调色板流所在存储块（语义化 `AREA_TO_ROM_BANK`）。
-fn palette_bank(area: u8) -> Option<usize> {
-    match area {
-        0 => Some(1),
-        1 => Some(2),
-        2 => Some(4),
-        3 => Some(3),
-        4 => Some(5),
-        _ => None,
-    }
-}
 
 /// 区域号 → 该区域所需 GFX 描述符集合。
 fn gfx_ids_for_area(area: u8) -> Option<&'static [u8]> {
@@ -226,141 +211,6 @@ impl NesRenderer {
     }
 }
 
-/// 区域调色板持久状态：旧 NMI 以 `$3F00-$3F1F` 的 32 字节硬件状态累积
-/// `Palette00`-`Palette05` 等部分写入流。先从 `Palette00` 初始化，再按请求值
-/// 把对应 `PaletteNN` 流叠加到同一份 32 字节上，避免部分写入流（如只写
-/// `$3F12` 2 字节的 `Palette01`、写 `$3F00` 16B + `$3F14` 12B 的 `Palette05`）
-/// 被当作完整调色板从 0 解码导致背景色崩溃。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoomPalette {
-    bank: usize,
-    bytes: [u8; 32],
-}
-
-/// 把区域调色板流 `(bank, index)` 的 `$3F00-$3F1F` 写入记录叠加到 32 字节状态。
-pub(crate) fn apply_palette_stream(bytes: &mut [u8; 32], bank: usize, index: usize) -> bool {
-    let Some(data) = assets::palette_stream(bank, index) else {
-        return false;
-    };
-    let Some((records, _)) = game_data::parse_vram_struct(data) else {
-        return false;
-    };
-    for rec in records {
-        match rec {
-            game_data::VramRecord::Data { ppu_addr, data } => {
-                if !(0x3F00..=0x3F1F).contains(&ppu_addr) {
-                    continue;
-                }
-                let mut pos = usize::from(ppu_addr - 0x3F00);
-                for b in data {
-                    if pos < bytes.len() {
-                        bytes[pos] = b;
-                    }
-                    pos += 1;
-                }
-            }
-            game_data::VramRecord::Repeat { ppu_addr, reps, value } => {
-                if !(0x3F00..=0x3F1F).contains(&ppu_addr) {
-                    continue;
-                }
-                let mut pos = usize::from(ppu_addr - 0x3F00);
-                for _ in 0..reps {
-                    if pos < bytes.len() {
-                        bytes[pos] = value;
-                    }
-                    pos += 1;
-                }
-            }
-        }
-    }
-    true
-}
-
-pub(crate) fn colors_from_palette_bytes(bytes: &[u8; 32]) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb) {
-    let color = |raw: u8| {
-        let c = game_data::render::render_data::NES_PALETTE[usize::from(raw & 0x3F)];
-        Rgb {
-            r: c[0],
-            g: c[1],
-            b: c[2],
-        }
-    };
-    let mut bg = [[Rgb::default(); 4]; 4];
-    let mut sp = [[Rgb::default(); 4]; 4];
-    for g in 0..4 {
-        for i in 0..4 {
-            bg[g][i] = color(bytes[g * 4 + i]);
-            sp[g][i] = color(bytes[16 + g * 4 + i]);
-        }
-    }
-    let backdrop = bg[0][0];
-    (bg, sp, backdrop)
-}
-
-impl RoomPalette {
-    /// 以区域 `Palette00` 初始化 32 字节持久调色板状态。
-    #[must_use]
-    pub fn for_area(area: u8) -> Option<Self> {
-        let bank = palette_bank(area)?;
-        let mut bytes = [0u8; 32];
-        if !apply_palette_stream(&mut bytes, bank, 0) {
-            return None;
-        }
-        Some(Self { bank, bytes })
-    }
-
-    /// 按区域当前调色板请求（0 表示初始 `Palette00`；非 0 按旧 1 基索引取
-    /// 第 `request-1` 项）把流叠加到持久状态。区域变化时先重载该区 `Palette00`。
-    pub fn apply_request(&mut self, area: u8, palette_request: u8) -> bool {
-        let Some(bank) = palette_bank(area) else {
-            return false;
-        };
-        if bank != self.bank {
-            let Some(reloaded) = Self::for_area(area) else {
-                return false;
-            };
-            *self = reloaded;
-        }
-        let index = if palette_request == 0 {
-            0
-        } else {
-            usize::from(palette_request - 1)
-        };
-        apply_palette_stream(&mut self.bytes, self.bank, index)
-    }
-
-    /// 持久 32 字节的只读视图（`$3F00-$3F1F` 原始颜色索引）。
-    #[must_use]
-    pub fn bytes(&self) -> &[u8; 32] {
-        &self.bytes
-    }
-
-    /// 解码为 4 组背景色、4 组精灵色与底色。
-    #[must_use]
-    pub fn colors(&self) -> ([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb) {
-        colors_from_palette_bytes(&self.bytes)
-    }
-}
-
-/// 区域当前房间调色板：`palette_request` 为区域调色板请求值（0 表示初始
-/// `Palette00`；非 0 按旧 1 基索引取第 `request-1` 项，例如 `Palette05` 为 6）。
-/// 先加载该区 `Palette00` 再把请求流叠加到同一 32 字节状态。
-///
-/// 区域号越界、请求越界或资产缺失返回 `None`。
-pub fn room_palette_for_area(area: u8, palette_request: u8) -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
-    let mut palette = RoomPalette::for_area(area)?;
-    if !palette.apply_request(area, palette_request) {
-        return None;
-    }
-    Some(palette.colors())
-}
-
-/// 起始房间（Brinstar room 9）的区域调色板：读取 Brinstar 区域调色板流首项
-/// （旧房间加载的 Palette00 对应项）。
-pub fn brinstar_room_palette() -> Option<([[Rgb; 4]; 4], [[Rgb; 4]; 4], Rgb)> {
-    RoomPalette::for_area(0).map(|palette| palette.colors())
-}
-
 fn put_pixel(frame: &mut [u8], width: usize, x: usize, y: usize, color: [u8; 3]) {
     let i = (y * width + x) * 3;
     frame[i] = color[0];
@@ -423,7 +273,7 @@ impl SurfacePainter for IndexPainter<'_> {
 impl Renderer for NesRenderer {
     fn select(&mut self, kind: ScreenKind, area: u8) {
         let ids: &[u8] = match kind {
-            ScreenKind::Title | ScreenKind::Menu => &crate::title::TITLE_GFX_IDS,
+            ScreenKind::Title | ScreenKind::Menu => &game_render_scene::title::TITLE_GFX_IDS,
             _ => match gfx_ids_for_area(area) {
                 Some(ids) => ids,
                 None => return,

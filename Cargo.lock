@@ -243,10 +243,22 @@ version = "0.1.0"
 dependencies = [
  "game-data",
  "game-render",
+ "game-render-scene",
+ "serde_json",
 ]
 
 [[package]]
 name = "game-render-nes"
+version = "0.1.0"
+dependencies = [
+ "game-data",
+ "game-render",
+ "game-render-scene",
+ "serde_json",
+]
+
+[[package]]
+name = "game-render-scene"
 version = "0.1.0"
 dependencies = [
  "game-data",

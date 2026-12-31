@@ -11,7 +11,8 @@ use game_render::{
 };
 
 use crate::modern_frames;
-use crate::present::{RoomPalette, SMALL_SPRITE_FLAG};
+use crate::palette::RoomPalette;
+use crate::SMALL_SPRITE_FLAG;
 
 /// 精灵数据笔块基址（帧/位件指针均为绝对地址）。
 const SPRITE_DATA_BASE: u16 = 34162;
@@ -132,8 +133,8 @@ where
                 )
             } else {
                 (
-                    crate::present::sprite_placement_delta(place_byte(place_i), flip_flags, true),
-                    crate::present::sprite_placement_delta(place_byte(place_i.wrapping_add(1)), flip_flags, false),
+                    crate::oam_impl::place_disp(place_byte(place_i), flip_flags, true),
+                    crate::oam_impl::place_disp(place_byte(place_i.wrapping_add(1)), flip_flags, false),
                 )
             };
             let final_attr = attr ^ mirror;
@@ -154,7 +155,7 @@ where
             frame_i += 3;
         } else if b == 253 {
             let raw = frame_byte(frame_i.wrapping_add(1));
-            attr = crate::present::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
+            attr = crate::oam_impl::new_ctrl_byte(raw, obj_cntrl.unwrap_or(0));
             frame_i += 2;
         } else if b == 254 {
             place_i += 2;
@@ -802,13 +803,13 @@ fn statue_sprites(statues: &[StatueView], view: &SceneView, fine_x: i32, fine_y:
 }
 
 /// NES 后端投影：持有房间调色板状态与标题/菜单素材缓存。
-pub struct NesSceneProjection {
+pub struct ModernSceneProjection {
     palette: Option<RoomPalette>,
     title: Option<crate::title::TitleAssets>,
     last_palette: Option<[u8; 32]>,
 }
 
-impl NesSceneProjection {
+impl ModernSceneProjection {
     pub fn new() -> Self {
         Self {
             palette: None,
@@ -866,7 +867,7 @@ impl NesSceneProjection {
         let (palette_background, palette_sprite, backdrop) = if palette_applied {
             self.palette.as_ref().map(RoomPalette::colors).unwrap_or_default()
         } else {
-            crate::present::room_palette_for_area(view.area, view.palette_request).unwrap_or((
+            crate::palette::room_palette_for_area(view.area, view.palette_request).unwrap_or((
                 [[game_render::Rgb::default(); 4]; 4],
                 [[game_render::Rgb::default(); 4]; 4],
                 game_render::Rgb::default(),
@@ -1060,7 +1061,7 @@ impl NesSceneProjection {
     }
 }
 
-impl NesSceneProjection {
+impl ModernSceneProjection {
     /// 相机取景宽屏：视口左上角以相机像素偏移为基准，从世界图格取所有列。
     ///
     /// 精灵仍由 NES 投影按 scroll 放置（`project_game` 输出已加 NES fine），
@@ -1125,7 +1126,7 @@ impl NesSceneProjection {
     }
 }
 
-impl SceneProjection for NesSceneProjection {
+impl SceneProjection for ModernSceneProjection {
     fn project(&mut self, view: &ScreenView) -> (Scene, i32, i32) {
         match view {
             ScreenView::Game(view) => {
@@ -1344,7 +1345,7 @@ mod tests {
         if !assets_ready_for_test() {
             return;
         }
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let mut view = SceneView {
             area: 0,
             palette_request: 0,
@@ -1485,7 +1486,7 @@ mod tests {
             content: Some(modern_content()),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         let expected = samus_frame_sprites(16, 100, 120, false, Some(0));
         assert_eq!(scene.sprites, expected);
@@ -1510,7 +1511,7 @@ mod tests {
             content: Some(modern_content()),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (default_scene, _, _) =
             projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
         // 与直接 NES 帧表调用（非现代路径）逐项一致，避免「默认 vs 默认」恒真断言。
@@ -1560,7 +1561,7 @@ mod tests {
             content: Some(modern_content()),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         let mut expected = samus_frame_sprites(7, 100, 120, true, None);
         assert!(!expected.is_empty());
@@ -1623,7 +1624,7 @@ mod tests {
             content: Some(Arc::new(content)),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         assert_eq!(scene.sprites, samus_frame_sprites(16, 100, 120, false, Some(0)));
     }
@@ -1887,7 +1888,7 @@ mod tests {
         assert!(!expected_samus.is_empty());
         assert!(!expected_enemy_projectiles.is_empty(), "敌弹测试帧需有效");
 
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         let mut expected = Vec::new();
         expected.extend(expected_enemies);
@@ -1963,7 +1964,7 @@ mod tests {
             player: Some(player),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         // 旧 `SamusDead2` 不调用 `ObjDrawFrame`：无 Samus 精灵（无其他对象时 sprites 为空）。
         assert!(scene.sprites.is_empty());
@@ -1996,7 +1997,7 @@ mod tests {
             player: Some(player),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
         assert!(scene.sprites.is_empty());
         // 同页（显示页 0）时 `radius_x < screen_x`（frame 8 的 radius_x < 64-2=62）→ 绘制。
@@ -2039,7 +2040,7 @@ mod tests {
             statues: vec![statue],
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(base.clone()));
         assert!(!scene.sprites.is_empty());
         // 未抬起（status 非 0 且 bit7 未置位）时只在奇数 FrameCount 帧显示
@@ -2178,7 +2179,7 @@ mod tests {
                 grid: camera_test_grid(700),
             },
         ];
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let base = game_render::WideView {
             viewport_width: 384,
             map_x: 5,
@@ -2255,7 +2256,7 @@ mod tests {
             pages: pages.clone(),
             camera: Some(game_render::CameraOffset { x: camera_x, y: 0 }),
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (base, _, _) = projection.project_wide(&ScreenView::Game(view.clone()), &wide(0));
         let base_sprite = base
             .sprites
@@ -2355,7 +2356,7 @@ mod tests {
             pages: pages.clone(),
             camera: Some(game_render::CameraOffset { x, y }),
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
 
         // smooth=true、camera=(12,13)：细像素 (4,5)，基格 (8,8) 与 NES scroll 基格一致 → 精灵不额外平移。
         let (base, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view.clone()), &wide(12, 13));
@@ -2463,14 +2464,14 @@ mod tests {
             pages,
             camera: None,
         };
-        let mut default_projection = NesSceneProjection::new();
+        let mut default_projection = ModernSceneProjection::new();
         let (default_scene, default_fine_x, default_fine_y) =
             default_projection.project_wide(&ScreenView::Game(view.clone()), &wide);
         let with_camera = game_render::WideView {
             camera: Some(game_render::CameraOffset { x: 255, y: 0 }),
             ..wide
         };
-        let mut camera_projection = NesSceneProjection::new();
+        let mut camera_projection = ModernSceneProjection::new();
         let (camera_scene, camera_fine_x, camera_fine_y) =
             camera_projection.project_wide(&ScreenView::Game(view), &with_camera);
         // 相机偏移等于 NES scroll 输出时必须与默认路径逐像素一致。
@@ -2523,7 +2524,7 @@ mod tests {
                 },
             ],
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, fine_x, fine_y) = projection.project_wide(&ScreenView::Game(view), &wide);
         assert_eq!((fine_x, fine_y), (0, 0));
         assert_eq!(scene.background.columns, 48);
@@ -2565,7 +2566,7 @@ mod tests {
             layout: layout.clone(),
             ..SceneView::default()
         };
-        let mut projection = NesSceneProjection::new();
+        let mut projection = ModernSceneProjection::new();
         let (scene, fine_x, fine_y) = projection.project(&ScreenView::Game(view));
         assert_eq!((fine_x, fine_y), (0, 0));
         assert_eq!(scene.background.columns, 32);
@@ -2596,8 +2597,8 @@ mod tests {
             other_layout: Some(solid_grid(2, 32, 30)),
             ..SceneView::default()
         };
-        let mut single_projection = NesSceneProjection::new();
-        let mut wide_projection = NesSceneProjection::new();
+        let mut single_projection = ModernSceneProjection::new();
+        let mut wide_projection = ModernSceneProjection::new();
         let (single, fine_x, fine_y) = single_projection.project(&ScreenView::Game(view.clone()));
         let wide = game_render::WideView {
             viewport_width: 256,
@@ -2648,8 +2649,8 @@ mod tests {
                 },
             ],
         };
-        let mut single_projection = NesSceneProjection::new();
-        let mut wide_projection = NesSceneProjection::new();
+        let mut single_projection = ModernSceneProjection::new();
+        let mut wide_projection = ModernSceneProjection::new();
         let (single, fine_x, fine_y) = single_projection.project(&ScreenView::Game(view.clone()));
         let (scene, wide_fine_x, wide_fine_y) = wide_projection.project_wide(&ScreenView::Game(view), &wide);
         assert_eq!((fine_x, fine_y), (wide_fine_x, wide_fine_y));
@@ -2713,8 +2714,8 @@ mod tests {
                 },
             ],
         };
-        let mut single_projection = NesSceneProjection::new();
-        let mut wide_projection = NesSceneProjection::new();
+        let mut single_projection = ModernSceneProjection::new();
+        let mut wide_projection = ModernSceneProjection::new();
         let (single, fine_x, fine_y) = single_projection.project(&ScreenView::Game(view.clone()));
         let (scene, wide_fine_x, wide_fine_y) = wide_projection.project_wide(&ScreenView::Game(view), &wide);
         assert_eq!((fine_x, fine_y), (wide_fine_x, wide_fine_y));

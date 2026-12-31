@@ -10,7 +10,7 @@
 
 ## 0. 当前基线（已具备）
 
-- **分层骨架（D0.2 后）**：`game-core`（唯一规则/状态/内容模型所有者：`Sim::tick`、`RoomLayout`/`Viewport`/`Minimap`/`Progress`/`InputFrame`/`AbilitySet`、相机与地图投影；原 `game-domain`/`game-engine` 已于 2026-12-30 D0.1/D0.2 并入）、`game-render`/`game-render-nes`（`SceneView`/`Renderer`/`Frame` 与 NES 渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
+- **分层骨架（D0.2 后）**：`game-core`（唯一规则/状态/内容模型所有者：`Sim::tick`、`RoomLayout`/`Viewport`/`Minimap`/`Progress`/`InputFrame`/`AbilitySet`、相机与地图投影；原 `game-domain`/`game-engine` 已于 2026-12-30 D0.1/D0.2 并入）、`game-render`/`game-render-scene`/`game-render-nes`/`game-render-modern`（`SceneView`/`Renderer`/`Frame`、共享场景投影、NES 诊断渲染后端与现代渲染后端）、`game-audio-apu`（NES APU 合成）、`game-app`（`SimSession`/`scene_view`/脚本）、`game-contract`（NES 场景契约测试台）、`game-platform`+`game-shell/game-shell-pc`（平台 trait + minifb 窗口壳）、`game-pc`（产品入口）。
 - **P0-1/P0-2 已实现并推送**：`RoomGraph`/`RoomMetadata` 与 NES 默认房间图（2026-12-29 地图模型简化后曾删除，2026-12-30 Task 2 将恢复 MZM 对齐内容模型，见顶部更正）；网格工具按 `columns/rows` 参数化（NES 默认仍 32×30）。
 - **当前缺口本质**：仿真/呈现/音频/数据链都是「NES 形状」——8 键手柄位、固定 256×240 帧缓冲、tile/OAM 渲染、NES APU `ToneWrite`、ROM 字节解析、无动画状态机/实体框架（UI 活动状态与按键存档基础见 Phase 0 已实现项）。
 

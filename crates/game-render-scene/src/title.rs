@@ -16,8 +16,9 @@
 use crate::content_assets::{intro_star_palettes, intro_stars_data, vram_intro, vram_start_continue};
 use game_render::{MenuSelection, PageGrid, Rgb, Scene, Sprite, TileGrid, TileRef};
 
-use crate::present::{apply_palette_stream, colors_from_palette_bytes, SMALL_SPRITE_FLAG};
+use crate::palette::{apply_palette_stream, colors_from_palette_bytes};
 use crate::scene::samus_frame_sprites;
+use crate::SMALL_SPRITE_FLAG;
 
 /// 网格尺寸（32×30 瓦 = 256×240 像素）。
 pub const GRID_COLUMNS: u16 = 32;

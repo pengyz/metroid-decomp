@@ -91,7 +91,7 @@ fn main() {
         }
         let assets = game_app::installed_content_assets()
             .unwrap_or_else(|| fail("[content] 内容包资产未安装：内容包加载未完成或失败"));
-        if !game_render_nes::install_content_assets(&assets) {
+        if !game_render_modern::install_content_assets(&assets) {
             fail("[content] 内容包缺少或损坏 NES 图形/投影资产（id0、id1..=18）");
         }
     }

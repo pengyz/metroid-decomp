@@ -1,7 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/game-data",
-           "crates/game-platform", "crates/game-tools", "crates/game-render", "crates/game-core", "crates/game-render-nes", "crates/game-render-modern", "crates/game-audio-apu",
+           "crates/game-platform", "crates/game-tools", "crates/game-render", "crates/game-core", "crates/game-render-nes", "crates/game-render-modern",
+    "crates/game-render-scene", "crates/game-audio-apu",
     "crates/game-app", "crates/game-contract",
     "crates/game-pc", "crates/game-shell/game-shell-pc", "crates/pack-tool"]
 # cargo run 直启 PC 游戏壳（用户入口）
