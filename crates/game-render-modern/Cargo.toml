@@ -1,0 +1,9 @@
+[package]
+name = "game-render-modern"
+version = "0.1.0"
+edition = "2021"
+description = "现代呈现后端：去掉 NES 硬件精灵限制的中立场景渲染器"
+
+[dependencies]
+game-data = { path = "../game-data" }
+game-render = { path = "../game-render" }

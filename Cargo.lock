@@ -219,6 +219,7 @@ dependencies = [
  "game-audio-apu",
  "game-data",
  "game-platform",
+ "game-render-modern",
  "game-render-nes",
  "game-shell-pc",
 ]
@@ -232,6 +233,14 @@ name = "game-render"
 version = "0.1.0"
 dependencies = [
  "game-core",
+]
+
+[[package]]
+name = "game-render-modern"
+version = "0.1.0"
+dependencies = [
+ "game-data",
+ "game-render",
 ]
 
 [[package]]

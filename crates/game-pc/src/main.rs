@@ -21,6 +21,7 @@ use game_app::{
 };
 use game_audio_apu::{tone_write_register, Apu};
 use game_platform::{AudioSink, FrameClock, InputSource, PlatformShell, VideoSink};
+use game_render_modern::ModernRenderer;
 use game_render_nes::present::NesRenderer;
 use game_render_nes::NesSceneProjection;
 use game_shell_pc::PcShell;
@@ -39,7 +40,8 @@ fn usage() -> &'static str {
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
-     --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口。\n\
+     --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口；\n\
+     该诊断路径仍使用 NES 保真渲染后端，其余路径默认使用现代渲染后端。\n\
      --map-overlay 启用实时小地图与暂停大地图叠加（仅窗口模式；默认关闭，不改变现有像素；
      小地图按每区域 32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
@@ -58,15 +60,32 @@ fn fail(msg: impl AsRef<str>) -> ! {
     std::process::exit(2);
 }
 
-fn area_renderer(area: u8) -> io::Result<NesRenderer> {
-    NesRenderer::for_area(area)
-        .or_else(NesRenderer::new)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "modern 渲染器初始化失败（资产未就绪）"))
+fn area_renderer(area: u8) -> io::Result<ModernRenderer> {
+    ModernRenderer::for_area(area)
+        .or_else(ModernRenderer::new)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "现代渲染器初始化失败（资产未就绪）"))
 }
 
 fn create_session() -> io::Result<SimSession> {
+    let renderer = ModernRenderer::new()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "现代渲染器初始化失败（资产未就绪）"))?;
+    SimSession::new(
+        Box::new(renderer),
+        Box::new(NesSceneProjection::new()),
+        Box::new(Apu::new()),
+    )
+    .ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "modern Sim 初始化失败（起始房间内容/资产包未就绪）",
+        )
+    })
+}
+
+/// `--index-face` 诊断专用：NES 调色板索引面仍由保真后端提供。
+fn create_session_nes() -> io::Result<SimSession> {
     let renderer = NesRenderer::new()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "modern 渲染器初始化失败（资产未就绪）"))?;
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "NES 诊断渲染器初始化失败（资产未就绪）"))?;
     SimSession::new(
         Box::new(renderer),
         Box::new(NesSceneProjection::new()),
@@ -325,7 +344,11 @@ fn run_headless(
     let mut n = frames;
     let script = parse_script(&script_path, &tas_path, &mut n)?;
     let n = n.unwrap_or(DEFAULT_HEADLESS_FRAMES);
-    let mut session = create_session()?;
+    let mut session = if index_face.is_some() {
+        create_session_nes()?
+    } else {
+        create_session()?
+    };
     let mut pcm: Vec<i16> = Vec::new();
     let mut samples = Vec::new();
     let mut log_sink = match audio_log.as_deref() {
@@ -582,7 +605,7 @@ fn run_window(
             renderer_area = area;
         }
         let frame = session.render_with(&mut renderer);
-        let mut visible = crop_visible_rgb(frame, viewport)
+        let visible = crop_visible_rgb(frame, viewport)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "视口裁剪失败：帧缓冲尺寸不匹配"))?;
         shell.video().present(&visible);
         shell.clock().wait_next();

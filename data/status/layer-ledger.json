@@ -69,6 +69,17 @@
       }
     },
     {
+      "id": "game-render-modern",
+      "layer": "leaf",
+      "proof": "crates/game-render-modern/src/lib.rs",
+      "date": "2026-12-31",
+      "admission": {
+        "min_n": 3,
+        "scenario_pool": "tools/scenarios",
+        "zero_diff_evidence": "shots_fceux/gen1/matrix.json"
+      }
+    },
+    {
       "id": "game-core",
       "layer": "game",
       "proof": "docs/spec/modern-kernel-foundation.md",

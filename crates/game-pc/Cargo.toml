@@ -13,6 +13,7 @@ game-app = { path = "../game-app" }
 game-audio-apu = { path = "../game-audio-apu" }
 game-platform = { path = "../game-platform" }
 game-render-nes = { path = "../game-render-nes" }
+game-render-modern = { path = "../game-render-modern" }
 game-shell-pc = { path = "../game-shell/game-shell-pc" }
 
 [dev-dependencies]

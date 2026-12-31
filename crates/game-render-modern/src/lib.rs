@@ -1,0 +1,641 @@
+//! 现代呈现后端（Stage B）：`game_render::Renderer` 的现代语义实现。
+//!
+//! 首版仍消费 `game-data` 烘焙的 GFX/CHR 图案表（像素资产管线后续迁移到
+//! ContentPack 资产），但不再保留 NES PPU 硬件限制：
+//!
+//! - 不限制每扫描线 8 颗精灵；
+//! - 不保留低 OAM 编号优先占像素的 `claimed` 掩码，精灵按场景列表顺序绘制，
+//!   后绘制的精灵覆盖前者（painter's order）；
+//! - 不提供 NES 调色板索引面（`Renderer::render_index` 使用默认 `None`；
+//!   `--index-face` 诊断由 `game-render-nes` 后端承担）。
+//!
+//! 保留中立场景契约：背景与附加背景层、8×8 瓦、透明色 0、`priority=false`
+//! 位于不透明背景之后、`SMALL_SPRITE_FLAG` 固定屏幕坐标、overscan 与宽视口
+//! 帧尺寸约定。
+//!
+//! 证据：`docs/spec/scroll-work-accounting.md`、`docs/design/repo-map.md`；
+//! 现代渲染切片的验收为单元/集成测试与 `gates/cli.py check`。
+
+use game_data::assets;
+use game_render::{Frame, Overlay, Renderer, Rgb, Scene, ScreenKind, Sprite, ViewportGeometry, FRAMEBUFFER_HEIGHT};
+
+/// 输出帧宽（NES NTSC 可见宽；宽视口由 `render_scrolled_viewport` 覆盖）。
+pub const WIDTH: u32 = 256;
+/// 输出帧高（帧缓冲含 overscan；可见高 224）。
+pub const HEIGHT: u32 = 240;
+
+const CHR_SIZE: usize = 0x2000;
+const BG_PATTERN_BASE: usize = 0x1000;
+const SPRITE_PATTERN_BASE: usize = 0x0000;
+
+/// `Sprite.tile` 的高位标记：带此位的是屏幕固定（忽略世界滚动 offset）的 8×8
+/// 小精灵（HUD/标题星/菜单游标）；世界精灵不带此位，随 offset 平移。
+///
+/// 数值与 `game-render-nes` 的约定一致，便于场景投影在两个后端间共享。
+pub const SMALL_SPRITE_FLAG: u16 = 0x0100;
+
+/// `game-data` GFXInfo 描述子 id（资产表序常量，与 `game-render-nes::gfx_id` 相同）。
+mod gfx_id {
+    pub const SAMUS: u8 = 0;
+    pub const BRIN_BG1: u8 = 3;
+    pub const BRINSTAR_SPRITES: u8 = 6;
+    pub const CREBG1: u8 = 4;
+    pub const CREBG2: u8 = 5;
+    pub const NORF_BG1: u8 = 7;
+    pub const NORF_BG2: u8 = 8;
+    pub const NORFAIR_SPRITES: u8 = 9;
+    pub const INTRO_SPRITES: u8 = 20;
+    pub const TITLE: u8 = 21;
+    pub const SOLID_1FC0: u8 = 22;
+    pub const FONT_COMPLETE: u8 = 23;
+    pub const FONT_HUD: u8 = 24;
+    pub const SOLID_0FC0: u8 = 25;
+    pub const BOSS_BG: u8 = 10;
+    pub const TOUR_BG: u8 = 11;
+    pub const ZEBETITE: u8 = 12;
+    pub const TOURIAN_FONT: u8 = 13;
+    pub const TOURIAN_SPRITES: u8 = 14;
+    pub const KRAI_BG2: u8 = 15;
+    pub const KRAI_BG3: u8 = 16;
+    pub const KRAID_SPRITES: u8 = 17;
+    pub const RIDL_BG: u8 = 18;
+    pub const RIDLEY_SPRITES: u8 = 19;
+    pub const FONT_TOURIAN: u8 = 26;
+    pub const EXCLAMATION: u8 = 28;
+}
+
+const BRINSTAR_GFX: &[u8] = &[
+    gfx_id::SAMUS,
+    gfx_id::BRIN_BG1,
+    gfx_id::CREBG1,
+    gfx_id::CREBG2,
+    gfx_id::BRINSTAR_SPRITES,
+    gfx_id::SOLID_0FC0,
+    gfx_id::SOLID_1FC0,
+    gfx_id::FONT_HUD,
+];
+const NORFAIR_GFX: &[u8] = &[
+    gfx_id::SAMUS,
+    gfx_id::CREBG1,
+    gfx_id::CREBG2,
+    gfx_id::NORF_BG1,
+    gfx_id::NORF_BG2,
+    gfx_id::NORFAIR_SPRITES,
+    gfx_id::SOLID_0FC0,
+    gfx_id::SOLID_1FC0,
+    gfx_id::FONT_HUD,
+];
+const KRAID_GFX: &[u8] = &[
+    gfx_id::SAMUS,
+    gfx_id::CREBG1,
+    gfx_id::CREBG2,
+    gfx_id::BOSS_BG,
+    gfx_id::KRAI_BG2,
+    gfx_id::KRAI_BG3,
+    gfx_id::KRAID_SPRITES,
+    gfx_id::SOLID_0FC0,
+    gfx_id::SOLID_1FC0,
+    gfx_id::FONT_HUD,
+];
+const TOURIAN_GFX: &[u8] = &[
+    gfx_id::SAMUS,
+    gfx_id::CREBG2,
+    gfx_id::BOSS_BG,
+    gfx_id::TOUR_BG,
+    gfx_id::ZEBETITE,
+    gfx_id::TOURIAN_FONT,
+    gfx_id::TOURIAN_SPRITES,
+    gfx_id::FONT_TOURIAN,
+    gfx_id::EXCLAMATION,
+    gfx_id::SOLID_0FC0,
+    gfx_id::SOLID_1FC0,
+    gfx_id::FONT_HUD,
+];
+const RIDLEY_GFX: &[u8] = &[
+    gfx_id::SAMUS,
+    gfx_id::CREBG1,
+    gfx_id::CREBG2,
+    gfx_id::BOSS_BG,
+    gfx_id::RIDL_BG,
+    gfx_id::RIDLEY_SPRITES,
+    gfx_id::SOLID_0FC0,
+    gfx_id::SOLID_1FC0,
+    gfx_id::FONT_HUD,
+];
+
+/// 标题 GFX 描述符集合（与 `game-render-nes::title::TITLE_GFX_IDS` 相同的资产集合）。
+const TITLE_GFX_IDS: &[u8] = &[
+    gfx_id::SAMUS,
+    gfx_id::TITLE,
+    gfx_id::INTRO_SPRITES,
+    gfx_id::FONT_COMPLETE,
+    gfx_id::FONT_HUD,
+    gfx_id::SOLID_0FC0,
+    gfx_id::SOLID_1FC0,
+];
+
+fn gfx_ids_for_area(area: u8) -> Option<&'static [u8]> {
+    match area {
+        0 => Some(BRINSTAR_GFX),
+        1 => Some(NORFAIR_GFX),
+        2 => Some(KRAID_GFX),
+        3 => Some(TOURIAN_GFX),
+        4 => Some(RIDLEY_GFX),
+        _ => None,
+    }
+}
+
+/// 现代呈现后端：持有只读装载的图案表。
+pub struct ModernRenderer {
+    chr: Vec<u8>,
+    gfx_ids: Vec<u8>,
+}
+
+impl ModernRenderer {
+    /// 装载 Brinstar 初始图案表（资产未就绪或表损坏返回 `None`）。
+    pub fn new() -> Option<Self> {
+        if !assets::ensure_ready() {
+            return None;
+        }
+        let (entries, _) = game_data::parse_gfx_info(assets::gfx_info(), 29)?;
+        let mut chr = vec![0u8; CHR_SIZE];
+        for &id in BRINSTAR_GFX {
+            let entry = entries.get(usize::from(id))?;
+            let block = assets::gfx_block(usize::from(id))?;
+            let dest = usize::from(entry.dest);
+            if dest >= CHR_SIZE {
+                continue;
+            }
+            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
+            chr[dest..dest + n].copy_from_slice(&block[..n]);
+        }
+        Some(Self {
+            chr,
+            gfx_ids: BRINSTAR_GFX.to_vec(),
+        })
+    }
+
+    /// 按区域装载该区域的初始图案表；区域号越界、资产未就绪或表损坏返回 `None`。
+    pub fn for_area(area: u8) -> Option<Self> {
+        let ids = gfx_ids_for_area(area)?;
+        Self::with_gfx_ids(ids)
+    }
+
+    /// 按显式 GFX 描述符 id 集合装载图案表。
+    pub fn with_gfx_ids(ids: &[u8]) -> Option<Self> {
+        if !assets::ensure_ready() {
+            return None;
+        }
+        let (entries, _) = game_data::parse_gfx_info(assets::gfx_info(), 29)?;
+        let mut chr = vec![0u8; CHR_SIZE];
+        for &id in ids {
+            let entry = entries.get(usize::from(id))?;
+            let block = assets::gfx_block(usize::from(id))?;
+            let dest = usize::from(entry.dest);
+            if dest >= CHR_SIZE {
+                continue;
+            }
+            let n = usize::from(entry.size).min(block.len()).min(CHR_SIZE - dest);
+            chr[dest..dest + n].copy_from_slice(&block[..n]);
+        }
+        Some(Self {
+            chr,
+            gfx_ids: ids.to_vec(),
+        })
+    }
+
+    fn select_gfx_ids(&mut self, ids: &[u8]) {
+        if self.gfx_ids == ids {
+            return;
+        }
+        if let Some(other) = Self::with_gfx_ids(ids) {
+            self.chr = other.chr;
+            self.gfx_ids = other.gfx_ids;
+        }
+    }
+
+    /// 渲染场景并在其上叠加一组屏幕固定 8×8 小精灵（HUD 等）。
+    #[must_use]
+    pub fn render_with_small_sprites(&self, scene: &Scene, small_sprites: &[Sprite]) -> Frame {
+        self.render_layers(scene, small_sprites, 0, 0, WIDTH, HEIGHT, 0)
+    }
+
+    fn pattern_pixel(&self, base: usize, tile: u16, px: usize, py: usize) -> u8 {
+        let off = base + usize::from(tile & 0xFF) * 16;
+        let lo = self.chr.get(off + py).copied().unwrap_or(0);
+        let hi = self.chr.get(off + 8 + py).copied().unwrap_or(0);
+        let bit = 7 - px;
+        ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1)
+    }
+
+    fn render_layers(
+        &self,
+        scene: &Scene,
+        small_sprites: &[Sprite],
+        offset_x: i32,
+        offset_y: i32,
+        width: u32,
+        height: u32,
+        overlay_y_base: i32,
+    ) -> Frame {
+        let mut rgb = vec![0u8; (width * height * 3) as usize];
+        self.rasterize(
+            scene,
+            small_sprites,
+            offset_x,
+            offset_y,
+            &mut rgb,
+            width as usize,
+            height as usize,
+        );
+        paint_overlays(
+            &mut rgb,
+            width as usize,
+            height as usize,
+            overlay_y_base,
+            &scene.overlays,
+        );
+        Frame { width, height, rgb }
+    }
+
+    /// 背景 + 精灵栅格化。与现代渲染器语义一致：无每线精灵上限、无 OAM 抢占掩码。
+    fn rasterize(
+        &self,
+        scene: &Scene,
+        small_sprites: &[Sprite],
+        offset_x: i32,
+        offset_y: i32,
+        rgb: &mut [u8],
+        width: usize,
+        height: usize,
+    ) {
+        // 1) 底色铺满（背景/精灵透明像素透出 backdrop）。
+        for yi in 0..height {
+            for xi in 0..width {
+                put(rgb, width, xi, yi, scene.backdrop);
+            }
+        }
+
+        // 2) 背景与附加背景层：透明色 0 不写入，记录不透明掩码供 priority=false 精灵判定。
+        let mut bg_opaque = vec![false; width * height];
+        for grid in std::iter::once(&scene.background).chain(scene.background_layers.iter()) {
+            let cols = usize::from(grid.columns);
+            let rows = usize::from(grid.rows);
+            for ty in 0..rows {
+                for tx in 0..cols {
+                    let Some(cell) = grid.cells.get(ty * cols + tx) else {
+                        continue;
+                    };
+                    let group = usize::from(cell.palette & 3);
+                    for py in 0..8i32 {
+                        for px in 0..8i32 {
+                            let pix = self.pattern_pixel(BG_PATTERN_BASE, cell.tile, px as usize, py as usize);
+                            if pix == 0 {
+                                continue;
+                            }
+                            let x = tx as i32 * 8 + px - offset_x;
+                            let y = ty as i32 * 8 + py - offset_y;
+                            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                                continue;
+                            }
+                            let xi = x as usize;
+                            let yi = y as usize;
+                            bg_opaque[yi * width + xi] = true;
+                            put(rgb, width, xi, yi, scene.palette_background[group][usize::from(pix)]);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3) 精灵：按场景顺序绘制，后绘制者覆盖前者（现代 painter's order）。
+        //    没有每扫描线 8 颗限制，也没有 NES 低 OAM 编号的 claimed 抢占。
+        for sprite in &scene.sprites {
+            let fixed = sprite.tile & SMALL_SPRITE_FLAG != 0;
+            draw_sprite(
+                self,
+                scene,
+                &bg_opaque,
+                sprite,
+                if fixed { 0 } else { offset_x },
+                if fixed { 0 } else { offset_y },
+                rgb,
+                width,
+                height,
+            );
+        }
+        for sprite in small_sprites {
+            draw_sprite(self, scene, &bg_opaque, sprite, 0, 0, rgb, width, height);
+        }
+    }
+}
+
+impl Renderer for ModernRenderer {
+    fn select(&mut self, kind: ScreenKind, area: u8) {
+        let ids: &[u8] = match kind {
+            ScreenKind::Title | ScreenKind::Menu => TITLE_GFX_IDS,
+            _ => match gfx_ids_for_area(area) {
+                Some(ids) => ids,
+                None => return,
+            },
+        };
+        self.select_gfx_ids(ids);
+    }
+
+    fn render(&self, scene: &Scene) -> Frame {
+        self.render_layers(scene, &[], 0, 0, WIDTH, HEIGHT, 0)
+    }
+
+    fn render_scrolled(&self, scene: &Scene, offset_x: i32, offset_y: i32) -> Frame {
+        self.render_layers(scene, &[], offset_x, offset_y, WIDTH, HEIGHT, 0)
+    }
+
+    fn render_scrolled_viewport(
+        &self,
+        scene: &Scene,
+        offset_x: i32,
+        offset_y: i32,
+        geometry: ViewportGeometry,
+    ) -> Frame {
+        if !geometry.is_valid() {
+            return self.render_scrolled(scene, offset_x, offset_y);
+        }
+        self.render_layers(
+            scene,
+            &[],
+            offset_x,
+            offset_y,
+            u32::from(geometry.width),
+            u32::from(FRAMEBUFFER_HEIGHT),
+            i32::from(geometry.y_first().unwrap_or(0)),
+        )
+    }
+}
+
+fn put(rgb: &mut [u8], width: usize, x: usize, y: usize, color: Rgb) {
+    let idx = (y * width + x) * 3;
+    rgb[idx] = color.r;
+    rgb[idx + 1] = color.g;
+    rgb[idx + 2] = color.b;
+}
+
+/// 绘制一颗 8×8 瓦片精灵；坐标为世界坐标（会减 `offset_x/offset_y`）或屏幕固定坐标。
+/// `priority=false` 的像素只画在背景透明处。
+#[allow(clippy::too_many_arguments)]
+fn draw_sprite(
+    renderer: &ModernRenderer,
+    scene: &Scene,
+    bg_opaque: &[bool],
+    sprite: &Sprite,
+    offset_x: i32,
+    offset_y: i32,
+    rgb: &mut [u8],
+    width: usize,
+    height: usize,
+) {
+    let group = usize::from(sprite.palette & 3);
+    let tile = sprite.tile & !SMALL_SPRITE_FLAG;
+    for sy in 0..8i32 {
+        for sx in 0..8i32 {
+            let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
+            let fy = if sprite.flip_vertical { 7 - sy } else { sy };
+            let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, tile, fx as usize, fy as usize);
+            if pix == 0 {
+                continue;
+            }
+            let x = sprite.x - offset_x + sx;
+            let y = sprite.y - offset_y + sy;
+            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                continue;
+            }
+            let xi = x as usize;
+            let yi = y as usize;
+            if !sprite.priority && bg_opaque[yi * width + xi] {
+                continue;
+            }
+            put(rgb, width, xi, yi, scene.palette_sprite[group][usize::from(pix)]);
+        }
+    }
+}
+
+/// 将语义叠加层画到 RGB 帧缓冲上；坐标以可见视口左上角为原点，`y_base` 为
+/// 帧缓冲顶部 overscan 行数（NES 224 高视口时为 8）。
+fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, overlays: &[Overlay]) {
+    for overlay in overlays {
+        let Overlay::Rect(rect) = overlay;
+        let color = [rect.color.r, rect.color.g, rect.color.b];
+        for py in 0..i32::from(rect.height) {
+            let y = rect.y + y_base + py;
+            if y < 0 || y >= height as i32 {
+                continue;
+            }
+            for px in 0..i32::from(rect.width) {
+                let x = rect.x + px;
+                if x < 0 || x >= width as i32 {
+                    continue;
+                }
+                let idx = (y as usize * width + x as usize) * 3;
+                rgb[idx..idx + 3].copy_from_slice(&color);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_render::scene::{ColorRect, TileGrid};
+    use game_render::TileRef;
+
+    fn synthetic_renderer() -> ModernRenderer {
+        let mut chr = vec![0u8; CHR_SIZE];
+        // tile 0 背景像素 (0,0)=色 1。
+        chr[BG_PATTERN_BASE] = 0x80;
+        // tile 1 精灵像素 (0,0)=色 1。
+        chr[SPRITE_PATTERN_BASE + 16] = 0x80;
+        ModernRenderer {
+            chr,
+            gfx_ids: Vec::new(),
+        }
+    }
+
+    fn scene() -> Scene {
+        Scene {
+            background: TileGrid::default(),
+            background_layers: Vec::new(),
+            sprites: Vec::new(),
+            overlays: Vec::new(),
+            palette_background: [[Rgb { r: 0, g: 0, b: 0 }; 4]; 4],
+            palette_sprite: [[Rgb { r: 0, g: 0, b: 0 }; 4]; 4],
+            backdrop: Rgb { r: 10, g: 20, b: 30 },
+        }
+    }
+
+    fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
+        let idx = (y * frame.width as usize + x) * 3;
+        [frame.rgb[idx], frame.rgb[idx + 1], frame.rgb[idx + 2]]
+    }
+
+    #[test]
+    fn empty_scene_is_filled_with_backdrop() {
+        let frame = synthetic_renderer().render(&scene());
+        assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
+        assert_eq!(frame.rgb.len(), 256 * 240 * 3);
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
+        assert_eq!(pixel(&frame, 255, 239), [10, 20, 30]);
+    }
+
+    #[test]
+    fn background_tiles_use_tile_palette_and_zero_is_transparent() {
+        let mut s = scene();
+        s.background = TileGrid {
+            columns: 1,
+            rows: 1,
+            cells: vec![TileRef { tile: 0, palette: 1 }],
+        };
+        s.palette_background[1][1] = Rgb { r: 200, g: 100, b: 50 };
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [200, 100, 50]);
+        assert_eq!(pixel(&frame, 1, 0), [10, 20, 30]);
+    }
+
+    #[test]
+    fn all_sprites_on_one_scanline_are_drawn_without_eight_sprite_limit() {
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 1, g: 2, b: 3 };
+        for i in 0..16 {
+            s.sprites.push(Sprite {
+                x: i * 8,
+                y: 0,
+                tile: 1,
+                palette: 0,
+                priority: true,
+                ..Sprite::default()
+            });
+        }
+        let frame = synthetic_renderer().render(&s);
+        for i in 0..16 {
+            assert_eq!(
+                pixel(&frame, (i as usize) * 8, 0),
+                [1, 2, 3],
+                "sprite {i} should be visible"
+            );
+        }
+    }
+
+    #[test]
+    fn later_sprites_cover_earlier_sprites_in_scene_order() {
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 10, g: 0, b: 0 };
+        s.palette_sprite[1][1] = Rgb { r: 20, g: 0, b: 0 };
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1,
+            palette: 0,
+            priority: true,
+            ..Sprite::default()
+        });
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1,
+            palette: 1,
+            priority: true,
+            ..Sprite::default()
+        });
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [20, 0, 0], "later sprite must win");
+    }
+
+    #[test]
+    fn priority_false_sprites_stay_behind_opaque_background_only() {
+        let mut s = scene();
+        s.background = TileGrid {
+            columns: 1,
+            rows: 1,
+            cells: vec![TileRef { tile: 0, palette: 0 }],
+        };
+        s.palette_background[0][1] = Rgb { r: 7, g: 8, b: 9 };
+        s.palette_sprite[0][1] = Rgb { r: 70, g: 80, b: 90 };
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1,
+            palette: 0,
+            priority: false,
+            ..Sprite::default()
+        });
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(
+            pixel(&frame, 0, 0),
+            [7, 8, 9],
+            "opaque background hides background-priority sprite"
+        );
+
+        s.sprites[0].priority = true;
+        let frame = synthetic_renderer().render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [70, 80, 90]);
+    }
+
+    #[test]
+    fn viewport_scroll_keeps_hud_small_sprites_screen_fixed_and_uses_wide_width() {
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 1, g: 0, b: 0 };
+        s.palette_sprite[1][1] = Rgb { r: 2, g: 0, b: 0 };
+        s.sprites.push(Sprite {
+            x: 10,
+            y: 20,
+            tile: 1 | SMALL_SPRITE_FLAG,
+            palette: 0,
+            priority: true,
+            ..Sprite::default()
+        });
+        s.sprites.push(Sprite {
+            x: 100,
+            y: 20,
+            tile: 1,
+            palette: 1,
+            priority: true,
+            ..Sprite::default()
+        });
+        let geometry = game_render::WIDESCREEN_VIEWPORT;
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 5, 0, geometry);
+        assert_eq!((frame.width, frame.height), (384, 240));
+        assert_eq!(pixel(&frame, 10, 20), [1, 0, 0], "small sprite ignores scroll offset");
+        assert_eq!(pixel(&frame, 95, 20), [2, 0, 0], "world sprite shifts by offset");
+    }
+
+    #[test]
+    fn overlays_use_visible_viewport_y_base() {
+        let mut s = scene();
+        s.overlays.push(Overlay::Rect(ColorRect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            color: Rgb { r: 99, g: 98, b: 97 },
+        }));
+        let frame = synthetic_renderer().render_scrolled_viewport(&s, 0, 0, game_render::NES_VIEWPORT);
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
+        assert_eq!(pixel(&frame, 0, 8), [99, 98, 97]);
+    }
+
+    #[test]
+    fn render_index_is_not_supported() {
+        let frame = synthetic_renderer().render_index(&scene(), 0, 0, &[0u8; 32]);
+        assert_eq!(frame, None);
+    }
+
+    #[test]
+    fn area_gfx_sets_are_area_specific_and_reject_unknown_area() {
+        if !assets::ensure_ready() {
+            return;
+        }
+        let brinstar = ModernRenderer::for_area(0).expect("Brinstar GFX");
+        let norfair = ModernRenderer::for_area(1).expect("Norfair GFX");
+        assert_ne!(brinstar.chr, norfair.chr);
+        assert!(ModernRenderer::for_area(5).is_none());
+        assert!(ModernRenderer::new().is_some());
+    }
+}

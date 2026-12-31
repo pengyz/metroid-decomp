@@ -2641,14 +2641,14 @@ def selftest_report_only() -> int:
 DEPENDENCY_GATE_NAME = "dependency-direction"
 DEP_KNOWN_PACKAGES = {
     "game-data", "game-platform",
-    "game-shell-pc", "game-tools", "pack-tool", "game-render-nes",
+    "game-shell-pc", "game-tools", "pack-tool", "game-render-nes", "game-render-modern",
     "game-core", "game-render", "game-audio-apu",
     "game-app", "game-contract", "game-pc",
 }
 # 唯一组合根（docs/design/shell-layering-reintegration.md §2/§2.4）：只有它们可依赖
 # 保真后端 game-render-nes / game-audio-apu；game-app 等非组合根禁止（含 dev/build/target）。
 DEP_COMPOSITION_ROOTS = {"game-contract", "game-pc"}
-DEP_BACKEND_PACKAGES = {"game-render-nes", "game-audio-apu"}
+DEP_BACKEND_PACKAGES = {"game-render-nes", "game-render-modern", "game-audio-apu"}
 # 过渡期仅保留既有边（Task4 已清 shell→present-nes；Task8 清 core→present-nes）。
 # 不按 crate 整体豁免，避免掩盖新增违规。
 # 目标边界（本仓当前状态；只锁已确认的方向，不把“未来分层”写成既成事实）：
@@ -2667,6 +2667,7 @@ DEP_FORBIDDEN = {
     "pack-tool": {"game-oracle"},
     # 保真呈现后端按宪章 §3.2 依赖 game-render + game-data（不再禁止 game-data）。
     "game-render-nes": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
+    "game-render-modern": {"game-platform", "game-shell-pc", "game-oracle", "game-leaf", "game-core", "game-app", "game-contract", "game-pc"},
     # #374：叶子 crate 只收零跨模块依赖的原语（arith/rng/gap），不得反向依赖任何本仓 crate。
     # 阶段 1 新内核（docs/spec/modern-kernel-foundation.md §2）：game-core 依赖 game-data；
     # 不得依赖平台/呈现/后端/旧核心/工具/对拍宿主。
