@@ -5,6 +5,8 @@
 > `gates/cli.py` 与 ratchet 基线。
 > 结论级别：A=本次实跑读数；B=建议口径。
 
+> 【2026-12-31 更正：去 NES 保真 + Task 6 门禁退役】本文三件工具（L4/TAS/contract）接入契约属保真期；`l4`/`completeness-ratchet`/`bankvars` 已随 Task 6 退役。
+
 ## 0. 三件现状读数（全部本卡实跑，A 级）
 
 ### 0.1 L4（FCEUX 判据）
