@@ -1089,7 +1089,7 @@ fn session_shows_area_banner_on_area_change_and_expires_after_180_frames() {
 
 fn area_banner_text(session: &SimSession) -> Option<String> {
     session.scene_overlays().into_iter().find_map(|overlay| match overlay {
-        Overlay::Text(text) => Some(text.text),
-        Overlay::Rect(_) => None,
+        Overlay::Text(text) if text.y == 48 => Some(text.text),
+        Overlay::Text(_) | Overlay::Rect(_) => None,
     })
 }
