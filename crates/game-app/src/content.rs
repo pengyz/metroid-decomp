@@ -135,7 +135,7 @@ fn validate_project_png_tiles(pack: &ContentPack, assets: &BTreeMap<u16, Vec<u8>
         for cell in &room.tiles {
             if u32::from(cell.tile_id) >= *count {
                 errors.push(format!(
-                    "房间 {:?} tile {} 超出项目 tileset 资产 {} 的瓦片数 {}",
+                    "房间 {:?} tile {} 超出项目资产 {} 的瓦片数 {}",
                     room.key, cell.tile_id, tileset, count
                 ));
                 break;
@@ -542,10 +542,7 @@ mod tests {
         pack.reseal();
         write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
         let err = load_content_bundle(&dir).expect_err("tile 1 超出 1 瓦片应拒绝");
-        assert!(
-            err.to_string().contains("超出项目 tileset 资产 1000 的瓦片数 1"),
-            "err={err}"
-        );
+        assert!(err.to_string().contains("超出项目资产 1000 的瓦片数 1"), "err={err}");
 
         pack.rooms[0].tiles[0].tile_id = 0;
         pack.reseal();
@@ -557,26 +554,48 @@ mod tests {
     #[test]
     fn project_png_must_have_valid_signature_ihdr_and_aligned_dimensions() {
         let dir = temp_dir("project-png-header");
-        let mut pack = tiny_pack();
-        let bad_bytes = b"not a png".to_vec();
-        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &bad_bytes);
-        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
-        let err = load_content_bundle(&dir).expect_err("非 PNG 应拒绝");
-        assert!(err.to_string().contains("PNG 校验失败"), "err={err}");
-
-        let mut pack = tiny_pack();
-        let unaligned = png_header(10, 8);
-        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &unaligned);
-        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
-        let err = load_content_bundle(&dir).expect_err("宽非 8 倍数应拒绝");
-        assert!(err.to_string().contains("8 的倍数"), "err={err}");
-
-        let mut pack = tiny_pack();
-        let zero = png_header(0, 8);
-        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &zero);
-        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
-        let err = load_content_bundle(&dir).expect_err("零宽应拒绝");
-        assert!(err.to_string().contains("非零"), "err={err}");
+        let cases: Vec<(&str, Vec<u8>, &str)> = vec![
+            ("短字节", b"not a png".to_vec(), "不是 PNG"),
+            (
+                "坏签名",
+                {
+                    let mut b = png_header(8, 8);
+                    b[0] = 0;
+                    b
+                },
+                "不是 PNG",
+            ),
+            (
+                "非 IHDR",
+                {
+                    let mut b = png_header(8, 8);
+                    b[12..16].copy_from_slice(b"IHDr");
+                    b
+                },
+                "首块不是 13 字节 IHDR",
+            ),
+            (
+                "IHDR 长度不是 13",
+                {
+                    let mut b = png_header(8, 8);
+                    b[8..12].copy_from_slice(&12u32.to_be_bytes());
+                    b
+                },
+                "首块不是 13 字节 IHDR",
+            ),
+            ("宽为零", png_header(0, 8), "宽高必须非零"),
+            ("高为零", png_header(8, 0), "宽高必须非零"),
+            ("宽非 8 倍数", png_header(10, 8), "8 的倍数"),
+            ("高非 8 倍数", png_header(8, 10), "8 的倍数"),
+            ("瓦片数溢出", png_header(0xFFFF_FFF8, 0xFFFF_FFF8), "瓦片数溢出"),
+        ];
+        for (name, bytes, expected) in cases {
+            let mut pack = tiny_pack();
+            let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &bytes);
+            write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+            let err = load_content_bundle(&dir).expect_err(name);
+            assert!(err.to_string().contains(expected), "{name}: err={err}");
+        }
 
         let mut pack = tiny_pack();
         let ok = png_header(8, 8);
