@@ -15,7 +15,7 @@ use std::path::Path;
 use std::collections::BTreeMap;
 
 use game_core::content::runtime::install_content_pack;
-use game_core::content::{ContentPack, NES_RUNTIME_PACK_ASSET_ID, PROJECT_ASSET_ID_BASE};
+use game_core::content::{AssetKind, AssetSource, ContentPack, NES_RUNTIME_PACK_ASSET_ID, PROJECT_ASSET_ID_BASE};
 
 use crate::content_assets::{install_loaded_assets, load_dev_assets, release_assets};
 
@@ -50,17 +50,118 @@ fn load_dev_bundle(path: &Path) -> io::Result<(ContentPack, BTreeMap<u16, Vec<u8
     Ok((pack, assets))
 }
 
+const PNG_SIGNATURE: [u8; 8] = [137, b'P', b'N', b'G', 13, 10, 26, 10];
+
+fn png_tile_count(bytes: &[u8]) -> Result<u32, String> {
+    if bytes.len() < 24 || bytes[..8] != PNG_SIGNATURE {
+        return Err("不是 PNG（签名不符或长度不足）".to_string());
+    }
+    let length = u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
+    if length != 13 || &bytes[12..16] != b"IHDR" {
+        return Err("首块不是 13 字节 IHDR".to_string());
+    }
+    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    if width == 0 || height == 0 {
+        return Err(format!("宽高必须非零（{width}x{height}）"));
+    }
+    if width % 8 != 0 || height % 8 != 0 {
+        return Err(format!("宽高必须为 8 的倍数（{width}x{height}）"));
+    }
+    (width / 8)
+        .checked_mul(height / 8)
+        .ok_or_else(|| format!("瓦片数溢出（{width}x{height}）"))
+}
+
+/// 校验项目 PNG 资产的真实瓦片数：帧表元素与房间 tile 索引不得越界。
+///
+/// NES 资产（`GeneratedFromRom`）不受此项约束：其瓦片数由 NES CHR 语义固定。
+fn validate_project_png_tiles(pack: &ContentPack, assets: &BTreeMap<u16, Vec<u8>>) -> io::Result<()> {
+    let mut errors = Vec::new();
+    let mut tile_counts: BTreeMap<u16, u32> = BTreeMap::new();
+    let mut tile_sizes: BTreeMap<u16, (u32, u32)> = BTreeMap::new();
+    for asset in &pack.assets {
+        if !matches!(asset.kind, AssetKind::Tileset | AssetKind::SpritePage) {
+            continue;
+        }
+        if !matches!(asset.source, AssetSource::ProjectFile { .. }) {
+            continue;
+        }
+        let Some(bytes) = assets.get(&asset.id) else {
+            errors.push(format!("项目资产 {} 缺少字节，无法校验瓦片数", asset.id));
+            continue;
+        };
+        match png_tile_count(bytes) {
+            Ok(count) => {
+                tile_counts.insert(asset.id, count);
+                let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+                let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+                tile_sizes.insert(asset.id, (width, height));
+            }
+            Err(err) => errors.push(format!("项目资产 {} PNG 校验失败：{err}", asset.id)),
+        }
+    }
+    for table in &pack.frames {
+        for frame in &table.frames {
+            for element in &frame.elements {
+                let Some(count) = tile_counts.get(&element.asset) else {
+                    continue;
+                };
+                if u32::from(element.index) >= *count {
+                    let (width, height) = tile_sizes.get(&element.asset).copied().unwrap_or((0, 0));
+                    errors.push(format!(
+                        "帧表 {} 帧 {} 元素 index {} 超出项目精灵页资产 {} 的瓦片数 {}（{}x{} 瓦片，{}x{} 像素）",
+                        table.name,
+                        frame.name,
+                        element.index,
+                        element.asset,
+                        count,
+                        width / 8,
+                        height / 8,
+                        width,
+                        height
+                    ));
+                }
+            }
+        }
+    }
+    for room in &pack.rooms {
+        let Some(tileset) = room.tileset else {
+            continue;
+        };
+        let Some(count) = tile_counts.get(&tileset) else {
+            continue;
+        };
+        for cell in &room.tiles {
+            if u32::from(cell.tile_id) >= *count {
+                errors.push(format!(
+                    "房间 {:?} tile {} 超出项目 tileset 资产 {} 的瓦片数 {}",
+                    room.key, cell.tile_id, tileset, count
+                ));
+                break;
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid(format!("项目 PNG 瓦片校验失败：{}", errors.join("; "))))
+    }
+}
+
 fn load_bundle(path: &Path) -> io::Result<(ContentPack, BTreeMap<u16, Vec<u8>>)> {
-    if path.is_dir() {
-        load_dev_bundle(path)
+    let (pack, assets) = if path.is_dir() {
+        load_dev_bundle(path)?
     } else {
         let bytes =
             fs::read(path).map_err(|e| io::Error::new(e.kind(), format!("读取内容包 {} 失败: {e}", path.display())))?;
         let (pack, blobs) = game_core::content::pack_format::decode_pack(&bytes)
             .map_err(|e| invalid(format!("解码内容包 {} 失败: {e}", path.display())))?;
         let assets = release_assets(&pack, &blobs)?;
-        Ok((pack, assets))
-    }
+        (pack, assets)
+    };
+    validate_project_png_tiles(&pack, &assets)?;
+    Ok((pack, assets))
 }
 
 /// 读取并校验内容包及其资产字节但不安装：目录按 dev bundle 处理，文件按 release `.pak` 处理。
@@ -128,8 +229,8 @@ mod tests {
 
     use game_core::content::pack_format::{encode_pack, AssetIndex, AssetIndexEntry, Blob, PACK_FORMAT_VERSION};
     use game_core::content::{
-        AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, RoomCellRef, RoomDefinition,
-        RoomGraph, RoomInstance, RoomType, TileCell, CONTENT_SCHEMA_VERSION,
+        AreaDefinition, AreaMapGrid, AssetKind, AssetRef, AssetSource, ContentPack, Frame, FrameElement, FrameTable,
+        RoomCellRef, RoomDefinition, RoomGraph, RoomInstance, RoomType, TileCell, CONTENT_SCHEMA_VERSION,
     };
     use game_core::hash::sha256_hex;
     use game_core::{AreaId, RoomKey};
@@ -178,6 +279,64 @@ mod tests {
         .expect("写资产索引");
         for blob in blobs {
             fs::write(asset_dir.join(format!("{}.{}", blob.sha256, blob.ext)), &blob.bytes).expect("写 blob");
+        }
+    }
+
+    fn png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = PNG_SIGNATURE.to_vec();
+        bytes.extend_from_slice(&13u32.to_be_bytes());
+        bytes.extend_from_slice(b"IHDR");
+        bytes.extend_from_slice(&width.to_be_bytes());
+        bytes.extend_from_slice(&height.to_be_bytes());
+        bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
+        bytes
+    }
+
+    fn attach_project_asset(pack: &mut ContentPack, id: u16, kind: AssetKind, bytes: &[u8]) -> Blob {
+        pack.assets.push(AssetRef {
+            id,
+            name: format!(
+                "test.{}",
+                match kind {
+                    AssetKind::Tileset => "tileset",
+                    AssetKind::SpritePage => "sprite_page",
+                    _ => "asset",
+                }
+            ),
+            kind,
+            sha256: sha256_hex(bytes),
+            byte_len: bytes.len() as u32,
+            source: AssetSource::ProjectFile {
+                path: "test.png".to_string(),
+            },
+            license: Some("CC0-1.0".to_string()),
+            attribution: None,
+        });
+        pack.reseal();
+        Blob {
+            sha256: sha256_hex(bytes),
+            bytes: bytes.to_vec(),
+            ext: "png".to_string(),
+        }
+    }
+
+    fn frame_table_with_index(name: &str, asset: u16, index: u16) -> FrameTable {
+        FrameTable {
+            name: name.to_string(),
+            frames: vec![Frame {
+                name: "idle".to_string(),
+                elements: vec![FrameElement {
+                    asset,
+                    index,
+                    palette: 0,
+                    x: 0,
+                    y: 0,
+                    flip_h: false,
+                    flip_v: false,
+                    layer: 0,
+                }],
+                bbox: None,
+            }],
         }
     }
 
@@ -329,6 +488,130 @@ mod tests {
 
         fs::remove_file(&index_path).expect("删索引");
         assert!(load_content_bundle(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_sprite_page_frame_index_checked_against_real_tile_count() {
+        let dir = temp_dir("project-sprite-tiles");
+        let png = png_header(16, 16); // 2x2 = 4 tiles
+        let mut pack = tiny_pack();
+        let blob = attach_project_asset(&mut pack, 1000, AssetKind::SpritePage, &png);
+        pack.frames.push(frame_table_with_index("t", 1000, 4));
+        pack.reseal();
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        let err = load_content_bundle(&dir).expect_err("index 4 超出 4 瓦片应拒绝");
+        assert!(
+            err.to_string().contains("超出项目精灵页资产 1000 的瓦片数 4"),
+            "err={err}"
+        );
+
+        let release = dir.join("content.pak");
+        fs::write(
+            &release,
+            encode_pack(&pack, std::slice::from_ref(&blob)).expect("编码 release"),
+        )
+        .expect("写 release");
+        let err = load_content_bundle(&release).expect_err("release 也应拒绝越界索引");
+        assert!(
+            err.to_string().contains("超出项目精灵页资产 1000 的瓦片数 4"),
+            "err={err}"
+        );
+
+        pack.frames[0].frames[0].elements[0].index = 3;
+        pack.reseal();
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        load_content_bundle(&dir).expect("index 3 在 4 瓦片内应通过");
+        fs::write(
+            &release,
+            encode_pack(&pack, std::slice::from_ref(&blob)).expect("编码 release"),
+        )
+        .expect("写 release");
+        load_content_bundle(&release).expect("release 内合法索引应通过");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_tileset_room_tile_checked_against_real_tile_count() {
+        let dir = temp_dir("project-tileset-tiles");
+        let png = png_header(8, 8); // 1 tile
+        let mut pack = tiny_pack();
+        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &png);
+        pack.rooms[0].tileset = Some(1000);
+        pack.rooms[0].tiles[0].tile_id = 1;
+        pack.reseal();
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        let err = load_content_bundle(&dir).expect_err("tile 1 超出 1 瓦片应拒绝");
+        assert!(
+            err.to_string().contains("超出项目 tileset 资产 1000 的瓦片数 1"),
+            "err={err}"
+        );
+
+        pack.rooms[0].tiles[0].tile_id = 0;
+        pack.reseal();
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        load_content_bundle(&dir).expect("tile 0 在 1 瓦片内应通过");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_png_must_have_valid_signature_ihdr_and_aligned_dimensions() {
+        let dir = temp_dir("project-png-header");
+        let mut pack = tiny_pack();
+        let bad_bytes = b"not a png".to_vec();
+        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &bad_bytes);
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        let err = load_content_bundle(&dir).expect_err("非 PNG 应拒绝");
+        assert!(err.to_string().contains("PNG 校验失败"), "err={err}");
+
+        let mut pack = tiny_pack();
+        let unaligned = png_header(10, 8);
+        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &unaligned);
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        let err = load_content_bundle(&dir).expect_err("宽非 8 倍数应拒绝");
+        assert!(err.to_string().contains("8 的倍数"), "err={err}");
+
+        let mut pack = tiny_pack();
+        let zero = png_header(0, 8);
+        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &zero);
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        let err = load_content_bundle(&dir).expect_err("零宽应拒绝");
+        assert!(err.to_string().contains("非零"), "err={err}");
+
+        let mut pack = tiny_pack();
+        let ok = png_header(8, 8);
+        let blob = attach_project_asset(&mut pack, 1000, AssetKind::Tileset, &ok);
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        load_content_bundle(&dir).expect("合法 PNG 头应通过");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nes_sprite_page_assets_are_exempt_from_project_png_tile_validation() {
+        let dir = temp_dir("nes-sprite-exempt");
+        let bytes = b"nes-chr-bytes".to_vec();
+        let mut pack = tiny_pack();
+        pack.assets.push(AssetRef {
+            id: 6,
+            name: "nes.sprites".to_string(),
+            kind: AssetKind::SpritePage,
+            sha256: sha256_hex(&bytes),
+            byte_len: bytes.len() as u32,
+            source: AssetSource::GeneratedFromRom {
+                rom_sha256: "rom".to_string(),
+            },
+            license: None,
+            attribution: None,
+        });
+        pack.frames.push(frame_table_with_index("t", 6, 200));
+        pack.reseal();
+        let blob = Blob {
+            sha256: sha256_hex(&bytes),
+            bytes: bytes.clone(),
+            ext: "bin".to_string(),
+        };
+        write_dev_bundle(&dir, &pack, std::slice::from_ref(&blob));
+        load_content_bundle(&dir).expect("NES 精灵页 index<256 不受 PNG 瓦片数约束");
         let _ = fs::remove_dir_all(&dir);
     }
 }
