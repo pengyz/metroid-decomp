@@ -1536,6 +1536,17 @@ mod tests {
             panic!("expected wide hint");
         };
         assert_eq!(hint.x, 126);
+
+        let low = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true, 0, 4, 0);
+        let Overlay::Text(low_scale) = &low[6] else {
+            panic!("expected clamped low scale item");
+        };
+        assert_eq!(low_scale.text, "  SCALE: 1x");
+        let high = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true, 0, 4, 99);
+        let Overlay::Text(high_scale) = &high[6] else {
+            panic!("expected clamped high scale item");
+        };
+        assert_eq!(high_scale.text, "  SCALE: 4x");
     }
 
     #[test]

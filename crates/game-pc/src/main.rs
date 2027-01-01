@@ -193,7 +193,11 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
                     {
                         n
                     }
-                    _ => fail("--scale 需要 1..=4 的整数"),
+                    _ => fail(format!(
+                        "--scale 需要 {}..={} 的整数",
+                        game_app::ui::SCALE_MIN,
+                        game_app::ui::SCALE_MAX
+                    )),
                 };
                 scale_explicit = true;
             }
@@ -621,6 +625,24 @@ fn resolve_save_slot(cli_slot: Option<u8>, config_slot: u8) -> Result<u8, String
     Ok(slot)
 }
 
+/// 解析窗口初始缩放：显式 CLI 值优先，否则使用配置值（两者均已校验 1..=4）。
+fn resolve_initial_scale(cli_scale: Option<u8>, config_scale: u8) -> u8 {
+    cli_scale.unwrap_or(config_scale)
+}
+
+/// 判断是否需要按会话的新缩放档位重建窗口；相同档位不重建。
+fn scale_change(current: u8, desired: u8) -> Option<u8> {
+    (desired != current).then_some(desired)
+}
+
+/// 窗口实际像素尺寸（视口逻辑尺寸 × 缩放档位，与 `PcShell::with_frame_options` 一致）。
+fn window_pixel_size(viewport: ViewportGeometry, scale: u8) -> (usize, usize) {
+    (
+        usize::from(viewport.width) * usize::from(scale),
+        usize::from(viewport.height) * usize::from(scale),
+    )
+}
+
 fn apply_save_current(session: &mut SimSession, storage: &mut FileSaveStorage) {
     let slot = session.save_slot();
     apply_save(session, storage, slot);
@@ -838,9 +860,10 @@ fn run_window(
         if let Err(error) = persist_settings_if_changed(&mut session, input_config, config_path, has_script) {
             eprintln!("game-pc: 保存设置失败：{error}");
         }
-        let desired_scale = session.scale();
-        if desired_scale != current_scale {
-            current_scale = desired_scale;
+        if let Some(next_scale) = scale_change(current_scale, session.scale()) {
+            current_scale = next_scale;
+            let (window_width, window_height) = window_pixel_size(viewport, current_scale);
+            println!("game-pc: 窗口缩放 {current_scale}x（{window_width}×{window_height}）");
             shell = PcShell::with_frame_options(
                 "Metroid (modern)",
                 usize::from(current_scale),
@@ -928,14 +951,11 @@ fn main() {
             std::process::exit(1);
         }
     }
-    if args.scale_explicit {
-        input_config.settings.scale = args.scale as u8;
+    let cli_scale = args.scale_explicit.then_some(args.scale as u8);
+    let initial_scale = resolve_initial_scale(cli_scale, input_config.settings.scale);
+    if let Some(scale) = cli_scale {
+        input_config.settings.scale = scale;
     }
-    let initial_scale = if args.scale_explicit {
-        args.scale as u8
-    } else {
-        input_config.settings.scale
-    };
     let bindings = match input_config.compile() {
         Ok(bindings) => bindings,
         Err(error) => {
@@ -1089,7 +1109,33 @@ mod tests {
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded.settings.volume, 0, "VOLUME 切换应写回配置");
         assert!(loaded.settings.hud_text, "非脚本模式应写回当前有效 HUD 状态");
+
+        // 再切到 SCALE：2 → 3，并写回配置（覆盖从会话菜单到落盘的完整链路）。
+        session.step_pad(0, 0);
+        session.step_pad(PadState::DOWN, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        assert_eq!(session.scale(), 3, "SCALE 应从 2 切到 3");
+        persist_settings_if_changed(&mut session, &mut config, &path, false).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert_eq!(loaded.settings.scale, 3, "SCALE 切换应写回配置");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn scale_helpers_report_window_pixels_and_transitions() {
+        assert_eq!(resolve_initial_scale(None, 1), 1);
+        assert_eq!(resolve_initial_scale(Some(4), 1), 4);
+
+        assert_eq!(scale_change(2, 2), None, "同档位不应触发窗口重建");
+        assert_eq!(scale_change(2, 3), Some(3));
+        assert_eq!(scale_change(4, 1), Some(1));
+
+        assert_eq!(window_pixel_size(NES_VIEWPORT, 2), (512, 448));
+        assert_eq!(window_pixel_size(NES_VIEWPORT, 3), (768, 672));
+        assert_eq!(window_pixel_size(NES_VIEWPORT, 4), (1024, 896));
+        assert_eq!(window_pixel_size(NES_VIEWPORT, 1), (256, 224));
+        assert_eq!(window_pixel_size(WIDESCREEN_VIEWPORT, 2), (768, 448));
     }
 
     #[test]

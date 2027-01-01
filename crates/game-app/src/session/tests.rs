@@ -1464,6 +1464,20 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
         .iter()
         .any(|text| text == "> SCALE: 3x"));
     session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.scale(), 4, "SCALE 应从 3 切到 4");
+    assert!(session.take_settings_changed(), "切换缩放应置位设置修改标志");
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> SCALE: 4x"));
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.scale(), 1, "SCALE 应从 4 回绕到 1");
+    assert!(session.take_settings_changed(), "回绕切换应置位设置修改标志");
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> SCALE: 1x"));
+    session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));
     assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
@@ -1480,6 +1494,22 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     assert!(!texts(&session.scene_overlays())
         .iter()
         .any(|text| text.contains("ENERGY")));
+}
+
+#[test]
+fn session_scale_defaults_to_two_and_clamps_injected_values() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert_eq!(session.scale(), 2, "默认窗口缩放应为 2x");
+    session.set_scale(0);
+    assert_eq!(session.scale(), 1, "低于下限应钳制到 1");
+    session.set_scale(5);
+    assert_eq!(session.scale(), 4, "高于上限应钳制到 4");
+    session.set_scale(u8::MAX);
+    assert_eq!(session.scale(), 4, "极大值应钳制到 4");
+    session.set_scale(3);
+    assert_eq!(session.scale(), 3, "范围内值应原样保留");
 }
 
 #[test]

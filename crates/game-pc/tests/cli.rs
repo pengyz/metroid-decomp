@@ -86,10 +86,50 @@ fn volume_constants_are_in_sync_across_crates() {
     assert_eq!(game_app::ui::volume_percent(3), 75);
     assert_eq!(game_app::ui::volume_percent(4), 100);
     assert_eq!(game_app::ui::volume_percent(9), 100, "越界档位按最高档换算");
+}
+
+#[test]
+fn scale_constants_are_in_sync_across_crates() {
     assert_eq!(INPUT_CONFIG_SCALE_LEVELS, game_app::ui::SCALE_LEVELS);
     assert_eq!(game_app::ui::SCALE_LEVELS, 4);
     assert_eq!(InputConfig::default().settings.scale, game_app::ui::SCALE_DEFAULT);
     assert_eq!(game_app::ui::SCALE_DEFAULT, 2);
+}
+
+#[test]
+fn scale_cli_rejects_invalid_values() {
+    for bad in ["0", "5", "abc", "-1"] {
+        let out = run(&["--scale", bad]);
+        assert_eq!(out.status.code(), Some(2), "value={bad}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("--scale 需要 1..=4 的整数"), "stderr={stderr}");
+    }
+    let out = run(&["--scale"]);
+    assert_eq!(out.status.code(), Some(2), "缺少值应以 exit 2 失败");
+}
+
+#[test]
+fn scale_cli_overrides_config_without_rewriting_it_in_headless_mode() {
+    let dir = temp_dir("scale-override");
+    let config = dir.join("config.json");
+    let mut cfg = InputConfig::default();
+    cfg.settings.scale = 1;
+    cfg.save_atomic(&config).unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+        "--scale",
+        "4",
+        "--headless",
+        "--frames",
+        "1",
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let loaded = InputConfig::load_or_default(&config).unwrap();
+    assert_eq!(loaded.settings.scale, 1, "headless 运行不得改写配置中的 scale");
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
