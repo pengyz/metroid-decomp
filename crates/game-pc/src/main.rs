@@ -15,6 +15,7 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
+use game_app::input_log::{parse_input_log, InputRecord, InputReset};
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
 use game_app::{
     check_slot, crop_visible_rgb, MapOverlay, ModernInput, PauseKeyHints, PauseMenuItem, SaveError, SaveStorage,
@@ -41,6 +42,8 @@ fn usage() -> &'static str {
      --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 为 384x224）。\n\
      --record-dir DIR 仅 headless：逐帧/序列截图输出目录（从第 1 帧起每 --record-every N 帧写 DIR/frame-<帧号6位>.png，默认每 1 帧；不能与 --index-face 同用）。\n\
      --record-every N 配合 --record-dir 的采样间隔（正整数，默认 1）。\n\
+     --record-input FILE 仅 headless：逐帧记录实际输入到 JSONL（frame/lag/reset/pad1/pad2/diagonal_aim；不能与 --replay-input 或 --index-face 同用）。\n\
+     --replay-input FILE 仅 headless：从 JSONL 逐帧回放输入（不能与 --script/--tas-sched/--record-input/--index-face 同用；未指定 --frames 时按日志长度运行）。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
      --borderless 无系统边框；--topmost 窗口置顶（仅 Windows/macOS 生效，Linux 忽略；均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
@@ -143,6 +146,8 @@ struct CliArgs {
     screenshot: Option<String>,
     record_dir: Option<std::path::PathBuf>,
     record_every: u64,
+    record_input: Option<std::path::PathBuf>,
+    replay_input: Option<std::path::PathBuf>,
     index_face: Option<String>,
     index_case: String,
     viewport: ViewportGeometry,
@@ -175,6 +180,8 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut record_dir: Option<std::path::PathBuf> = None;
     let mut record_every: u64 = 1;
     let mut record_every_explicit = false;
+    let mut record_input: Option<std::path::PathBuf> = None;
+    let mut replay_input: Option<std::path::PathBuf> = None;
     let mut index_face = None;
     let mut index_case = String::from("modern");
     let mut viewport: Option<ViewportGeometry> = None;
@@ -255,6 +262,20 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
                     _ => fail("--record-every 需要正整数"),
                 };
                 record_every_explicit = true;
+            }
+            "--record-input" => {
+                let value = args.next().unwrap_or_else(|| fail("--record-input 需要一个文件路径"));
+                if value.is_empty() {
+                    fail("--record-input 需要非空文件路径");
+                }
+                record_input = Some(std::path::PathBuf::from(value));
+            }
+            "--replay-input" => {
+                let value = args.next().unwrap_or_else(|| fail("--replay-input 需要一个文件路径"));
+                if value.is_empty() {
+                    fail("--replay-input 需要非空文件路径");
+                }
+                replay_input = Some(std::path::PathBuf::from(value));
             }
             "--viewport" => {
                 let value = args.next().unwrap_or_else(|| fail("--viewport 需要一个值，如 256x224"));
@@ -344,6 +365,18 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     if record_dir.is_some() && index_face.is_some() {
         fail("--record-dir 不能与 --index-face 同时使用");
     }
+    if (record_input.is_some() || replay_input.is_some()) && !headless {
+        fail("--record-input/--replay-input 仅支持 --headless");
+    }
+    if record_input.is_some() && replay_input.is_some() {
+        fail("--record-input 与 --replay-input 只能二选一");
+    }
+    if replay_input.is_some() && (script_path.is_some() || tas_sched_path.is_some()) {
+        fail("--replay-input 不能与 --script/--tas-sched 同时使用");
+    }
+    if (record_input.is_some() || replay_input.is_some()) && index_face.is_some() {
+        fail("--record-input/--replay-input 不能与 --index-face 同时使用");
+    }
     if index_face.is_some() && !headless {
         fail("--index-face 仅支持 --headless");
     }
@@ -394,6 +427,8 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
         screenshot,
         record_dir,
         record_every,
+        record_input,
+        replay_input,
         index_face,
         index_case,
         viewport,
@@ -523,13 +558,42 @@ fn run_headless(
     screenshot: Option<String>,
     record_dir: Option<std::path::PathBuf>,
     record_every: u64,
+    record_input: Option<std::path::PathBuf>,
+    replay_input: Option<std::path::PathBuf>,
     index_face: Option<String>,
     index_case: &str,
     viewport: ViewportGeometry,
     volume: u8,
 ) -> io::Result<()> {
     let mut n = frames;
-    let script = parse_script(&script_path, &tas_path, &mut n)?;
+    let replay_records = if let Some(path) = replay_input.as_deref() {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| io::Error::new(e.kind(), format!("[replay-input] 读不到 {}：{e}", path.display())))?;
+        let records = parse_input_log(&text).map_err(|e| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("[replay-input] {} 解析失败：{e}", path.display()),
+            )
+        })?;
+        if let Some(limit) = n {
+            if limit > records.len() as u64 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("[replay-input] --frames {limit} 超过输入日志长度 {}", records.len()),
+                ));
+            }
+        } else {
+            n = Some(records.len() as u64);
+        }
+        Some(records)
+    } else {
+        None
+    };
+    let script = if replay_records.is_some() {
+        Script::default()
+    } else {
+        parse_script(&script_path, &tas_path, &mut n)?
+    };
     let n = n.unwrap_or(DEFAULT_HEADLESS_FRAMES);
     let mut session = if index_face.is_some() {
         create_session_nes()?
@@ -544,6 +608,10 @@ fn run_headless(
         Some(p) => Some(BufWriter::new(File::create(p)?)),
         None => None,
     };
+    let mut input_sink = match record_input.as_deref() {
+        Some(p) => Some(BufWriter::new(File::create(p)?)),
+        None => None,
+    };
     let mut index_dir: Option<std::path::PathBuf> = None;
     let mut index_raw: Vec<u8> = Vec::new();
     if let Some(p) = index_face.as_deref() {
@@ -552,17 +620,49 @@ fn run_headless(
         index_dir = Some(dir);
     }
     for frame in 1..=n {
-        match script.reset_at(frame) {
-            Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
-            Some(ResetCommand::PowerOn) => session.sim_mut().reset_power_on(),
-            None => {}
-        }
-        if script.is_lag(frame) {
-            session.lag_frame();
+        if let Some(records) = replay_records.as_deref() {
+            let record = &records[(frame - 1) as usize];
+            if let Some(reset) = record.reset {
+                match reset {
+                    InputReset::Soft => session.sim_mut().reset_soft(),
+                    InputReset::PowerOn => session.sim_mut().reset_power_on(),
+                }
+            }
+            if record.lag {
+                session.lag_frame();
+            } else {
+                session.set_modern_input(ModernInput {
+                    diagonal_aim: record.diagonal_aim,
+                });
+                let _ = session.step_pad(record.pad1, record.pad2);
+            }
         } else {
-            session.set_modern_input(script.modern_input_at(frame));
+            let reset = script.reset_at(frame);
+            match reset {
+                Some(ResetCommand::Soft) => session.sim_mut().reset_soft(),
+                Some(ResetCommand::PowerOn) => session.sim_mut().reset_power_on(),
+                None => {}
+            }
+            let lag = script.is_lag(frame);
+            let modern_input = script.modern_input_at(frame);
             let (p1, p2) = script.pads_at(frame);
-            let _ = session.step_pad(p1.bits, p2.bits);
+            if lag {
+                session.lag_frame();
+            } else {
+                session.set_modern_input(modern_input);
+                let _ = session.step_pad(p1.bits, p2.bits);
+            }
+            if let Some(sink) = input_sink.as_mut() {
+                let record = InputRecord {
+                    frame,
+                    lag,
+                    reset: reset.map(InputReset::from_command),
+                    pad1: p1.bits,
+                    pad2: p2.bits,
+                    diagonal_aim: modern_input.diagonal_aim,
+                };
+                writeln!(sink, "{}", record.to_json_line())?;
+            }
         }
         if let Some(sink) = log_sink.as_mut() {
             write_audio_log_line(sink, frame, &session)?;
@@ -629,6 +729,9 @@ fn run_headless(
             usize::from(viewport.height),
         )?;
         println!("game-pc: 已保存截图 {path}");
+    }
+    if let Some(mut sink) = input_sink {
+        sink.flush()?;
     }
     if let Some(mut sink) = log_sink {
         sink.flush()?;
@@ -1114,6 +1217,8 @@ fn main() {
             args.screenshot,
             args.record_dir,
             args.record_every,
+            args.record_input,
+            args.replay_input,
             args.index_face,
             &args.index_case,
             args.viewport,

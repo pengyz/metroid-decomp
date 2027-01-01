@@ -8,6 +8,7 @@ pub mod audio_log;
 pub mod content;
 pub mod content_assets;
 pub mod driver;
+pub mod input_log;
 pub mod script;
 pub mod session;
 pub mod ui;

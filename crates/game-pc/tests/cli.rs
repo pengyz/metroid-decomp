@@ -783,3 +783,324 @@ fn screenshot_flag_requires_headless() {
     assert!(!shot.exists());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn headless_record_input_logs_exact_inputs_and_replay_matches() {
+    let dir = temp_dir("input-record-replay");
+    let script = dir.join("script.txt");
+    let input_log = dir.join("inputs.jsonl");
+    let rec_shot = dir.join("rec.png");
+    let rec_wav = dir.join("rec.wav");
+    let rec_audio = dir.join("rec.audio.jsonl");
+    fs::write(&script, "1-2 RIGHT\n310-311 START\n350-351 START\n360-365 UP+DIAG\n").unwrap();
+
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "405",
+        "--script",
+        script.to_str().unwrap(),
+        "--record-input",
+        input_log.to_str().unwrap(),
+        "--screenshot",
+        rec_shot.to_str().unwrap(),
+        "--audio-dump",
+        rec_wav.to_str().unwrap(),
+        "--audio-log",
+        rec_audio.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let lines: Vec<String> = fs::read_to_string(&input_log)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 405, "每帧应写一行输入记录");
+    assert_eq!(
+        lines[0],
+        "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":1,\"pad2\":0,\"diagonal_aim\":false}"
+    );
+    assert_eq!(
+        lines[309],
+        "{\"frame\":310,\"lag\":false,\"reset\":null,\"pad1\":16,\"pad2\":0,\"diagonal_aim\":false}"
+    );
+    assert_eq!(
+        lines[359],
+        "{\"frame\":360,\"lag\":false,\"reset\":null,\"pad1\":8,\"pad2\":0,\"diagonal_aim\":true}"
+    );
+
+    // 回放不显式给 --frames 时按日志长度运行，并复现与实时运行逐字节相同的输出。
+    let rep_shot = dir.join("rep.png");
+    let rep_wav = dir.join("rep.wav");
+    let rep_audio = dir.join("rep.audio.jsonl");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        input_log.to_str().unwrap(),
+        "--screenshot",
+        rep_shot.to_str().unwrap(),
+        "--audio-dump",
+        rep_wav.to_str().unwrap(),
+        "--audio-log",
+        rep_audio.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        fs::read_to_string(&rep_audio).unwrap().lines().count(),
+        405,
+        "回放帧数应取自输入日志长度"
+    );
+    assert_eq!(
+        fs::read(&rep_shot).unwrap(),
+        fs::read(&rec_shot).unwrap(),
+        "截图应逐字节一致"
+    );
+    assert_eq!(
+        fs::read(&rep_wav).unwrap(),
+        fs::read(&rec_wav).unwrap(),
+        "音频应逐字节一致"
+    );
+    assert_eq!(
+        fs::read_to_string(&rep_audio).unwrap(),
+        fs::read_to_string(&rec_audio).unwrap(),
+        "音频日志应逐字节一致"
+    );
+
+    // 显式 --frames 小于日志长度时只回放前缀。
+    let short_audio = dir.join("short.audio.jsonl");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "10",
+        "--replay-input",
+        input_log.to_str().unwrap(),
+        "--audio-log",
+        short_audio.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(fs::read_to_string(&short_audio).unwrap().lines().count(), 10);
+
+    // --frames 超过日志长度应拒绝。
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "406",
+        "--replay-input",
+        input_log.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("超过输入日志长度"), "stderr={stderr}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn headless_record_input_preserves_lag_and_reset_frames() {
+    let dir = temp_dir("input-lag-reset");
+    let sched = dir.join("demo.sched");
+    let input_log = dir.join("inputs.jsonl");
+    let rec_audio = dir.join("rec.audio.jsonl");
+    fs::write(&sched, "name demo\nframes 10\njoy 1 01\ncmd 3 01\nlag 4\n").unwrap();
+
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--tas-sched",
+        sched.to_str().unwrap(),
+        "--record-input",
+        input_log.to_str().unwrap(),
+        "--audio-log",
+        rec_audio.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let lines: Vec<String> = fs::read_to_string(&input_log)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 10);
+    assert_eq!(
+        lines[0],
+        "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":1,\"pad2\":0,\"diagonal_aim\":false}"
+    );
+    assert_eq!(
+        lines[2],
+        "{\"frame\":3,\"lag\":false,\"reset\":\"soft\",\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false}"
+    );
+    assert_eq!(
+        lines[3],
+        "{\"frame\":4,\"lag\":true,\"reset\":null,\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false}"
+    );
+
+    let rep_audio = dir.join("rep.audio.jsonl");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        input_log.to_str().unwrap(),
+        "--audio-log",
+        rep_audio.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        fs::read_to_string(&rep_audio).unwrap(),
+        fs::read_to_string(&rec_audio).unwrap(),
+        "含 reset/lag 的日志回放应与录制运行音频日志一致"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn input_log_flags_reject_invalid_combinations_and_bad_logs() {
+    let dir = temp_dir("input-reject");
+    let log = dir.join("inputs.jsonl");
+
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--record-input",
+        log.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--record-input/--replay-input 仅支持 --headless"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    for flag in ["--record-input", "--replay-input"] {
+        let out = run(&["--headless", flag]);
+        assert_eq!(out.status.code(), Some(2), "flag={flag}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("需要一个文件路径"),
+            "flag={flag} stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let out = run(&["--headless", flag, ""]);
+        assert_eq!(out.status.code(), Some(2), "flag={flag}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("需要非空文件路径"),
+            "flag={flag} stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    let out = run(&[
+        "--headless",
+        "--record-input",
+        log.to_str().unwrap(),
+        "--replay-input",
+        log.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("只能二选一"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let script = dir.join("script.txt");
+    fs::write(&script, "1-2 START\n").unwrap();
+    let out = run(&[
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+        "--script",
+        script.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("不能与 --script/--tas-sched 同时使用"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let sched = dir.join("demo.sched");
+    fs::write(&sched, "name demo\nframes 2\njoy 1 01\n").unwrap();
+    let out = run(&[
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+        "--tas-sched",
+        sched.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("不能与 --script/--tas-sched 同时使用"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    for flag in ["--record-input", "--replay-input"] {
+        let out = run(&[
+            "--headless",
+            flag,
+            log.to_str().unwrap(),
+            "--index-face",
+            dir.join("index").to_str().unwrap(),
+        ]);
+        assert_eq!(out.status.code(), Some(2), "flag={flag}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("不能与 --index-face 同时使用"),
+            "flag={flag} stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    // 空日志 / 损坏 JSON / 帧号不连续，均应在读取阶段失败。
+    fs::write(&log, " \n").unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("解析失败") && stderr.contains("输入日志为空"),
+        "stderr={stderr}"
+    );
+
+    fs::write(&log, "not json\n").unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("解析失败"));
+
+    fs::write(
+        &log,
+        "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false}\n{\"frame\":3,\"lag\":false,\"reset\":null,\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false}\n",
+    )
+    .unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("帧号应为 2"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
