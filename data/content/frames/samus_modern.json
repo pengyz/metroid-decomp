@@ -595,7 +595,12 @@
           "layer": 8
         }
       ],
-      "bbox": null
+      "bbox": {
+        "x": -8,
+        "y": -16,
+        "width": 20,
+        "height": 32
+      }
     },
     {
       "name": "aim_diag_down_0",

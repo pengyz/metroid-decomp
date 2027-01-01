@@ -310,7 +310,11 @@ def build_aim_diag_up_frame() -> dict:
         "flip_v": False,
         "layer": 8,
     })
-    return {"name": "aim_diag_up_0", "elements": elements, "bbox": None}
+    return {
+        "name": "aim_diag_up_0",
+        "elements": elements,
+        "bbox": {"x": -8, "y": -16, "width": 20, "height": 32},
+    }
 
 
 def write_json(path: Path, data: object) -> None:
