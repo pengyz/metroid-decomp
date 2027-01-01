@@ -2,8 +2,9 @@
 
 use game_app::{clear_content_assets, install_content_pack_from_path, installed_content_assets};
 use game_core::content::{
-    is_content_pack_installed, NES_GFX_INFO_ASSET_ID, NES_RUNTIME_PACK_ASSET_ID, NES_TILESET_ASSET_ID,
+    is_content_pack_installed, AssetKind, NES_GFX_INFO_ASSET_ID, NES_RUNTIME_PACK_ASSET_ID, NES_TILESET_ASSET_ID,
 };
+use game_core::{AreaId, RoomKey};
 
 #[test]
 fn installing_dev_bundle_exposes_global_assets_to_runtime() {
@@ -27,6 +28,18 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         "安装内容包后 game-data 全局包视图应来自 nes.runtime_pack 资产"
     );
     assert_eq!(game_data::assets::world_map().len(), 32 * 32);
+
+    let project = pack
+        .assets
+        .iter()
+        .find(|asset| asset.id == 1000)
+        .expect("项目 tileset 资产 1000 应在内容包中");
+    assert_eq!(project.kind, AssetKind::Tileset);
+    assert!(assets.contains_key(&1000), "项目 tileset 资产字节应可运行时读取");
+    let room = pack
+        .room(RoomKey::new(AreaId::from_raw(4), 40))
+        .expect("作者覆盖房间 4:40");
+    assert_eq!(room.tileset, Some(1000), "4:40 应使用项目 tileset 1000");
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);

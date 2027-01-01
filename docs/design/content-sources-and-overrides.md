@@ -201,3 +201,8 @@ data/content/
 - **Task 6**：l4/completeness-ratchet/bankvars 从 GATES 退役（脚本/基线保留历史证据）；`scenario-coverage-ledger`；`assets-manifest`/`asset-pack` 内容包口径；README/AGENTS/gates README 去保真更正；`completeness_cells` metric 保留历史下界 57（矩阵文件不得删除）。
 - 验证（2026-12-31 Task 6 切片 7 后）：`cargo test --workspace --locked` 1113 passed/1 ignored（`rust_test_count` 基线 1114，随旧 NES loader 与载房工作量模型测试删除 retire）；`gates check` PASS=22 FAIL=0 SKIP=0 TOLERATED=0；`content-equivalence` 0 diff checksum `b2044a879d4c…`；`selftest` 100/100。
 - 【2026-12-31 Task 6 切片 7】去 NES 保真收口：`game-core` 删除 NES 载房工作量/预冻结模型（`room_load_work_cycles`/`room_load_freeze_ticks`/`load_window_pre_freeze_ticks` 及旧校准测试），`sim` 载房窗口改为现代固定 0 预冻结拍；`RoomState::load`/`load_room_layout`/地图/区域/视口查询仅读已安装 `ContentPack`（无旧资产 fallback）；残余旧资产表读取登记为后续债务（见 `docs/design/modern-engine-capability-backlog.md` §11）。
+
+## 12. 落地记录（2027-01-01，路线图切片 26/27）
+
+- 切片 26：`game-render-modern` 对项目 PNG tileset/精灵页支持真实半透明混合（alpha=0 透明、0<alpha<255 与已绘制像素混合、alpha=255 原样），语义已同步 §2.3。
+- 切片 27：`data/content` 入库首个示例项目 tileset 1000（`assets/tilesets/modern_tileset_1000.png` + `tilesets/1000.json`，manifest 声明 `kind=tileset`/`license=CC0-1.0`）与作者房间覆盖 `rooms/4/40.json`（`tileset=1000`）；`pack-tool build` 实测 `rooms=193 (content=1 seed=192)`、`tilesets=2 (content=1 seed=1)`、`assets_project=1`；`game-app` 集成测试断言项目资产 id1000 与房间 4:40 绑定。

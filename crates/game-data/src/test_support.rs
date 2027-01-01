@@ -18,6 +18,20 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(180);
 const FINGERPRINT_FILE: &str = ".fingerprint";
 
 fn workspace_root() -> PathBuf {
+    // `cargo test` runs test binaries with the package directory as cwd. Prefer the
+    // checkout that is actually being executed over the compile-time manifest path:
+    // build artifacts can be reused across checkout paths, and then the embedded
+    // `CARGO_MANIFEST_DIR` would point at another checkout's (stale) test content.
+    if let Ok(cwd) = std::env::current_dir() {
+        for ancestor in cwd.ancestors() {
+            if ancestor.join("Cargo.toml").is_file()
+                && ancestor.join("crates").is_dir()
+                && ancestor.join("data").join("content").is_dir()
+            {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)

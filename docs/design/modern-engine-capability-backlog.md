@@ -115,3 +115,5 @@
 
 这些读取不阻塞 Task 6 的房间/地图/区域/视口/载房窗口从 ContentPack 读取。测试侧残留：`sim/tests/mod.rs::item_id_from_data` 用 `item_data_at`；`player/tests/part2.rs` 两处滚动触发测试已改用 ContentPack 地图网格，不再依赖旧 `world_map`。
 - 等价器独立推导薄弱点：`crates/pack-tool/src/equivalence.rs` 的 `eq_decode_door_info`/`eq_decode_elevator_info` 与 `reference.rs` 的 `decode_*` 目前为同一份位域公式的独立副本（不共享函数），后续如再改位域应优先在等价器侧另做按位域表驱动推导；不阻塞 Task 6。
+
+- **2027-01-01 切片 27 已落地（内容/美术首个示例）**：`data/content` 入库示例项目 tileset 1000（128×128 洞穴风格 PNG + 256 tile 通行元数据）与作者房间覆盖 4:40（`tileset=1000`），`pack-tool build` 实测 `rooms=193 (content=1 seed=192)`、`tilesets=2 (content=1 seed=1)`、`assets_project=1`；`game-app` 集成测试断言项目资产 id1000/kind=`Tileset`/字节存在与房间 4:40 `tileset=Some(1000)`。后续可继续扩充更多房间/素材（像素 alpha 混合已由切片 26 落地）。
