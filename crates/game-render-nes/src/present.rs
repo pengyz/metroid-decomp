@@ -544,6 +544,7 @@ fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, over
             }
             // NES 诊断后端不解释现代 UI 文本，保持像素输出不变。
             Overlay::Text(_) => {}
+            Overlay::Sprite(_) => {}
         }
     }
 }

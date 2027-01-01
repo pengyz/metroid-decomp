@@ -843,6 +843,12 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
                 && text.x < i32::from(WIDESCREEN_VIEWPORT.width)
                 && text.y < i32::from(WIDESCREEN_VIEWPORT.height)
         }
+        Overlay::Sprite(sprite) => {
+            sprite.x >= 0
+                && sprite.y >= 0
+                && sprite.x + 8 <= i32::from(WIDESCREEN_VIEWPORT.width)
+                && sprite.y + 8 <= i32::from(WIDESCREEN_VIEWPORT.height)
+        }
     }));
     assert!(hud
         .iter()
@@ -850,6 +856,12 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
     assert!(hud
         .iter()
         .any(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "MISSILES 08")));
+    assert!(
+        hud.iter().any(
+            |overlay| matches!(overlay, Overlay::Sprite(icon) if icon.asset == 1004 && (icon.x, icon.y) == (8, 216))
+        ),
+        "HUD 应包含导弹项目精灵图标"
+    );
 
     session.set_map_overlay_enabled(true);
     let overlays = session.scene_overlays();
@@ -866,6 +878,12 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
                 && text.y >= 0
                 && text.x < i32::from(WIDESCREEN_VIEWPORT.width)
                 && text.y < i32::from(WIDESCREEN_VIEWPORT.height)
+        }
+        Overlay::Sprite(sprite) => {
+            sprite.x >= 0
+                && sprite.y >= 0
+                && sprite.x + 8 <= i32::from(WIDESCREEN_VIEWPORT.width)
+                && sprite.y + 8 <= i32::from(WIDESCREEN_VIEWPORT.height)
         }
     }));
     assert!(
@@ -1189,7 +1207,7 @@ fn session_hud_text_reflects_player_and_hides_when_paused() {
             .into_iter()
             .filter_map(|overlay| match overlay {
                 Overlay::Text(text) => Some(text.text),
-                Overlay::Rect(_) => None,
+                Overlay::Rect(_) | Overlay::Sprite(_) => None,
             })
             .collect()
     };
@@ -1219,7 +1237,7 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
             .iter()
             .filter_map(|overlay| match overlay {
                 Overlay::Text(text) => Some(text.text.clone()),
-                Overlay::Rect(_) => None,
+                Overlay::Rect(_) | Overlay::Sprite(_) => None,
             })
             .collect()
     };
@@ -1313,7 +1331,7 @@ fn session_pause_menu_navigates_and_reports_save_or_load_actions() {
             .iter()
             .filter_map(|overlay| match overlay {
                 Overlay::Text(text) => Some(text.text.clone()),
-                Overlay::Rect(_) => None,
+                Overlay::Rect(_) | Overlay::Sprite(_) => None,
             })
             .collect()
     };
@@ -1375,7 +1393,7 @@ fn session_pause_menu_ignores_held_a_on_entry_and_clears_action_on_same_frame_st
 fn area_banner_text(session: &SimSession) -> Option<String> {
     session.scene_overlays().into_iter().find_map(|overlay| match overlay {
         Overlay::Text(text) if text.y == 48 => Some(text.text),
-        Overlay::Text(_) | Overlay::Rect(_) => None,
+        Overlay::Text(_) | Overlay::Rect(_) | Overlay::Sprite(_) => None,
     })
 }
 
@@ -1389,7 +1407,7 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
             .iter()
             .filter_map(|overlay| match overlay {
                 Overlay::Text(text) => Some(text.text.clone()),
-                Overlay::Rect(_) => None,
+                Overlay::Rect(_) | Overlay::Sprite(_) => None,
             })
             .collect()
     };

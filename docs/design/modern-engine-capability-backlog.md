@@ -40,6 +40,7 @@
 - **2027-01-01 切片 30 已落地**：`Sim` 集成 `EdgeDecoder` 与 `InputBuffer`（默认 6 帧）；`tick_world` 活跃帧记录按下沿并每帧 `age()`，非活跃帧 `clear()`；玩家 tick 前若缓冲有 Jump 且可缓冲起跳（`is_ready && vertical_accel_zero && modern_pose != Crouching && action ∈ {Standing, Running, AimingUp}`）则合成 `intent.held/changed/retrig.jump=true`，玩家 `jump_requested()` 消费缓冲；`restore_snapshot` 清空缓冲；`SimSession::step_pad` 生产路径端到端测试覆盖 6 帧窗口内落地起跳（窗口外不触发由核心单元测试覆盖）。
 
 - **2027-01-01 切片 40 已落地（站姿三方向瞄准复用项目躯干 1003）**：`aim_diag_up_0`/`aim_diag_down_0`/`aim_down_0` 三个帧改为 8 个 `asset=1003` 躯干（index 0..7/x=-8/0/y=-16+(i/2)*8/layer 0..7）+ 方向对应 NES 手臂（`asset=6`/index 105：上 x=4/y=-16，下斜 x=4/y=0/flip_v，正下 x=-4/y=0/flip_v，layer 8）；生成器 `build_aim_frame` 与 `samus_modern.json`/`AUTHORED_FRAMES` 同步；`game-app/tests/content_assets.rs` 与 `game-render-scene` 三方向投影测试覆盖；`pack-tool build` checksum `798f9adbbeab9040138b51b0158c666a0b290894052458c7ed61bbd4711c9612`（`assets_project=4`、`unique_blobs=24`）。
+- **2027-01-01 切片 41 已落地（HUD 导弹图标项目精灵叠加层）**：`game-render` 增 `SpriteOverlay`/`Overlay::Sprite`；`game-render-modern::paint_overlays` 按项目精灵页 RGBA 绘制 8×8 瓦片（alpha 透明/混合/翻转/裁剪）；`game-render-nes` 忽略；`data/content` 增原创 8×8 项目精灵页 1004（`modern.sprite.missile_icon`，CC0-1.0）；`game-app` HUD 改为 `hud_overlays`（能量文本 + 导弹图标 + 导弹文本），图标位于 `(8,216)` 文本移到 `(18,216)`；`content_assets`/`modern-renderer`/`ui`/`session` 测试覆盖；`pack-tool build` checksum `fed253f2427ba4f7c29fdf9279f5f7d5ebe1e35e520556ae6323fbca8e62c24c`（`assets_project=5`、`unique_blobs=25`）。
 
 ## 3. 呈现与交互（UI）层
 

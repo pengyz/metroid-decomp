@@ -4,7 +4,7 @@ use game_core::sound::{AudioEvent, ToneWrite};
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{
-    area_banner_overlays, hud_text_overlays, minimap_overlays, pause_map_overlays, pause_menu_overlays,
+    area_banner_overlays, hud_overlays, minimap_overlays, pause_map_overlays, pause_menu_overlays,
     save_feedback_overlays, settings_menu_overlays, SaveFeedback,
 };
 use crate::view::{screen_kind, screen_view_wide};
@@ -81,7 +81,7 @@ impl SimSession {
         }
         if self.hud_text_enabled && self.game_mode().in_game() && !self.activity().is_paused() {
             if let Some(player) = self.sim.player() {
-                overlays.extend(hud_text_overlays(player.health.energy, player.missiles));
+                overlays.extend(hud_overlays(player.health.energy, player.missiles));
             }
         }
         overlays

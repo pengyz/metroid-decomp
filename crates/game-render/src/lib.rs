@@ -20,7 +20,8 @@ pub use game_core::viewport::{ViewportGeometry, FRAMEBUFFER_HEIGHT, NES_VIEWPORT
 
 pub use renderer::{crop_visible_rgb, AudioRenderer, Renderer};
 pub use scene::{
-    CameraOffset, ColorRect, Frame, Overlay, Rgb, Scene, Sprite, TextOverlay, TileGrid, WideView, WorldPage,
+    CameraOffset, ColorRect, Frame, Overlay, Rgb, Scene, Sprite, SpriteOverlay, TextOverlay, TileGrid, WideView,
+    WorldPage,
 };
 pub use view::{
     DoorView, ElevatorView, EnemyExplosionView, EnemyView, EnteringView, IntroView, ItemView, MenuSelection, MenuView,

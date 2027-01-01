@@ -5,7 +5,7 @@
 
 use game_core::{Activity, MapProjection, MAP_GRID};
 use game_platform::PadState;
-use game_render::{ColorRect, Overlay, Rgb, TextOverlay};
+use game_render::{ColorRect, Overlay, Rgb, SpriteOverlay, TextOverlay};
 
 /// 应用层输入路由：Map 状态下屏蔽 START，避免地图打开时直接退出暂停
 /// （需先用 M 键关闭地图再按 START 恢复）；其余活动原样透传手柄位形。
@@ -458,9 +458,10 @@ pub fn settings_menu_overlays(
     overlays
 }
 
-/// 现代 HUD 文本读数：在视口左下角显示能量与导弹数（避开 NES HUD 与区域横幅）。
+/// 现代 HUD：在视口左下角显示能量读数、导弹图标（项目精灵页 1004）与导弹数
+/// （避开 NES HUD 与区域横幅）。
 #[must_use]
-pub fn hud_text_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
+pub fn hud_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
     vec![
         Overlay::Text(TextOverlay {
             x: 8,
@@ -469,8 +470,16 @@ pub fn hud_text_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
             color: rgb([255, 255, 255]),
             scale: 1,
         }),
-        Overlay::Text(TextOverlay {
+        Overlay::Sprite(SpriteOverlay {
             x: 8,
+            y: 216,
+            asset: 1004,
+            index: 0,
+            flip_h: false,
+            flip_v: false,
+        }),
+        Overlay::Text(TextOverlay {
+            x: 18,
             y: 216,
             text: format!("MISSILES {missiles:02}"),
             color: rgb([255, 255, 255]),
@@ -1208,20 +1217,27 @@ mod tests {
     }
 
     #[test]
-    fn hud_text_overlays_show_energy_and_two_digit_missiles() {
-        let overlays = hud_text_overlays(420, 8);
-        assert_eq!(overlays.len(), 2);
+    fn hud_overlays_show_energy_missile_icon_and_two_digit_missiles() {
+        let overlays = hud_overlays(420, 8);
+        assert_eq!(overlays.len(), 3);
         let Overlay::Text(energy) = &overlays[0] else {
             panic!("expected energy text overlay");
         };
         assert_eq!(energy.text, "ENERGY 420");
         assert_eq!((energy.x, energy.y, energy.scale), (8, 208, 1));
         assert_eq!(energy.color, rgb([255, 255, 255]));
-        let Overlay::Text(missiles) = &overlays[1] else {
+        let Overlay::Sprite(icon) = &overlays[1] else {
+            panic!("expected missile icon sprite overlay");
+        };
+        assert_eq!(
+            (icon.x, icon.y, icon.asset, icon.index, icon.flip_h, icon.flip_v),
+            (8, 216, 1004, 0, false, false)
+        );
+        let Overlay::Text(missiles) = &overlays[2] else {
             panic!("expected missiles text overlay");
         };
         assert_eq!(missiles.text, "MISSILES 08");
-        assert_eq!((missiles.x, missiles.y, missiles.scale), (8, 216, 1));
+        assert_eq!((missiles.x, missiles.y, missiles.scale), (18, 216, 1));
     }
 
     #[test]
@@ -1303,7 +1319,7 @@ mod tests {
             .iter()
             .map(|overlay| match overlay {
                 Overlay::Text(text) => text.text.clone(),
-                Overlay::Rect(_) => panic!("expected hint line"),
+                Overlay::Rect(_) | Overlay::Sprite(_) => panic!("expected hint line"),
             })
             .collect();
         assert_eq!(texts, ["TAB RESUME", "F6 SAVE", "F7 LOAD"]);
@@ -1390,7 +1406,7 @@ mod tests {
             .iter()
             .filter_map(|overlay| match overlay {
                 Overlay::Text(text) => Some(text),
-                Overlay::Rect(_) => None,
+                Overlay::Rect(_) | Overlay::Sprite(_) => None,
             })
             .collect();
         assert_eq!(
@@ -1432,7 +1448,7 @@ mod tests {
             .iter()
             .filter_map(|overlay| match overlay {
                 Overlay::Text(text) => Some(text),
-                Overlay::Rect(_) => None,
+                Overlay::Rect(_) | Overlay::Sprite(_) => None,
             })
             .collect();
         let selected = toggled_texts

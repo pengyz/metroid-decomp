@@ -328,6 +328,7 @@ impl ModernRenderer {
             height as usize,
         );
         paint_overlays(
+            self,
             &mut rgb,
             width as usize,
             height as usize,
@@ -579,7 +580,14 @@ fn draw_sprite(
 
 /// 将语义叠加层画到 RGB 帧缓冲上；坐标以可见视口左上角为原点，`y_base` 为
 /// 帧缓冲顶部 overscan 行数（NES 224 高视口时为 8）。
-fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, overlays: &[Overlay]) {
+fn paint_overlays(
+    renderer: &ModernRenderer,
+    rgb: &mut [u8],
+    width: usize,
+    height: usize,
+    y_base: i32,
+    overlays: &[Overlay],
+) {
     for overlay in overlays {
         match overlay {
             Overlay::Rect(rect) => {
@@ -600,6 +608,41 @@ fn paint_overlays(rgb: &mut [u8], width: usize, height: usize, y_base: i32, over
                 }
             }
             Overlay::Text(text) => paint_text(rgb, width, height, y_base, text),
+            Overlay::Sprite(sprite) => {
+                let Some(sheet) = renderer.project_sheets.get(&sprite.asset) else {
+                    continue;
+                };
+                for sy in 0..8i32 {
+                    for sx in 0..8i32 {
+                        let fx = if sprite.flip_h { 7 - sx } else { sx };
+                        let fy = if sprite.flip_v { 7 - sy } else { sy };
+                        let Some(pixel) = sheet.pixel(sprite.index, fx as usize, fy as usize) else {
+                            continue;
+                        };
+                        if pixel[3] == 0 {
+                            continue;
+                        }
+                        let x = sprite.x + sx;
+                        let y = sprite.y + y_base + sy;
+                        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                            continue;
+                        }
+                        let xi = x as usize;
+                        let yi = y as usize;
+                        let color = Rgb {
+                            r: pixel[0],
+                            g: pixel[1],
+                            b: pixel[2],
+                        };
+                        let blended = if pixel[3] == 255 {
+                            color
+                        } else {
+                            blend_pixel(get(rgb, width, xi, yi), color, pixel[3])
+                        };
+                        put(rgb, width, xi, yi, blended);
+                    }
+                }
+            }
         }
     }
 }
@@ -717,7 +760,7 @@ fn paint_text(rgb: &mut [u8], width: usize, height: usize, y_base: i32, text: &g
 mod tests {
     use super::*;
     use game_render::scene::{ColorRect, TileGrid};
-    use game_render::TileRef;
+    use game_render::{SpriteOverlay, TileRef};
 
     fn synthetic_renderer() -> ModernRenderer {
         let mut chr = vec![0u8; CHR_SIZE];
@@ -1315,6 +1358,47 @@ mod tests {
         assert_eq!(pixel(&frame, 4, 4), [64, 224, 160], "visor 与 1001 相同的装甲底色");
         assert_eq!(pixel(&frame, 13, 10), [255, 236, 128], "1002 枪口高亮像素");
         assert_eq!(pixel(&frame, 0, 0), [10, 20, 30], "透明像素保留 backdrop");
+    }
+
+    #[test]
+    fn authored_project_sprite_page_1004_renders_hud_icon_overlay() {
+        let png = include_bytes!("../../../data/content/assets/sprites/modern_missile_icon_1004.png");
+        let mut assets = BTreeMap::new();
+        assets.insert(1004u16, png.to_vec());
+        let sheets = decode_project_sheets(&assets);
+        let sheet = sheets
+            .get(&1004)
+            .expect("asset 1004 must decode as an 8x8 project sheet");
+        assert_eq!(sheet.tiles.len(), 64, "8x8 PNG = 1 tile");
+
+        let mut renderer = synthetic_renderer();
+        renderer.project_sheets.insert(1004, sheet.clone());
+        let mut s = scene();
+        s.overlays.push(Overlay::Sprite(SpriteOverlay {
+            x: 8,
+            y: 216,
+            asset: 1004,
+            index: 0,
+            flip_h: false,
+            flip_v: false,
+        }));
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 12, 217), [255, 80, 80], "弹头像素");
+        assert_eq!(pixel(&frame, 11, 219), [160, 200, 255], "弹体侧边像素");
+        assert_eq!(pixel(&frame, 8, 216), [10, 20, 30], "透明像素保留 backdrop");
+
+        let mut clipped = scene();
+        clipped.overlays.push(Overlay::Sprite(SpriteOverlay {
+            x: 252,
+            y: 236,
+            asset: 1004,
+            index: 0,
+            flip_h: true,
+            flip_v: true,
+        }));
+        let frame = renderer.render(&clipped);
+        assert_eq!(pixel(&frame, 254, 236), [255, 220, 64], "翻转尾焰在裁切范围内可见");
+        assert_eq!(pixel(&frame, 252, 236), [10, 20, 30], "翻转后透明角保留 backdrop");
     }
 
     #[test]

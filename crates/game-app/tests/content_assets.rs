@@ -164,6 +164,30 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(u32::from_be_bytes(aim_png[16..20].try_into().unwrap()), 16);
     assert_eq!(u32::from_be_bytes(aim_png[20..24].try_into().unwrap()), 32);
 
+    let icon_asset = pack
+        .assets
+        .iter()
+        .find(|asset| asset.id == 1004)
+        .expect("项目精灵页资产 1004 应在内容包中");
+    assert_eq!(icon_asset.kind, AssetKind::SpritePage);
+    assert!(assets.contains_key(&1004), "项目导弹图标资产字节应可运行时读取");
+    let icon_png = &assets[&1004];
+    assert_eq!(icon_asset.byte_len as usize, icon_png.len());
+    assert_eq!(icon_asset.sha256, game_core::hash::sha256_hex(icon_png));
+    assert_eq!(
+        icon_asset.sha256, "d7a142316f76c7576d85bad42f188757c640e3727508deddc2ee0153be53a044",
+        "示例导弹 HUD 图标的固定内容指纹不得被替换"
+    );
+    assert_eq!(icon_asset.license.as_deref(), Some("CC0-1.0"));
+    assert!(matches!(
+        &icon_asset.source,
+        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_missile_icon_1004.png"
+    ));
+    assert!(icon_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
+    assert!(icon_png.starts_with(b"\x89PNG\r\n\x1a\n"), "导弹 HUD 图标应为 PNG");
+    assert_eq!(u32::from_be_bytes(icon_png[16..20].try_into().unwrap()), 8);
+    assert_eq!(u32::from_be_bytes(icon_png[20..24].try_into().unwrap()), 8);
+
     let table = pack
         .frames
         .iter()

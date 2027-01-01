@@ -62,11 +62,25 @@ pub struct TextOverlay {
     pub scale: u8,
 }
 
+/// 视口像素坐标系下的项目精灵叠加层图元（现代 UI 图标；NES 诊断后端忽略）。
+/// 从项目精灵页资产 `asset` 取第 `index` 个 8×8 瓦片，`x`/`y` 为左上角，
+/// 支持水平/垂直翻转与 PNG alpha 混合；坐标相对可见视口（绘制时叠加 `y_base`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SpriteOverlay {
+    pub x: i32,
+    pub y: i32,
+    pub asset: u16,
+    pub index: u16,
+    pub flip_h: bool,
+    pub flip_v: bool,
+}
+
 /// 语义叠加层图元：在背景与精灵之上绘制，坐标相对可见视口。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Overlay {
     Rect(ColorRect),
     Text(TextOverlay),
+    Sprite(SpriteOverlay),
 }
 
 /// 连续世界取景中的一个世界图格（地图格坐标 → 房间布局页）。
