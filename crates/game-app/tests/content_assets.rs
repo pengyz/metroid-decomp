@@ -64,6 +64,33 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(second_room.tileset, Some(1000), "4:41 应使用项目 tileset 1000");
     assert_eq!((second_room.width_tiles, second_room.height_tiles), (32, 30));
     assert_eq!(second_room.tiles.len(), 32 * 30, "4:41 应为 32×30 的原创布局");
+    assert!(second_room.objects.is_empty(), "4:41 不应含传统对象");
+    assert!(second_room.modern_objects.is_empty(), "4:41 不应含现代交互对象");
+    let tile = |x: u16, y: u16| second_room.tile(x, y).expect("4:41 tile 越界").tile_id;
+    for x in 0..32 {
+        assert_eq!(tile(x, 0), 1, "4:41 顶行应为墙");
+        assert_eq!(tile(x, 29), 9, "4:41 底行应为地面");
+    }
+    for y in 1..29 {
+        assert_eq!(tile(0, y), 1, "4:41 左边界应为墙");
+        assert_eq!(tile(31, y), 1, "4:41 右边界应为墙");
+    }
+    for (py, lo, hi) in [(24, 4, 12), (19, 18, 27), (14, 6, 14), (9, 17, 25)] {
+        for x in lo..=hi {
+            assert_eq!(tile(x, py), 9, "4:41 平台 ({x},{py}) 应为地面 tile");
+        }
+    }
+    assert_eq!(tile(15, 9), 0, "4:41 平台之间应为空气");
+    assert_eq!(tile(2, 14), 0, "4:41 平台之间应为空气");
+    assert_eq!(
+        second_room.tiles.iter().filter(|cell| cell.tile_id != 0).count(),
+        157,
+        "4:41 非空气格数应为 88 墙 + 69 地面"
+    );
+    assert!(
+        second_room.tiles.iter().all(|cell| cell.tile_id != 255),
+        "4:41 不应出现 seed 的 255 空气 tile"
+    );
 
     let sprite_asset = pack
         .assets
