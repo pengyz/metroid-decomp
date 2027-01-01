@@ -35,6 +35,8 @@ impl Sim {
         // 现代瞬态姿态不进入存档：读档后复位为站姿/前向/无锁定。
         player.reset_modern_state();
         player.set_modern_input(self.modern_input);
+        // 跳跃缓冲是瞬态：读档后清空，避免旧缓冲在恢复后触发跳跃。
+        self.input_buffer.clear();
         self.mode = Mode::Game;
         self.flow = TitleFlow::new();
         self.pending_mode_switch = false;

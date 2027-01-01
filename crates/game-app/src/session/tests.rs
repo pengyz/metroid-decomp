@@ -1530,3 +1530,64 @@ fn session_settings_toggle_is_ignored_when_start_is_pressed_same_frame() {
         "START 同帧的 A 不应切换设置或置位修改标志"
     );
 }
+
+fn boot_session_to_ready_game() -> Option<SimSession> {
+    let mut session = test_session()?;
+    for frame in 1..=802u32 {
+        let p1 = if frame == 310 || frame == 350 {
+            PadState::START
+        } else {
+            0
+        };
+        let _ = session.step_pad(p1, 0);
+    }
+    assert_eq!(session.sim().mode(), Mode::Game);
+    assert!(session.sim().player().is_some());
+    Some(session)
+}
+
+#[test]
+fn session_step_pad_buffers_jump_press_until_landing() {
+    let Some(mut baseline) = boot_session_to_ready_game() else {
+        return;
+    };
+    let events = baseline.step_pad(PadState::A, 0);
+    assert!(
+        events.contains(&game_core::GameEvent::PlayerJumped),
+        "基准地面按 A 应起跳"
+    );
+    let mut landing = 0u32;
+    for frame in 2..=200u32 {
+        let _ = baseline.step_pad(0, 0);
+        let player = baseline.sim().player().expect("玩家已就绪");
+        if matches!(player.action, PlayerAction::Standing | PlayerAction::Running) && player.vertical_accel_zero() {
+            landing = frame;
+            break;
+        }
+    }
+    assert!(landing > 5, "基准跳跃应可落地");
+
+    let Some(mut session) = boot_session_to_ready_game() else {
+        return;
+    };
+    let press_frame = landing - 3;
+    let events = session.step_pad(PadState::A, 0);
+    assert!(events.contains(&game_core::GameEvent::PlayerJumped));
+    for frame in 2..=landing + 2 {
+        let pad = if frame == press_frame { PadState::A } else { 0 };
+        let events = session.step_pad(pad, 0);
+        if frame < landing + 1 {
+            assert!(
+                !events.contains(&game_core::GameEvent::PlayerJumped),
+                "第 {frame} 帧落地前不应因缓冲再次起跳"
+            );
+        }
+        if frame == landing + 1 {
+            assert!(
+                events.contains(&game_core::GameEvent::PlayerJumped),
+                "生产会话路径的缓冲按下应在落地后下一 tick 起跳"
+            );
+            assert_eq!(session.sim().player().expect("玩家").action, PlayerAction::Jumping);
+        }
+    }
+}

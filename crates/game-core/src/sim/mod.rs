@@ -54,6 +54,18 @@ const INTRO_READY_PHASE_OFFSET: u32 = 6;
 /// 现代房间切换的固定预冻结拍数（去 NES 保真：不再按 NES 载房工作量/lag 推导）。
 const MODERN_ROOM_LOAD_PRE_FREEZE_TICKS: u8 = 0;
 
+/// 跳跃缓冲可起跳条件：玩家已就绪、地面加速为 0、非蹲姿，且当前动作允许起跳
+/// （站立/奔跑/上指瞄准；对应原版可缓冲的跳跃入口）。
+fn can_buffer_jump(player: &Player) -> bool {
+    player.is_ready()
+        && player.vertical_accel_zero()
+        && player.modern_pose != crate::ModernPose::Crouching
+        && matches!(
+            player.action,
+            PlayerAction::Standing | PlayerAction::Running | PlayerAction::AimingUp
+        )
+}
+
 /// 旧 `DoorScrollBlocks`（右=2/左=1）：房间门的侧位按位或，供名表门挡字置位。
 fn door_scroll_block_bits(doors: &[RoomDoor]) -> u8 {
     let mut bits = 0u8;
@@ -186,6 +198,10 @@ pub struct Sim {
     intro_timer_delay: u8,
     decoder: InputDecoder,
     prev_held: Buttons,
+    /// 现代输入按下沿解码器（跳跃缓冲用；独立于 NES `InputDecoder`）。
+    modern_edges: crate::modern_input::EdgeDecoder,
+    /// 现代输入缓冲（6 帧窗口；当前只消费 `ModernButton::Jump`）。
+    input_buffer: crate::modern_input::InputBuffer,
     tick_count: u32,
     /// 全局 `TimerDelay($29)` 相位（0..=9）；旧 `UpdateTimer` 每帧递减，归零
     /// 时重载 9 并同拍递减 `Timer3/2/1`。仅 Game 正常迭代推进（载房冻结窗跳过）。
@@ -447,6 +463,8 @@ impl Sim {
             intro_timer_delay: 0,
             decoder: InputDecoder::new(),
             prev_held: Buttons::none(),
+            modern_edges: crate::modern_input::EdgeDecoder::new(),
+            input_buffer: crate::modern_input::InputBuffer::new(crate::modern_input::DEFAULT_BUFFER_FRAMES),
             tick_count: 0,
             timer_delay: 0,
             // 旧 RAM 上电/复位后 FrameCount 初值为 0xFF；boot 初始化完成后
@@ -1217,6 +1235,24 @@ impl Sim {
         let mut game_engine_updated = false;
         // ① 输入意图每 tick 解码（含 Title 期），状态跨 Title→Game 连续维护。
         let intent = self.decoder.decode(held);
+        // 现代输入按下沿与跳跃缓冲：仅在游戏内且玩家可控的活跃帧累积；暂停/标题/
+        // 载房/切换/等待等非活跃帧清空缓冲，但仍跟踪按下沿，避免恢复后把已按住
+        // 的跳键误判为新按下。
+        let modern_edges = self.modern_edges.decode(held);
+        let buffer_active = self.mode == Mode::Game
+            && self.player.as_ref().is_some_and(Player::is_ready)
+            && !self.paused
+            && self.room_load_window.is_none()
+            && self.entering_remaining <= 1
+            && !self.pending_title_switch
+            && !self.pending_prepare_game_over
+            && self.wait_timer.is_none();
+        if buffer_active {
+            self.input_buffer.age();
+            self.input_buffer.record(&modern_edges);
+        } else {
+            self.input_buffer.clear();
+        }
         self.hold_enemy_frame_increment = false;
         // 默认绘制滚动 = tick 起始世界视口（无玩家分支/载房冻结窗）；有玩家时在
         // `ScrollDoor` 之后、玩家 tick 之前覆盖（见 `draw_scroll` 字段说明）。
@@ -1746,8 +1782,16 @@ impl Sim {
                 // 这里同步本 tick 的 FrameCount（与 `apply_invincibility_blink` 同源）。
                 player.set_frame_count(self.enemy_frame_count);
                 player.set_modern_input(self.modern_input);
+                // 跳跃缓冲：缓冲窗口内按下过跳键且玩家当前可起跳时，为本 tick 的
+                // 玩家输入合成一个跳跃按下沿（只影响玩家 tick，不改后续系统看到的 intent）。
+                let mut player_intent = intent;
+                if self.input_buffer.is_buffered(crate::modern_input::ModernButton::Jump) && can_buffer_jump(player) {
+                    player_intent.held.jump = true;
+                    player_intent.changed.jump = true;
+                    player_intent.retrig.jump = true;
+                }
                 let player_tick = player.tick_with_other_layout_scroll_and_elevator(
-                    &intent,
+                    &player_intent,
                     &self.room.layout,
                     self.room.other_layout.as_ref(),
                     self.room.active_page(),
@@ -1755,6 +1799,9 @@ impl Sim {
                     scroll_down_layout.as_ref(),
                     elevator_solid,
                 );
+                if player.jump_requested() {
+                    self.input_buffer.consume(crate::modern_input::ModernButton::Jump);
+                }
                 // 旧 `SetSamusData` 末尾 `CheckHealthStatus 07:CDFA`：受击 i-frames 的
                 // 偶帧闪烁在此刻把 `Samus.animFrame` 置 `_id_FrameNone`（0xF7），
                 // 本 tick 的 `ObjDrawFrame` 因而不写入 Samus 精灵。

@@ -1,6 +1,7 @@
 //! `sim` 测试 part 2（原 `crates/game-core/src/sim.rs` 测试按原顺序切分）。
 
 use super::*;
+use crate::ModernButton;
 
 #[test]
 fn task7_enemy_killed_event_uses_frame_boundary_status_transition() {
@@ -1731,4 +1732,153 @@ fn snapshot_stability_rejects_runtime_transients() {
     sim.pending_prepare_game_over = false;
 
     assert!(sim.is_stable_for_snapshot());
+}
+
+/// 基准：从就绪游戏态按跳，返回首次回到站立/奔跑且竖直加速为 0 的帧号。
+fn standing_jump_landing_frame() -> u32 {
+    let mut sim = ready_game_core();
+    let events = tick_with(
+        &mut sim,
+        Buttons {
+            jump: true,
+            ..Buttons::none()
+        },
+    );
+    assert!(events.contains(&GameEvent::PlayerJumped), "基准首帧应起跳");
+    for frame in 2..=200u32 {
+        let _ = tick_with(&mut sim, Buttons::none());
+        let player = sim.player().expect("玩家已就绪");
+        if matches!(player.action, PlayerAction::Standing | PlayerAction::Running) && player.vertical_accel_zero() {
+            return frame;
+        }
+    }
+    panic!("基准跳跃未在 200 帧内落地");
+}
+
+#[test]
+fn jump_pressed_in_air_within_buffer_window_triggers_on_landing() {
+    let landing = standing_jump_landing_frame();
+    let press_frame = landing - 3;
+    let mut sim = ready_game_core();
+    let events = tick_with(
+        &mut sim,
+        Buttons {
+            jump: true,
+            ..Buttons::none()
+        },
+    );
+    assert!(events.contains(&GameEvent::PlayerJumped));
+    // 地面按跳本身会消费缓冲，不会在本次起跳后残留导致落地自动再跳。
+    assert!(!sim.input_buffer.is_buffered(ModernButton::Jump));
+    for frame in 2..=landing + 3 {
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                jump: frame == press_frame,
+                ..Buttons::none()
+            },
+        );
+        if frame < landing + 1 {
+            assert!(
+                !events.contains(&GameEvent::PlayerJumped),
+                "第 {frame} 帧（落地前）不应再次起跳"
+            );
+        }
+        if frame == landing + 1 {
+            assert!(
+                events.contains(&GameEvent::PlayerJumped),
+                "缓冲按下后应在落地后的下一 tick 起跳"
+            );
+            assert_eq!(sim.player().expect("玩家").action, PlayerAction::Jumping);
+        }
+    }
+}
+
+#[test]
+fn jump_pressed_in_air_before_buffer_window_expires_does_not_trigger() {
+    let landing = standing_jump_landing_frame();
+    let press_frame = landing - 5;
+    let mut sim = ready_game_core();
+    let events = tick_with(
+        &mut sim,
+        Buttons {
+            jump: true,
+            ..Buttons::none()
+        },
+    );
+    assert!(events.contains(&GameEvent::PlayerJumped));
+    for frame in 2..=landing + 6 {
+        let events = tick_with(
+            &mut sim,
+            Buttons {
+                jump: frame == press_frame,
+                ..Buttons::none()
+            },
+        );
+        assert!(
+            !events.contains(&GameEvent::PlayerJumped),
+            "第 {frame} 帧不应出现缓冲起跳（窗口已过期）"
+        );
+    }
+}
+
+#[test]
+fn pause_clears_buffered_jump_and_held_jump_does_not_retrigger_on_resume() {
+    let mut sim = ready_game_core();
+    let jump = Buttons {
+        jump: true,
+        ..Buttons::none()
+    };
+    let _ = tick_with(&mut sim, jump); // 地面起跳并消费缓冲
+    let _ = tick_with(&mut sim, Buttons::none()); // 松开
+    let _ = tick_with(&mut sim, jump); // 空中重新按下，进入缓冲
+    assert!(sim.input_buffer.is_buffered(ModernButton::Jump), "空中按跳应进入缓冲");
+    // 暂停帧一直按住跳键：缓冲清空，且边沿解码器保持跟踪按住状态。
+    sim.paused = true;
+    let _ = tick_with(&mut sim, jump);
+    assert!(!sim.input_buffer.is_buffered(ModernButton::Jump), "暂停帧应清空缓冲");
+    sim.paused = false;
+    let _ = tick_with(&mut sim, jump);
+    assert!(
+        !sim.input_buffer.is_buffered(ModernButton::Jump),
+        "恢复时按住键不应被当作新按下"
+    );
+}
+
+#[test]
+fn restore_snapshot_clears_buffered_jump() {
+    let mut sim = ready_game_core();
+    let jump = Buttons {
+        jump: true,
+        ..Buttons::none()
+    };
+    let _ = tick_with(&mut sim, jump); // 地面起跳并消费缓冲
+    let _ = tick_with(&mut sim, Buttons::none()); // 松开
+    let _ = tick_with(&mut sim, jump); // 空中重新按下，使缓冲处于非空状态
+    assert!(sim.input_buffer.is_buffered(ModernButton::Jump));
+    let area = sim.world.area;
+    let room = sim.world.room.expect("有当前房间");
+    let map_x = sim.world.viewport.map_x;
+    let map_y = sim.world.viewport.map_y;
+    let player = sim.player().expect("玩家").export_snapshot();
+    let snapshot = crate::SaveSnapshotV4::from_parts(
+        crate::SaveWorldData::default(),
+        crate::RunState {
+            area,
+            room,
+            map_x,
+            map_y,
+            paused: false,
+            player,
+            camera_x: 0,
+            camera_y: 0,
+        },
+    );
+    assert!(sim.restore_snapshot(&snapshot), "构造的稳定快照应可恢复");
+    assert!(
+        !sim.input_buffer.is_buffered(ModernButton::Jump),
+        "读档后应清空跳跃缓冲"
+    );
+    let events = tick_with(&mut sim, Buttons::none());
+    assert!(!events.contains(&GameEvent::PlayerJumped), "读档后不应因旧缓冲起跳");
 }

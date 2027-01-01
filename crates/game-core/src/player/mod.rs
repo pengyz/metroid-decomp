@@ -283,6 +283,11 @@ impl Player {
         std::mem::take(&mut self.jump_sound_requested)
     }
 
+    /// 只读：本 tick 是否已请求跳跃音效（`Sim` 用于消费跳跃缓冲，不取走请求）。
+    pub(crate) fn jump_requested(&self) -> bool {
+        self.jump_sound_requested
+    }
+
     /// 取出本 tick 岩浆跳跃音效请求（旧 `LavaAndMoveCheck 07:E28E` 的 `SFX_SamusJump`）。
     pub fn take_lava_sound(&mut self) -> bool {
         std::mem::take(&mut self.lava_sound_requested)
