@@ -63,7 +63,7 @@
 
 | 现状 | 需要增加 |
 |---|---|
-| `game-audio-apu` 为 NES APU；`AudioRenderer` 收 `ToneWrite` 与默认空实现 `write_event(&AudioEvent)`（2027-01-01 切片 14 起 `SoundFrame.events` 提供高层音频事件；`crates/game-render/src/renderer.rs`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦（高层事件流已落地；现代音频后端/完整事件语义待后续切片） |
+| `game-audio-apu` 为 NES APU；`AudioRenderer` 收 `ToneWrite` 与默认空实现 `write_event(&AudioEvent)`（2027-01-01 切片 14 起 `SoundFrame.events` 提供高层音频事件；`crates/game-render/src/renderer.rs`）；`game-pc --audio-log` 已在每帧记录 `events` 语义事件（切片 31，生产路径消费 `SimSession.last_audio_events`） | **通用音频事件层**：音乐/音效事件（track/channel、tempo、loop、优先级、音量/声像）与 NES APU 解耦（高层事件流与 `--audio-log` 落盘已落地；现代音频后端/完整事件语义/真实设备事件消费待后续切片） |
 | `game-platform::AudioSink::push_frame` 已有 PCM 推送口 | **混音器/输出**：SFX+音乐混合、采样率/声道适配、平台设备输出 |
 
 ## 5. 平台壳、输入与持久化
@@ -121,3 +121,5 @@
 
 - **2027-01-01 切片 27 已落地（内容/美术首个示例）**：`data/content` 入库示例项目 tileset 1000（128×128 洞穴风格 PNG + 256 tile 通行元数据）与作者房间覆盖 4:40（`tileset=1000`），`pack-tool build` 实测 `rooms=193 (content=1 seed=192)`、`tilesets=2 (content=1 seed=1)`、`assets_project=1`；`game-app` 集成测试断言项目资产 id1000/kind=`Tileset`/字节存在与房间 4:40 `tileset=Some(1000)`。后续可继续扩充更多房间/素材（像素 alpha 混合已由切片 26 落地）。
 - **2027-01-01 切片 28 已落地（项目精灵页示例）**：`data/content` 增原创项目精灵页 1001（`assets/sprites/modern_samus_crouch_1001.png`，16×24、2×3 瓦片，CC0-1.0）并在 `frames/samus_modern.json` 的 `crouch_idle` 使用 6 个 `asset=1001` 元素；`pack-tool build` 实测 `assets_project=2`、`unique_blobs=22`；`game-app` 集成测试断言资产 kind/sha256/license/source/path/PNG 尺寸与帧表几何，`game-render-scene` 投影测试断言下蹲精灵 `Sprite.asset=Some(1001)`；`NesRenderer` 诊断后端显式跳过项目资产（`Sprite.asset.is_some()`）并由测试锁定；生成器可在 manifest 资产声明/帧缺失时自补完整声明（含元数据）并插回首位；`game-render-modern` 有真实 1001 PNG 解码/渲染回归测试。剩余：更多项目精灵/动画帧与 UI/HUD 图标内容、ContentPack::validate 对项目 sprite_page 实际瓦片数校验（当前仅 index<256，需要 PNG 尺寸信息，后续可在 pack-tool/loader 层收紧）。
+
+- **2027-01-01 切片 31 已落地**：`SimSession` 增 `last_audio_events: Vec<AudioEvent>`（`step` 记录 `SoundFrame.events` 并转发给 `AudioRenderer::write_event`，`lag_frame` 清空）与访问器；`game-app` 重导出 `sound` 模块；`game-pc --audio-log` 每行输出 `"events":[...]`（`audio_event_json` 覆盖 `Silence/Pause/SfxInit/SfxContinue/MusicInit/MusicContinue/MusicLoop/MusicStarted`，`channel/id` 用语义索引）；`game-pc` 单测断言 8 种事件 JSON，CLI 集成测试断言 400 帧 audio-log 每行含 `events` 且记录开场/开局 `music_init` 语义事件；文档 `audio-output.md`、repo-map、计划与 README 同步。

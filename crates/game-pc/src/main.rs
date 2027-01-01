@@ -16,6 +16,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
+use game_app::sound::AudioEvent;
 use game_app::{
     check_slot, crop_visible_rgb, MapOverlay, ModernInput, PauseKeyHints, PauseMenuItem, SaveError, SaveStorage,
     SimSession, ViewportGeometry, NES_VIEWPORT, SAVE_SLOT_COUNT, WIDESCREEN_VIEWPORT,
@@ -391,6 +392,27 @@ fn parse_script(
     }
 }
 
+fn audio_event_json(event: &AudioEvent) -> String {
+    match event {
+        AudioEvent::Silence(value) => format!("{{\"kind\":\"silence\",\"value\":{value}}}"),
+        AudioEvent::Pause(value) => format!("{{\"kind\":\"pause\",\"value\":{value}}}"),
+        AudioEvent::SfxInit { channel, id } => format!(
+            "{{\"kind\":\"sfx_init\",\"channel\":{},\"id\":{}}}",
+            channel.index(),
+            id.index()
+        ),
+        AudioEvent::SfxContinue { channel, id } => format!(
+            "{{\"kind\":\"sfx_continue\",\"channel\":{},\"id\":{}}}",
+            channel.index(),
+            id.index()
+        ),
+        AudioEvent::MusicInit(id) => format!("{{\"kind\":\"music_init\",\"id\":{}}}", id.index()),
+        AudioEvent::MusicContinue(id) => format!("{{\"kind\":\"music_continue\",\"id\":{}}}", id.index()),
+        AudioEvent::MusicLoop => "{\"kind\":\"music_loop\"}".to_string(),
+        AudioEvent::MusicStarted(id) => format!("{{\"kind\":\"music_started\",\"id\":{}}}", id.index()),
+    }
+}
+
 fn write_audio_log_line(sink: &mut BufWriter<File>, frame: u64, session: &SimSession) -> io::Result<()> {
     let writes = session.last_sound_writes();
     let items: Vec<String> = writes
@@ -400,7 +422,13 @@ fn write_audio_log_line(sink: &mut BufWriter<File>, frame: u64, session: &SimSes
             format!("[\"{addr:#06X}\",{value}]")
         })
         .collect();
-    writeln!(sink, "{{\"frame\":{frame},\"writes\":[{}]}}", items.join(","))
+    let events: Vec<String> = session.last_audio_events().iter().map(audio_event_json).collect();
+    writeln!(
+        sink,
+        "{{\"frame\":{frame},\"writes\":[{}],\"events\":[{}]}}",
+        items.join(","),
+        events.join(",")
+    )
 }
 
 fn write_wav(path: &Path, pcm: &[i16]) -> io::Result<()> {
@@ -1435,5 +1463,45 @@ mod tests {
         assert_eq!(args.screenshot_dir, std::path::PathBuf::from("shots"));
         let defaults = parse_args_from(std::iter::empty());
         assert_eq!(defaults.screenshot_dir, std::path::PathBuf::from("screenshots"));
+    }
+
+    #[test]
+    fn audio_event_json_covers_all_semantic_events() {
+        use game_app::sound::{MusicId, SfxChannel, SfxId};
+        assert_eq!(
+            audio_event_json(&AudioEvent::Silence(true)),
+            "{\"kind\":\"silence\",\"value\":true}"
+        );
+        assert_eq!(
+            audio_event_json(&AudioEvent::Pause(false)),
+            "{\"kind\":\"pause\",\"value\":false}"
+        );
+        assert_eq!(
+            audio_event_json(&AudioEvent::SfxInit {
+                channel: SfxChannel::Lead1,
+                id: SfxId::Door,
+            }),
+            "{\"kind\":\"sfx_init\",\"channel\":1,\"id\":30}"
+        );
+        assert_eq!(
+            audio_event_json(&AudioEvent::SfxContinue {
+                channel: SfxChannel::Multi,
+                id: SfxId::SamusJump,
+            }),
+            "{\"kind\":\"sfx_continue\",\"channel\":4,\"id\":17}"
+        );
+        assert_eq!(
+            audio_event_json(&AudioEvent::MusicInit(MusicId::Brinstar)),
+            "{\"kind\":\"music_init\",\"id\":7}"
+        );
+        assert_eq!(
+            audio_event_json(&AudioEvent::MusicContinue(MusicId::Intro)),
+            "{\"kind\":\"music_continue\",\"id\":11}"
+        );
+        assert_eq!(audio_event_json(&AudioEvent::MusicLoop), "{\"kind\":\"music_loop\"}");
+        assert_eq!(
+            audio_event_json(&AudioEvent::MusicStarted(MusicId::Tourian)),
+            "{\"kind\":\"music_started\",\"id\":1}"
+        );
     }
 }

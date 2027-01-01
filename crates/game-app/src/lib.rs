@@ -39,6 +39,7 @@ pub use driver::ModernDriver;
 pub use game_core::save::{
     check_slot, RunState, SaveError, SaveSnapshotV4, SaveStorage, SaveWorldData, SAVE_SLOT_COUNT,
 };
+pub use game_core::sound;
 pub use game_core::{project_minimap, Activity, Camera, CameraConfig, GameMode, InGamePhase, MapProjection, MAP_GRID};
 pub use game_core::{AreaId, MapCell, Minimap, ModernInput, RoomKey};
 pub use game_render::{crop_visible_rgb, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT};

@@ -10,7 +10,7 @@ use game_core::input::{Buttons, InputFrame};
 use game_core::item::ItemKind;
 use game_core::modern_input::{EdgeDecoder, ModernButton};
 use game_core::sim::Sim;
-use game_core::sound::ToneWrite;
+use game_core::sound::{AudioEvent, ToneWrite};
 use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
 use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
@@ -57,6 +57,7 @@ pub struct SimSession {
     pending_audio: Vec<i16>,
     last_frame: Vec<u8>,
     last_sound_writes: Vec<ToneWrite>,
+    last_audio_events: Vec<AudioEvent>,
     smooth: bool,
     viewport: ViewportGeometry,
     progress: Progress,
@@ -113,6 +114,7 @@ impl SimSession {
             pending_audio: Vec::new(),
             last_frame: Vec::new(),
             last_sound_writes: Vec::new(),
+            last_audio_events: Vec::new(),
             smooth,
             viewport: ViewportGeometry::default(),
             progress: Progress::new(),
@@ -143,8 +145,10 @@ impl SimSession {
     pub fn step(&mut self, input: &InputFrame) -> Vec<GameEvent> {
         let events = self.sim.tick(input);
         self.last_sound_writes.clear();
+        self.last_audio_events.clear();
         if let Some(frame) = self.sim.take_sound_frame() {
             self.last_sound_writes = frame.writes.clone();
+            self.last_audio_events = frame.events.clone();
             for event in &frame.events {
                 self.audio.write_event(event);
             }
@@ -334,6 +338,7 @@ impl SimSession {
     /// 但 APU 照常输出一帧 PCM（对应原版 NMI 在慢帧里仍跑声音引擎）。
     pub fn lag_frame(&mut self) {
         self.last_sound_writes.clear();
+        self.last_audio_events.clear();
         self.audio.render_frame(&mut self.pending_audio);
         self.update_area_banner();
     }

@@ -1104,6 +1104,7 @@ fn session_forwards_audio_events_to_renderer() {
             id: game_core::sound::SfxId::Door,
         }]
     );
+    assert_eq!(session.last_audio_events(), forwarded_events.as_slice());
     let forwarded_writes = writes.borrow();
     assert_eq!(forwarded_writes.as_slice(), session.last_sound_writes.as_slice());
     assert!(!forwarded_writes.is_empty(), "SfxInit 应产生 APU 写入");

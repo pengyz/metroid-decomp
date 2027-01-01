@@ -1,6 +1,6 @@
 //! 会话渲染：场景投影、叠加层、存档反馈与音频取流。
 
-use game_core::sound::ToneWrite;
+use game_core::sound::{AudioEvent, ToneWrite};
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{
@@ -154,6 +154,11 @@ impl SimSession {
     /// 最近一帧 Sim 产生的 SoundFrame 写流（顺序与 SoundFrame 一致）。
     pub fn last_sound_writes(&self) -> &[ToneWrite] {
         &self.last_sound_writes
+    }
+
+    /// 最近一帧 Sim 接受的高层音频请求事件（与转发给 AudioRenderer 的事件一致）。
+    pub fn last_audio_events(&self) -> &[AudioEvent] {
+        &self.last_audio_events
     }
 
     /// 取出上次调用之后生成的 PCM 采样。
