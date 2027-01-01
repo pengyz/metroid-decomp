@@ -752,7 +752,14 @@ fn run_headless(
             dir.display()
         );
     }
-    println!("game-pc headless (modern): {n} 帧；输入{:?}", script_path.or(tas_path));
+    let input_label = if let Some(path) = script_path.as_deref().or(tas_path.as_deref()) {
+        format!("{path:?}")
+    } else if let Some(path) = replay_input.as_deref() {
+        format!("回放 {path:?}")
+    } else {
+        "None".to_string()
+    };
+    println!("game-pc headless (modern): {n} 帧；输入{input_label}");
     Ok(())
 }
 

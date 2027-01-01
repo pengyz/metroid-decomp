@@ -210,6 +210,7 @@ dependencies = [
  "game-data",
  "game-platform",
  "game-render",
+ "serde",
  "serde_json",
 ]
 

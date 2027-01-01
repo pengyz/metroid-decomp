@@ -961,22 +961,169 @@ fn headless_record_input_preserves_lag_and_reset_frames() {
 }
 
 #[test]
+fn headless_replay_reset_and_diagonal_aim_are_observable() {
+    let dir = temp_dir("input-observable");
+
+    // 1) 中途软复位必须可观测（标题期复位无差异，不能证明回放分支生效）。
+    let sched = dir.join("reset.sched");
+    fs::write(
+        &sched,
+        "name reset\nframes 450\njoy 310 10\njoy 312 0\njoy 350 10\njoy 352 0\ncmd 400 01\n",
+    )
+    .unwrap();
+    let log = dir.join("reset.jsonl");
+    let rec_audio = dir.join("rec.audio.jsonl");
+    let rec_shot = dir.join("rec.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--tas-sched",
+        sched.to_str().unwrap(),
+        "--record-input",
+        log.to_str().unwrap(),
+        "--audio-log",
+        rec_audio.to_str().unwrap(),
+        "--screenshot",
+        rec_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let log_text = fs::read_to_string(&log).unwrap();
+    assert!(
+        log_text.lines().nth(399).unwrap().contains("\"reset\":\"soft\""),
+        "frame 400 must record soft reset"
+    );
+
+    let rep_audio = dir.join("rep.audio.jsonl");
+    let rep_shot = dir.join("rep.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+        "--audio-log",
+        rep_audio.to_str().unwrap(),
+        "--screenshot",
+        rep_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(fs::read(&rep_shot).unwrap(), fs::read(&rec_shot).unwrap());
+    assert_eq!(
+        fs::read_to_string(&rep_audio).unwrap(),
+        fs::read_to_string(&rec_audio).unwrap()
+    );
+
+    let log_no_reset = dir.join("reset-no-reset.jsonl");
+    let modified: Vec<String> = log_text
+        .lines()
+        .map(|line| {
+            if line.contains("\"frame\":400,") {
+                line.replace("\"reset\":\"soft\"", "\"reset\":null")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    fs::write(&log_no_reset, modified.join("\n") + "\n").unwrap();
+    let no_reset_audio = dir.join("no-reset.audio.jsonl");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        log_no_reset.to_str().unwrap(),
+        "--audio-log",
+        no_reset_audio.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_ne!(
+        fs::read_to_string(&no_reset_audio).unwrap(),
+        fs::read_to_string(&rec_audio).unwrap(),
+        "mid-game reset must be observable in replay output"
+    );
+
+    // 2) 过 intro lock 后的对角瞄准必须可观测。
+    let script = dir.join("diag.txt");
+    fs::write(&script, "1-2 RIGHT\n310-311 START\n350-351 START\n900-950 UP+DIAG\n").unwrap();
+    let diag_log = dir.join("diag.jsonl");
+    let diag_shot = dir.join("diag.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "950",
+        "--script",
+        script.to_str().unwrap(),
+        "--record-input",
+        diag_log.to_str().unwrap(),
+        "--screenshot",
+        diag_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let diag_text = fs::read_to_string(&diag_log).unwrap();
+    assert!(
+        diag_text.lines().nth(899).unwrap().contains("\"diagonal_aim\":true"),
+        "frame 900 must record diagonal aim"
+    );
+    let diag_rep_shot = dir.join("diag-rep.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        diag_log.to_str().unwrap(),
+        "--screenshot",
+        diag_rep_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(fs::read(&diag_rep_shot).unwrap(), fs::read(&diag_shot).unwrap());
+
+    let diag_no_diag = dir.join("diag-no-diag.jsonl");
+    let modified: Vec<String> = diag_text
+        .lines()
+        .map(|line| line.replace("\"diagonal_aim\":true", "\"diagonal_aim\":false"))
+        .collect();
+    fs::write(&diag_no_diag, modified.join("\n") + "\n").unwrap();
+    let no_diag_shot = dir.join("diag-no-diag.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        diag_no_diag.to_str().unwrap(),
+        "--screenshot",
+        no_diag_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert_ne!(
+        fs::read(&no_diag_shot).unwrap(),
+        fs::read(&diag_shot).unwrap(),
+        "diagonal aim must be observable after intro lock"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn input_log_flags_reject_invalid_combinations_and_bad_logs() {
     let dir = temp_dir("input-reject");
     let log = dir.join("inputs.jsonl");
 
-    let out = run(&[
-        "--content",
-        content_bundle().to_str().unwrap(),
-        "--record-input",
-        log.to_str().unwrap(),
-    ]);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("--record-input/--replay-input 仅支持 --headless"),
-        "stderr={}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    for flag in ["--record-input", "--replay-input"] {
+        let out = run(&[
+            "--content",
+            content_bundle().to_str().unwrap(),
+            flag,
+            log.to_str().unwrap(),
+        ]);
+        assert_eq!(out.status.code(), Some(2), "flag={flag}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("--record-input/--replay-input 仅支持 --headless"),
+            "flag={flag} stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 
     for flag in ["--record-input", "--replay-input"] {
         let out = run(&["--headless", flag]);
@@ -1099,6 +1246,25 @@ fn input_log_flags_reject_invalid_combinations_and_bad_logs() {
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("帧号应为 2"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    fs::write(
+        &log,
+        "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false,\"frame\":1}\n",
+    )
+    .unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--replay-input",
+        log.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("重复字段"),
         "stderr={}",
         String::from_utf8_lossy(&out.stderr)
     );

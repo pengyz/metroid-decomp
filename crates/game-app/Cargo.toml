@@ -9,6 +9,7 @@ game-platform = { path = "../game-platform" }
 game-core = { path = "../game-core" }
 game-data = { path = "../game-data" }
 game-render = { path = "../game-render" }
+serde = "1.0"
 serde_json = "1.0"
 
 [dev-dependencies]

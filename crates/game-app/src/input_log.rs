@@ -5,6 +5,12 @@
 //! diagonal-aim flag. Replaying the log through the same `--frames` count
 //! reproduces the same simulation state and rendered frames.
 
+use std::fmt;
+
+use serde::de::{MapAccess, Visitor};
+use serde::Deserialize;
+use serde_json::Value;
+
 use crate::script::ResetCommand;
 
 /// Reset kind recorded in an input log line.
@@ -79,6 +85,42 @@ impl InputRecord {
     }
 }
 
+/// Top-level JSON object that rejects duplicate keys (serde_json::Value last-wins would hide them).
+struct StrictObject;
+
+impl<'de> Deserialize<'de> for StrictObject {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct ObjectVisitor;
+
+        impl<'de> Visitor<'de> for ObjectVisitor {
+            type Value = StrictObject;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON object")
+            }
+
+            fn visit_map<A>(self, mut access: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut keys = std::collections::HashSet::new();
+                while let Some(key) = access.next_key::<String>()? {
+                    if !keys.insert(key.clone()) {
+                        return Err(serde::de::Error::custom(format!("重复字段 `{key}`")));
+                    }
+                    let _value = access.next_value::<Value>()?;
+                }
+                Ok(StrictObject)
+            }
+        }
+
+        deserializer.deserialize_map(ObjectVisitor)
+    }
+}
+
 fn parse_u8(value: &serde_json::Value, field: &str, line_no: usize) -> Result<u8, String> {
     match value.as_u64() {
         Some(n) if n <= u64::from(u8::MAX) => Ok(n as u8),
@@ -107,6 +149,7 @@ pub fn parse_input_log(text: &str) -> Result<Vec<InputRecord>, String> {
                 "第 {line_no} 行：字段集合必须恰为 frame/lag/reset/pad1/pad2/diagonal_aim"
             ));
         }
+        serde_json::from_str::<StrictObject>(line).map_err(|error| format!("第 {line_no} 行：{error}"))?;
         let frame = object["frame"]
             .as_u64()
             .ok_or_else(|| format!("第 {line_no} 行：frame 需要正整数"))?;
@@ -211,6 +254,18 @@ mod tests {
         let extra = "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false,\"x\":1}\n";
         assert!(parse_input_log(extra).unwrap_err().contains("字段集合"));
         assert!(parse_input_log("[1,2,3]\n").unwrap_err().contains("JSON 对象"));
+    }
+
+    #[test]
+    fn input_log_rejects_duplicate_fields() {
+        let duplicate_frame =
+            "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":0,\"pad2\":0,\"diagonal_aim\":false,\"frame\":1}\n";
+        let error = parse_input_log(duplicate_frame).unwrap_err();
+        assert!(error.contains("重复字段"), "{error}");
+        let duplicate_pad =
+            "{\"frame\":1,\"lag\":false,\"reset\":null,\"pad1\":300,\"pad2\":0,\"diagonal_aim\":false,\"pad1\":1}\n";
+        let error = parse_input_log(duplicate_pad).unwrap_err();
+        assert!(error.contains("重复字段"), "{error}");
     }
 
     #[test]
