@@ -564,6 +564,11 @@ fn draw_sprite(
     width: usize,
     height: usize,
 ) {
+    // 项目精灵页（asset >= 1000）由现代渲染器绘制；NES 诊断后端没有这些像素，
+    // 显式跳过而不是把 tile 索引当 NES 图案表去画（见切片 28 verifier P2-1）。
+    if sprite.asset.is_some() {
+        return;
+    }
     let group = usize::from(sprite.palette & 3);
     for sy in 0..8i32 {
         if !allowed[sy as usize] {
@@ -606,6 +611,10 @@ fn draw_sprite_small(
     width: usize,
     height: usize,
 ) {
+    // 项目精灵页由现代渲染器绘制；NES 诊断后端显式跳过（切片 28 verifier P2-1）。
+    if sprite.asset.is_some() {
+        return;
+    }
     let group = usize::from(sprite.palette & 3);
     for sy in 0..8i32 {
         if !allowed[sy as usize] {
@@ -897,6 +906,27 @@ mod tests {
         scene.sprites[0].x = -100;
         scene.sprites[0].y = -100;
         let _ = r.render(&scene);
+    }
+
+    #[test]
+    fn project_asset_sprites_are_skipped_by_nes_diagnostic_renderer() {
+        let r = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        scene.sprites.push(Sprite {
+            x: 10,
+            y: 20,
+            tile: 1,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+            asset: Some(1001),
+        });
+        let f = r.render(&scene);
+        // NES 后端没有项目精灵页 1001 的像素：显式跳过，不把 tile=1 当 NES 图案去画。
+        assert_eq!(pixel(&f, 17, 20), NES_PALETTE[0x0F]);
+        assert_eq!(r.render(&empty_scene()).rgb, f.rgb);
     }
 
     #[test]

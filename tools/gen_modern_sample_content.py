@@ -207,7 +207,7 @@ def main() -> None:
             frames["frames"][i] = replacement
             break
     else:
-        raise SystemExit(f"samus_modern.json 缺少 {replacement['name']} 帧")
+        frames.setdefault("frames", []).append(replacement)
     write_json(frames_path, frames)
 
     manifest_path = CONTENT / "manifest.json"
@@ -225,7 +225,7 @@ def main() -> None:
                 "attribution": "metroid-decomp project",
             })
     if not found:
-        raise SystemExit(f"manifest.json 缺少资产 id {TILESET_ID} 的声明")
+        manifest.setdefault("assets", []).append({"id": TILESET_ID})
     sprite_found = False
     for asset in manifest.get("assets", []):
         if asset.get("id") == SPRITE_ID:
@@ -239,7 +239,7 @@ def main() -> None:
                 "attribution": "metroid-decomp project",
             })
     if not sprite_found:
-        raise SystemExit(f"manifest.json 缺少资产 id {SPRITE_ID} 的声明")
+        manifest.setdefault("assets", []).append({"id": SPRITE_ID})
     write_json(manifest_path, manifest)
 
     digest = hashlib.sha256(png.read_bytes()).hexdigest()

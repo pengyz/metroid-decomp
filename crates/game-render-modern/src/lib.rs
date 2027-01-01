@@ -1257,6 +1257,36 @@ mod tests {
     }
 
     #[test]
+    fn authored_project_sprite_page_1001_decodes_and_renders_real_asset() {
+        let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_crouch_1001.png");
+        let mut assets = BTreeMap::new();
+        assets.insert(1001u16, png.to_vec());
+        let sheets = decode_project_sheets(&assets);
+        let sheet = sheets
+            .get(&1001)
+            .expect("asset 1001 must decode as a 2x3 project sheet");
+        assert_eq!(sheet.tiles.len(), 6 * 64, "16x24 PNG = 2x3 tiles");
+
+        let mut renderer = synthetic_renderer();
+        renderer.project_sheets.insert(1001, sheet.clone());
+        let mut s = scene();
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 0,
+            palette: 0,
+            priority: true,
+            asset: Some(1001),
+            ..Sprite::default()
+        });
+        let frame = renderer.render(&s);
+        // 生成器 visor 区域（x=4..11, y=4..6）在 tile 0 内 → 屏幕 (4,4)。
+        assert_eq!(pixel(&frame, 4, 4), [64, 224, 160]);
+        // (0,0) 是透明像素，保留 backdrop。
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
+    }
+
+    #[test]
     fn project_png_tileset_blends_partial_alpha_over_destination() {
         let mut renderer = synthetic_renderer();
         let mut tiles = vec![[0u8; 4]; 64];
