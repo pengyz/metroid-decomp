@@ -37,7 +37,7 @@
 
 - **2027-01-01 切片 19 已落地（部分）**：`game-core::modern_input` 新增 `EdgeDecoder`（`InputEdges{held, pressed, released}`，与 NES `InputDecoder` 的 B 位屏蔽/连发语义分离）与 `InputBuffer`（`Default`/`new` 默认 6 帧窗口，`record/age/is_buffered/consume/clear`，按住不重复记录）；设备/按键映射仍由 `game-shell-pc::input_config` 提供；待办：charge、动作映射、以及去除 NES 8 键双路径/扩展键位模型（当前 `Buttons` 与 `ModernButton` 仍为 8 键容器）；UI 菜单导航用 `EdgeDecoder`，玩家跳跃缓冲已在切片 30 接入生产路径。
 
-- **2027-01-01 切片 30 已落地**：`Sim` 集成 `EdgeDecoder` 与 `InputBuffer`（默认 6 帧）；`tick_world` 活跃帧记录按下沿并每帧 `age()`，非活跃帧 `clear()`；玩家 tick 前若缓冲有 Jump 且可缓冲起跳（`is_ready && vertical_accel_zero && modern_pose != Crouching && action ∈ {Standing, Running, AimingUp}`）则合成 `intent.held/changed/retrig.jump=true`，玩家 `jump_requested()` 消费缓冲；`restore_snapshot` 清空缓冲；`SimSession::step_pad` 生产路径端到端测试覆盖 6 帧窗口内落地起跳与窗口外不触发。
+- **2027-01-01 切片 30 已落地**：`Sim` 集成 `EdgeDecoder` 与 `InputBuffer`（默认 6 帧）；`tick_world` 活跃帧记录按下沿并每帧 `age()`，非活跃帧 `clear()`；玩家 tick 前若缓冲有 Jump 且可缓冲起跳（`is_ready && vertical_accel_zero && modern_pose != Crouching && action ∈ {Standing, Running, AimingUp}`）则合成 `intent.held/changed/retrig.jump=true`，玩家 `jump_requested()` 消费缓冲；`restore_snapshot` 清空缓冲；`SimSession::step_pad` 生产路径端到端测试覆盖 6 帧窗口内落地起跳（窗口外不触发由核心单元测试覆盖）。
 
 ## 3. 呈现与交互（UI）层
 

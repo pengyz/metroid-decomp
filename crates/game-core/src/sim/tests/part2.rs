@@ -1734,9 +1734,30 @@ fn snapshot_stability_rejects_runtime_transients() {
     assert!(sim.is_stable_for_snapshot());
 }
 
+/// 让玩家进入可控物理状态（`ready_game_core` 的 802 帧 setup 只按 START，`physics_active` 仍为 false）。
+fn ready_game_core_with_physics() -> Sim {
+    let mut sim = ready_game_core();
+    let _ = tick_with(
+        &mut sim,
+        Buttons {
+            shoot: true,
+            ..Buttons::none()
+        },
+    );
+    assert!(sim.player().expect("玩家").is_ready(), "一次控制输入后玩家应就绪");
+    for _ in 0..120 {
+        let player = sim.player().expect("玩家");
+        if matches!(player.action, PlayerAction::Standing) && player.vertical_accel_zero() {
+            return sim;
+        }
+        let _ = tick_with(&mut sim, Buttons::none());
+    }
+    panic!("玩家未在 120 帧内落到地面");
+}
+
 /// 基准：从就绪游戏态按跳，返回首次回到站立/奔跑且竖直加速为 0 的帧号。
 fn standing_jump_landing_frame() -> u32 {
-    let mut sim = ready_game_core();
+    let mut sim = ready_game_core_with_physics();
     let events = tick_with(
         &mut sim,
         Buttons {
@@ -1759,7 +1780,7 @@ fn standing_jump_landing_frame() -> u32 {
 fn jump_pressed_in_air_within_buffer_window_triggers_on_landing() {
     let landing = standing_jump_landing_frame();
     let press_frame = landing - 3;
-    let mut sim = ready_game_core();
+    let mut sim = ready_game_core_with_physics();
     let events = tick_with(
         &mut sim,
         Buttons {
@@ -1769,7 +1790,10 @@ fn jump_pressed_in_air_within_buffer_window_triggers_on_landing() {
     );
     assert!(events.contains(&GameEvent::PlayerJumped));
     // 地面按跳本身会消费缓冲，不会在本次起跳后残留导致落地自动再跳。
-    assert!(!sim.input_buffer.is_buffered(ModernButton::Jump));
+    assert!(
+        !sim.input_buffer.is_buffered(ModernButton::Jump),
+        "物理就绪后的地面按跳应立即消费缓冲"
+    );
     for frame in 2..=landing + 3 {
         let events = tick_with(
             &mut sim,
@@ -1790,6 +1814,10 @@ fn jump_pressed_in_air_within_buffer_window_triggers_on_landing() {
                 "缓冲按下后应在落地后的下一 tick 起跳"
             );
             assert_eq!(sim.player().expect("玩家").action, PlayerAction::Jumping);
+            assert!(
+                !sim.input_buffer.is_buffered(ModernButton::Jump),
+                "缓冲触发起跳后应立即消费，不得残留"
+            );
         }
     }
 }
@@ -1798,7 +1826,7 @@ fn jump_pressed_in_air_within_buffer_window_triggers_on_landing() {
 fn jump_pressed_in_air_before_buffer_window_expires_does_not_trigger() {
     let landing = standing_jump_landing_frame();
     let press_frame = landing - 5;
-    let mut sim = ready_game_core();
+    let mut sim = ready_game_core_with_physics();
     let events = tick_with(
         &mut sim,
         Buttons {
@@ -1824,7 +1852,7 @@ fn jump_pressed_in_air_before_buffer_window_expires_does_not_trigger() {
 
 #[test]
 fn pause_clears_buffered_jump_and_held_jump_does_not_retrigger_on_resume() {
-    let mut sim = ready_game_core();
+    let mut sim = ready_game_core_with_physics();
     let jump = Buttons {
         jump: true,
         ..Buttons::none()
@@ -1847,7 +1875,7 @@ fn pause_clears_buffered_jump_and_held_jump_does_not_retrigger_on_resume() {
 
 #[test]
 fn restore_snapshot_clears_buffered_jump() {
-    let mut sim = ready_game_core();
+    let mut sim = ready_game_core_with_physics();
     let jump = Buttons {
         jump: true,
         ..Buttons::none()
