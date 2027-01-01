@@ -1429,6 +1429,7 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     assert!(settings.iter().any(|text| text == "  HUD TEXT: ON"));
     assert!(settings.iter().any(|text| text == "  SAVE SLOT: 0"));
     assert!(settings.iter().any(|text| text == "  VOLUME: 100%"));
+    assert!(settings.iter().any(|text| text == "  WIDESCREEN: OFF"));
 
     session.step_pad(0, 0);
     session.step_pad(PadState::A, 0);
@@ -1510,6 +1511,21 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
         .any(|text| text == "> SCALE: 1x"));
     session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> WIDESCREEN: OFF"));
+    assert!(!session.widescreen());
+    assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert!(session.widescreen(), "WIDESCREEN 应从 OFF 切到 ON");
+    assert_eq!(session.viewport(), WIDESCREEN_VIEWPORT);
+    assert!(session.take_settings_changed(), "切换宽屏应置位设置修改标志");
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> WIDESCREEN: ON"));
+    session.step_pad(0, 0);
+    session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));
     assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
     session.step_pad(0, 0);
@@ -1525,6 +1541,23 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
     assert!(!texts(&session.scene_overlays())
         .iter()
         .any(|text| text.contains("ENERGY")));
+}
+
+#[test]
+fn session_widescreen_defaults_off_and_tracks_viewport() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    assert!(!session.widescreen(), "默认应关闭宽屏");
+    assert_eq!(session.viewport(), NES_VIEWPORT);
+    session.set_widescreen(true);
+    assert!(session.widescreen());
+    assert_eq!(session.viewport(), WIDESCREEN_VIEWPORT);
+    session.set_widescreen(false);
+    assert!(!session.widescreen());
+    assert_eq!(session.viewport(), NES_VIEWPORT);
+    session.set_viewport(WIDESCREEN_VIEWPORT);
+    assert!(session.widescreen(), "set_viewport 宽屏应与 widescreen 同步");
 }
 
 #[test]

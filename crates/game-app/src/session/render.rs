@@ -61,6 +61,7 @@ impl SimSession {
                     self.save_slot,
                     self.volume,
                     self.scale,
+                    self.widescreen(),
                 ));
             } else {
                 overlays.extend(pause_menu_overlays(

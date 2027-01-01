@@ -4,7 +4,7 @@
 //! 旧配置缺少 `settings` 或缺少 settings 中某个字段时按默认值补全）；缺失文件时使用
 //! 默认键位（NES 手柄形：X=A、Z=B、Enter=Start、RightShift=Select、方向键=方向、
 //! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）与默认界面设置
-//! （地图叠加关闭、HUD 文本读数开启、存档槽 0、音量 4=100%、窗口缩放 2 倍）。
+//! （地图叠加关闭、HUD 文本读数开启、存档槽 0、音量 4=100%、窗口缩放 2 倍、宽屏关闭）。
 //! 加载时校验 schema 版本、键名与重复绑定；`rebind`/设置修改后由调用方原子写回。
 //! 配置文件属于设置（与存档目录分离），不含任何游戏进度。
 //! 兼容性：`schema_version` 保持 1；新增的 `settings` 字段对旧版二进制的
@@ -64,6 +64,8 @@ pub struct UiSettings {
     pub volume: u8,
     /// 窗口显示缩放（1..=INPUT_CONFIG_SCALE_LEVELS，默认 2 倍）。
     pub scale: u8,
+    /// 宽屏可见视口开关（384×224；默认关闭，使用 256×224）。
+    pub widescreen: bool,
 }
 
 impl Default for UiSettings {
@@ -74,6 +76,7 @@ impl Default for UiSettings {
             save_slot: 0,
             volume: 4,
             scale: 2,
+            widescreen: false,
         }
     }
 }
@@ -554,6 +557,7 @@ mod tests {
         assert_eq!(config.settings.save_slot, 0, "默认存档槽应为 0");
         assert_eq!(config.settings.volume, 4, "默认音量应为 4（100%）");
         assert_eq!(config.settings.scale, 2, "默认窗口缩放应为 2 倍");
+        assert!(!config.settings.widescreen, "默认宽屏应关闭");
 
         let mut legacy = serde_json::to_value(InputConfig::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("settings");
@@ -575,6 +579,10 @@ mod tests {
         );
         assert_eq!(loaded.settings.volume, 4, "settings 缺 volume 字段应回落到默认值 4");
         assert_eq!(loaded.settings.scale, 2, "settings 缺 scale 字段应回落到默认值 2");
+        assert!(
+            !loaded.settings.widescreen,
+            "settings 缺 widescreen 字段应回落到默认值 false"
+        );
 
         let path = temp_config_path("settings");
         let mut config = InputConfig::default();
@@ -583,6 +591,7 @@ mod tests {
         config.settings.save_slot = 2;
         config.settings.volume = 1;
         config.settings.scale = 3;
+        config.settings.widescreen = true;
         config.save_atomic(&path).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded.settings, config.settings);

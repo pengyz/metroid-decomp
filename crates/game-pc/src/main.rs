@@ -38,13 +38,13 @@ fn usage() -> &'static str {
      \x20     game-pc --headless --index-face DIR --content PATH [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
      --content PATH 必填：加载 dev bundle 目录或 release .pak（内容包及其 NES 图形/投影资产）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
-     窗口模式支持脚本输入；headless 忽略 --scale/--fps，但 --viewport/--widescreen 生效。\n\
-     --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 为 384x224）。\n\
+     窗口模式支持脚本输入；headless 忽略 --scale/--fps，但 --viewport/--widescreen 与 config.json 的 settings.widescreen 生效（CLI 显式参数优先）。\n\
+     --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 或配置 settings.widescreen=true 为 384x224）。\n\
      --record-dir DIR 仅 headless：逐帧/序列截图输出目录（从第 1 帧起每 --record-every N 帧写 DIR/frame-<帧号6位>.png，默认每 1 帧；不能与 --index-face 同用）。\n\
      --record-every N 配合 --record-dir 的采样间隔（正整数，默认 1）。\n\
      --record-input FILE 仅 headless：逐帧记录实际输入到 JSONL（frame/lag/reset/pad1/pad2/diagonal_aim；不能与 --replay-input 或 --index-face 同用）。\n\
      --replay-input FILE 仅 headless：从 JSONL 逐帧回放输入（不能与 --script/--tas-sched/--record-input/--index-face 同用；未指定 --frames 时按日志长度运行）。\n\
-     --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
+     --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224；未指定时取 config.json 的 settings.widescreen（默认关闭），设置菜单 WIDESCREEN 项可运行时切换（窗口重建）并写回配置
      --borderless 无系统边框；--topmost 窗口置顶（仅 Windows/macOS 生效，Linux 忽略；均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
@@ -59,7 +59,7 @@ fn usage() -> &'static str {
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
      --scale N 窗口缩放（1..=4，默认 2 或 config.json settings.scale；覆盖配置并可在设置菜单 SCALE 项循环切换并实时重建窗口）；
-     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot/volume/scale）；文件不存在时使用默认值）；
+     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot/volume/scale/widescreen）；文件不存在时使用默认值）；
      --rebind ACTION=KEY 重绑定一个动作并原子写回配置（可重复；动作 a,b,select,start,up,down,left,right,save,load,map_toggle,diagonal_aim_1,diagonal_aim_2；
      例如 --rebind a=Q --rebind start=Space；键位冲突/未知键会报错且不写文件；Escape 保留为窗口退出键不可重绑定）。
      窗口默认键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
@@ -150,7 +150,7 @@ struct CliArgs {
     replay_input: Option<std::path::PathBuf>,
     index_face: Option<String>,
     index_case: String,
-    viewport: ViewportGeometry,
+    viewport: Option<ViewportGeometry>,
     map_overlay: MapOverlay,
     content: Option<std::path::PathBuf>,
     save_dir: std::path::PathBuf,
@@ -396,13 +396,10 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
         fail("--viewport 与 --widescreen 只能二选一");
     }
     let viewport = if widescreen {
-        WIDESCREEN_VIEWPORT
+        Some(WIDESCREEN_VIEWPORT)
     } else {
-        viewport.unwrap_or(NES_VIEWPORT)
+        viewport
     };
-    if index_face.is_some() && viewport != NES_VIEWPORT {
-        fail("--index-face 仅支持默认 256x224 视口（索引面固定 256×224）");
-    }
     if let Some(base) = &data_dir {
         if !config_explicit {
             config = base.join("config.json");
@@ -858,6 +855,15 @@ fn resolve_initial_scale(cli_scale: Option<u8>, config_scale: u8) -> u8 {
     cli_scale.unwrap_or(config_scale)
 }
 
+/// 由 CLI 视口与配置宽屏开关得出初始视口（CLI 显式 `--viewport`/`--widescreen` 优先）。
+fn resolve_initial_viewport(cli_viewport: Option<ViewportGeometry>, config_widescreen: bool) -> ViewportGeometry {
+    cli_viewport.unwrap_or(if config_widescreen {
+        WIDESCREEN_VIEWPORT
+    } else {
+        NES_VIEWPORT
+    })
+}
+
 /// 由已解析的 CLI 参数与配置档位得出窗口初始缩放（CLI 显式 `--scale` 优先）。
 fn initial_scale_from_args(args: &CliArgs, config_scale: u8) -> u8 {
     resolve_initial_scale(args.scale_explicit.then_some(args.scale as u8), config_scale)
@@ -956,6 +962,7 @@ fn persist_settings(
     save_slot: u8,
     volume: u8,
     scale: u8,
+    widescreen: bool,
     input_config: &mut InputConfig,
     config_path: &Path,
     has_script: bool,
@@ -969,6 +976,7 @@ fn persist_settings(
         save_slot,
         volume,
         scale: scale.clamp(game_app::ui::SCALE_MIN, game_app::ui::SCALE_MAX),
+        widescreen,
     };
     input_config.save_atomic(config_path)
 }
@@ -987,6 +995,7 @@ fn persist_settings_if_changed(
         session.save_slot(),
         session.volume(),
         session.scale(),
+        session.widescreen(),
         input_config,
         config_path,
         has_script,
@@ -1003,7 +1012,7 @@ fn run_window(
     frames: Option<u64>,
     script_path: Option<String>,
     tas_path: Option<String>,
-    viewport: ViewportGeometry,
+    mut viewport: ViewportGeometry,
     map_overlay: MapOverlay,
     save_dir: std::path::PathBuf,
     save_slot: u8,
@@ -1103,10 +1112,27 @@ fn run_window(
         if let Err(error) = persist_settings_if_changed(&mut session, input_config, config_path, has_script) {
             eprintln!("game-pc: 保存设置失败：{error}");
         }
-        if let Some(next_scale) = scale_change(current_scale, session.scale()) {
-            current_scale = next_scale;
+        let next_scale = scale_change(current_scale, session.scale());
+        let next_viewport = session.viewport();
+        let viewport_changed = next_viewport != viewport;
+        if next_scale.is_some() || viewport_changed {
+            if let Some(next_scale) = next_scale {
+                current_scale = next_scale;
+            }
+            if viewport_changed {
+                viewport = next_viewport;
+            }
             let (window_width, window_height) = window_pixel_size(viewport, current_scale);
-            println!("game-pc: 窗口缩放 {current_scale}x（{window_width}×{window_height}）");
+            if viewport_changed {
+                println!(
+                    "game-pc: 宽屏视口 {}（窗口 {}×{}，缩放 {current_scale}x）",
+                    if session.widescreen() { "开" } else { "关" },
+                    window_width,
+                    window_height
+                );
+            } else {
+                println!("game-pc: 窗口缩放 {current_scale}x（{window_width}×{window_height}）");
+            }
             shell = PcShell::with_frame_options(
                 "Metroid (modern)",
                 usize::from(current_scale),
@@ -1117,7 +1143,7 @@ fn run_window(
             )?;
             shell.input().set_bindings(bindings);
             if !shell.audio.start_live() {
-                eprintln!("[audio] 窗口缩放重建后未找到实时播放设备（aplay），仅静音运行");
+                eprintln!("[audio] 窗口缩放/视口重建后未找到实时播放设备（aplay），仅静音运行");
             }
         }
         session.take_audio(&mut scratch);
@@ -1206,6 +1232,13 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let initial_viewport = resolve_initial_viewport(args.viewport, input_config.settings.widescreen);
+    if let Some(viewport) = args.viewport {
+        input_config.settings.widescreen = viewport == WIDESCREEN_VIEWPORT;
+    }
+    if args.index_face.is_some() && initial_viewport != NES_VIEWPORT {
+        fail("--index-face 仅支持默认 256x224 视口（索引面固定 256×224，可用 --viewport 256x224 或关闭配置宽屏）");
+    }
     let pause_hints = pause_key_hints(&input_config);
     let save_slot = match resolve_save_slot(args.save_slot, input_config.settings.save_slot) {
         Ok(slot) => slot,
@@ -1228,7 +1261,7 @@ fn main() {
             args.replay_input,
             args.index_face,
             &args.index_case,
-            args.viewport,
+            initial_viewport,
             input_config.settings.volume,
         )
     } else {
@@ -1238,7 +1271,7 @@ fn main() {
             args.frames,
             args.script_path,
             args.tas_sched_path,
-            args.viewport,
+            initial_viewport,
             args.map_overlay,
             args.save_dir,
             save_slot,
@@ -1271,18 +1304,19 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut config = InputConfig::default();
 
-        persist_settings(false, true, false, 0, 4, 2, &mut config, &path, false).unwrap();
+        persist_settings(false, true, false, 0, 4, 2, false, &mut config, &path, false).unwrap();
         assert!(!path.exists(), "未修改设置不应创建配置");
-        persist_settings(true, true, false, 0, 4, 2, &mut config, &path, true).unwrap();
+        persist_settings(true, true, false, 0, 4, 2, false, &mut config, &path, true).unwrap();
         assert!(!path.exists(), "脚本/TAS 模式不应写配置");
 
-        persist_settings(true, true, false, 1, 2, 3, &mut config, &path, false).unwrap();
+        persist_settings(true, true, false, 1, 2, 3, true, &mut config, &path, false).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(loaded.settings.map_overlay);
         assert!(!loaded.settings.hud_text);
         assert_eq!(loaded.settings.save_slot, 1);
         assert_eq!(loaded.settings.volume, 2);
         assert_eq!(loaded.settings.scale, 3);
+        assert!(loaded.settings.widescreen);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -1368,7 +1402,34 @@ mod tests {
         persist_settings_if_changed(&mut session, &mut config, &path, false).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded.settings.scale, 3, "SCALE 切换应写回配置");
+
+        // 再切到 WIDESCREEN：OFF → ON，视口变宽屏并写回配置。
+        session.step_pad(0, 0);
+        session.step_pad(PadState::DOWN, 0);
+        session.step_pad(0, 0);
+        session.step_pad(PadState::A, 0);
+        assert!(session.widescreen(), "WIDESCREEN 应从 OFF 切到 ON");
+        assert_eq!(session.viewport(), WIDESCREEN_VIEWPORT);
+        persist_settings_if_changed(&mut session, &mut config, &path, false).unwrap();
+        let loaded = InputConfig::load_or_default(&path).unwrap();
+        assert!(loaded.settings.widescreen, "WIDESCREEN 切换应写回配置");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolve_initial_viewport_prefers_cli_and_falls_back_to_config() {
+        assert_eq!(resolve_initial_viewport(None, false), NES_VIEWPORT);
+        assert_eq!(resolve_initial_viewport(None, true), WIDESCREEN_VIEWPORT);
+        assert_eq!(
+            resolve_initial_viewport(Some(NES_VIEWPORT), true),
+            NES_VIEWPORT,
+            "显式 --viewport 应覆盖配置宽屏"
+        );
+        assert_eq!(
+            resolve_initial_viewport(Some(WIDESCREEN_VIEWPORT), false),
+            WIDESCREEN_VIEWPORT,
+            "显式 --widescreen 应覆盖配置关闭"
+        );
     }
 
     #[test]

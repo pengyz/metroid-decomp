@@ -613,6 +613,62 @@ fn headless_widescreen_screenshot_uses_wide_visible_size() {
 }
 
 #[test]
+fn headless_screenshot_uses_widescreen_from_config_and_cli_viewport_overrides() {
+    let dir = temp_dir("screenshot-config-wide");
+    let script = dir.join("script.txt");
+    let config = dir.join("config.json");
+    fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
+    let mut cfg = InputConfig::default();
+    cfg.settings.widescreen = true;
+    cfg.save_atomic(&config).unwrap();
+
+    let wide_shot = dir.join("wide-config.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "900",
+        "--script",
+        script.to_str().unwrap(),
+        "--screenshot",
+        wide_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let (width, height, _) = decode_png_rgb(&wide_shot);
+    assert_eq!(
+        (width, height),
+        (384, 224),
+        "config.settings.widescreen 应使 headless 使用宽屏"
+    );
+
+    let nes_shot = dir.join("nes-override.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "900",
+        "--viewport",
+        "256x224",
+        "--script",
+        script.to_str().unwrap(),
+        "--screenshot",
+        nes_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let (width, height, _) = decode_png_rgb(&nes_shot);
+    assert_eq!((width, height), (256, 224), "显式 --viewport 应覆盖配置宽屏");
+    let loaded = InputConfig::load_or_default(&config).unwrap();
+    assert!(loaded.settings.widescreen, "headless 运行不得改写配置中的 widescreen");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn headless_screenshot_draws_pause_menu_overlay() {
     let dir = temp_dir("screenshot-pause");
     let script = dir.join("script.txt");

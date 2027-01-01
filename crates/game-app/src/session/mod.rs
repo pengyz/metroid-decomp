@@ -13,7 +13,9 @@ use game_core::sim::Sim;
 use game_core::sound::{AudioEvent, ToneWrite};
 use game_core::{GameEvent, MapCell, Mode, Progress};
 use game_platform::PadState;
-use game_render::{AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry};
+use game_render::{
+    AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT,
+};
 
 use crate::ui::{
     route_pad_input, AreaBanner, PauseKeyHints, PauseMenu, PauseMenuItem, SaveFeedback, SettingsMenu, SettingsMenuItem,
@@ -292,6 +294,10 @@ impl SimSession {
                                 };
                                 self.settings_dirty = true;
                             }
+                            SettingsMenuItem::Widescreen => {
+                                self.set_widescreen(!self.widescreen());
+                                self.settings_dirty = true;
+                            }
                             SettingsMenuItem::Back => {
                                 self.settings_open = false;
                             }
@@ -488,6 +494,17 @@ impl SimSession {
     /// 设置可见视口几何（透传到渲染后端：帧缓冲宽=width、高=240）。
     pub fn set_viewport(&mut self, geometry: ViewportGeometry) {
         self.viewport = geometry;
+    }
+
+    /// 当前是否使用宽屏可见视口（384×224）。
+    #[must_use]
+    pub fn widescreen(&self) -> bool {
+        self.viewport == WIDESCREEN_VIEWPORT
+    }
+
+    /// 设置宽屏可见视口开关（同时更新会话视口几何）。
+    pub fn set_widescreen(&mut self, enabled: bool) {
+        self.set_viewport(if enabled { WIDESCREEN_VIEWPORT } else { NES_VIEWPORT });
     }
 
     /// 应用层进度（已探索房间；进入游戏内房间即记录）。
