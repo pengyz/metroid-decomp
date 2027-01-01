@@ -60,7 +60,6 @@
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
 | **2027-01-01 切片 32 已落地（部分）**：`game-pc --headless --screenshot FILE` 在最终帧写出可见视口 PNG（默认 256×224；`--viewport/--widescreen` 决定裁剪尺寸，384×224；与窗口 F12 共用 `write_png_file` 与 `crop_visible_rgb`；窗口模式拒绝 `--screenshot`）；仍缺 headless 逐帧/序列截图与录制 | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
 
-
 ## 4. 音频
 
 | 现状 | 需要增加 |

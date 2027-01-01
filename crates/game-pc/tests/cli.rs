@@ -513,7 +513,7 @@ fn headless_widescreen_screenshot_uses_wide_visible_size() {
         content_bundle().to_str().unwrap(),
         "--headless",
         "--frames",
-        "400",
+        "900",
         "--widescreen",
         "--script",
         script.to_str().unwrap(),
@@ -525,6 +525,14 @@ fn headless_widescreen_screenshot_uses_wide_visible_size() {
     assert_eq!((width, height), (384, 224));
     assert_eq!(rgb.len(), 384 * 224 * 3);
     assert!(rgb.chunks_exact(3).any(|pixel| pixel != [0, 0, 0]), "宽屏截图不应全黑");
+    let (width, height) = (width as usize, height as usize);
+    let right_non_black = (0..height)
+        .flat_map(|y| (256..width).map(move |x| (x, y)))
+        .any(|(x, y)| {
+            let i = (y * width + x) * 3;
+            rgb[i..i + 3] != [0, 0, 0]
+        });
+    assert!(right_non_black, "宽屏右侧 128 列应渲染超出 NES 256 像素页的世界内容");
     let _ = fs::remove_dir_all(&dir);
 }
 
