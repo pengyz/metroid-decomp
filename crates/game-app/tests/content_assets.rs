@@ -232,6 +232,40 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(arm.layer, 6);
 
     for (frame_name, arm_x, arm_y, arm_flip_v) in [
+        ("crouch_aim_diag_up", 4, -12, false),
+        ("crouch_aim_diag_down", 4, -4, true),
+        ("crouch_aim_down", -4, -4, true),
+    ] {
+        let frame = table
+            .frames
+            .iter()
+            .find(|frame| frame.name == frame_name)
+            .unwrap_or_else(|| panic!("现代帧表应包含 {frame_name}"));
+        assert_eq!(
+            frame.elements.len(),
+            7,
+            "{frame_name} 为 6 项目下蹲躯干瓦片 + 1 NES 手臂瓦片"
+        );
+        for (i, element) in frame.elements.iter().take(6).enumerate() {
+            assert_eq!(element.asset, 1001, "{frame_name} 躯干元素应引用项目精灵页");
+            assert_eq!(element.index, i as u16);
+            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
+            assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
+            assert!(!element.flip_h && !element.flip_v);
+            assert_eq!(element.layer, i as i32);
+        }
+        let arm = frame.elements.last().unwrap();
+        assert_eq!(
+            (arm.asset, arm.index, arm.x, arm.y),
+            (6, 105, arm_x, arm_y),
+            "{frame_name}"
+        );
+        assert!(arm.flip_h);
+        assert_eq!(arm.flip_v, arm_flip_v, "{frame_name}");
+        assert_eq!(arm.layer, 6);
+    }
+
+    for (frame_name, arm_x, arm_y, arm_flip_v) in [
         ("aim_diag_up_0", 4, -16, false),
         ("aim_diag_down_0", 4, 0, true),
         ("aim_down_0", -4, 0, true),

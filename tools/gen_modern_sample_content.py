@@ -314,6 +314,37 @@ def build_crouch_fire_frame() -> dict:
     return {"name": "crouch_fire", "elements": elements, "bbox": None}
 
 
+def build_crouch_aim_frame(name: str, arm_x: int, arm_y: int, arm_flip_v: bool) -> dict:
+    """Original 2x3 project crouch sheet (1001) with the NES arm tile overlaid."""
+    elements = []
+    for i, (x, y) in enumerate(((-8, -12), (0, -12), (-8, -4), (0, -4), (-8, 4), (0, 4))):
+        elements.append({
+            "asset": SPRITE_ID,
+            "index": i,
+            "palette": 0,
+            "x": x,
+            "y": y,
+            "flip_h": False,
+            "flip_v": False,
+            "layer": i,
+        })
+    elements.append({
+        "asset": 6,
+        "index": 105,
+        "palette": 0,
+        "x": arm_x,
+        "y": arm_y,
+        "flip_h": True,
+        "flip_v": arm_flip_v,
+        "layer": 6,
+    })
+    return {
+        "name": name,
+        "elements": elements,
+        "bbox": {"x": -8, "y": -12, "width": 20, "height": 24},
+    }
+
+
 def build_aim_frame(name: str, arm_x: int, arm_y: int, arm_flip_v: bool) -> dict:
     """Original 2x4 project body sheet (1003) with the NES arm tile overlaid."""
     elements = []
@@ -371,6 +402,9 @@ def main() -> None:
     for replacement in (
         build_crouch_frame(),
         build_crouch_fire_frame(),
+        build_crouch_aim_frame("crouch_aim_diag_up", 4, -12, False),
+        build_crouch_aim_frame("crouch_aim_diag_down", 4, -4, True),
+        build_crouch_aim_frame("crouch_aim_down", -4, -4, True),
         build_aim_frame("aim_diag_up_0", 4, -16, False),
         build_aim_frame("aim_diag_down_0", 4, 0, True),
         build_aim_frame("aim_down_0", -4, 0, True),
