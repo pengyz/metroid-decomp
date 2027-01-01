@@ -1097,6 +1097,25 @@ mod tests {
     }
 
     #[test]
+    fn small_project_asset_sprite_is_skipped_by_nes_diagnostic_renderer() {
+        let renderer = synthetic_renderer();
+        let mut scene = empty_scene();
+        scene.palette_sprite[0][1] = palette_of(NES_PALETTE[0x20]);
+        scene.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1 | SMALL_SPRITE_FLAG,
+            palette: 0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            priority: true,
+            asset: Some(1001),
+        });
+        let frame = renderer.render_scrolled(&scene, 0, 4);
+        assert_eq!(pixel(&frame, 7, 0), NES_PALETTE[0x0F]);
+    }
+
+    #[test]
     fn ninth_sprite_on_same_scanline_is_dropped_like_nes_ppu() {
         // NES PPU 每扫描线最多显示 8 颗精灵（OAM 顺序前 8 颗）；第 9 颗起整颗丢弃。
         let renderer = synthetic_renderer();
