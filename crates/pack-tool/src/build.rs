@@ -666,6 +666,43 @@ pub fn compile_sources(merged: &MergedContent, rom_sha: Option<&str>, profile: &
         assets_project += 1;
     }
 
+    // 项目 tileset 的声明必须与 manifest 资产一致，避免 source.path/name/kind 静默漂移。
+    for tileset in &merged.tilesets {
+        let TilesetSourceKind::Project { path } = &tileset.source else {
+            continue;
+        };
+        let asset = merged
+            .manifest
+            .assets
+            .iter()
+            .find(|asset| asset.id == tileset.id)
+            .ok_or_else(|| format!("项目 tileset {} 未在 manifest assets 中声明", tileset.id))?;
+        if asset.kind != AssetKind::Tileset {
+            return Err(format!(
+                "项目 tileset {} 对应的 manifest 资产 {} 类别应为 tileset，实际为 {:?}",
+                tileset.id, asset.id, asset.kind
+            ));
+        }
+        if asset.name != tileset.name {
+            return Err(format!(
+                "项目 tileset {} 名称与 manifest 资产不一致：'{}' != '{}'",
+                tileset.id, tileset.name, asset.name
+            ));
+        }
+        let Some(path) = path else {
+            return Err(format!(
+                "项目 tileset {} 缺 source.path（应与 manifest 资产 path 一致）",
+                tileset.id
+            ));
+        };
+        if path != &asset.path {
+            return Err(format!(
+                "项目 tileset {} 的 source.path ('{}') 与 manifest 资产 path ('{}') 不一致",
+                tileset.id, path, asset.path
+            ));
+        }
+    }
+
     assets_table.sort_by_key(|a| a.id);
     let total_blob_entries = blobs.len();
     let mut blob_map: BTreeMap<String, Blob> = BTreeMap::new();
@@ -1068,7 +1105,9 @@ pub(crate) fn make_author_fixture(dir: &Path) -> Result<(), String> {
     let tileset = TilesetSource {
         id: 1000,
         name: "project.tileset.1000".to_string(),
-        source: TilesetSourceKind::Project { path: None },
+        source: TilesetSourceKind::Project {
+            path: Some("assets/tiles.bin".to_string()),
+        },
         tiles,
     };
     write_json_file(&dir.join("tilesets/1000.json"), &tileset)?;
@@ -1120,6 +1159,31 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn project_tileset_metadata_must_match_manifest_asset() {
+        let root = tmp_dir("tileset-manifest");
+        let content = root.join("content");
+        make_author_fixture(&content).unwrap();
+        let tileset_path = content.join("tilesets/1000.json");
+        let mut tileset: TilesetSource = serde_json::from_str(&fs::read_to_string(&tileset_path).unwrap()).unwrap();
+
+        tileset.name = "wrong.name".to_string();
+        write_json_file(&tileset_path, &tileset).unwrap();
+        let err = build_and_write(&content, None, "dev", &root.join("out"), None).unwrap_err();
+        assert!(err.contains("名称与 manifest 资产不一致"), "unexpected error: {err}");
+
+        tileset.name = "project.tileset.1000".to_string();
+        tileset.source = TilesetSourceKind::Project {
+            path: Some("assets/other.bin".to_string()),
+        };
+        write_json_file(&tileset_path, &tileset).unwrap();
+        let err = build_and_write(&content, None, "dev", &root.join("out"), None).unwrap_err();
+        assert!(
+            err.contains("source.path") && err.contains("不一致"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

@@ -36,6 +36,19 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .expect("项目 tileset 资产 1000 应在内容包中");
     assert_eq!(project.kind, AssetKind::Tileset);
     assert!(assets.contains_key(&1000), "项目 tileset 资产字节应可运行时读取");
+    let png = &assets[&1000];
+    assert_eq!(project.byte_len as usize, png.len());
+    assert_eq!(project.sha256, game_core::hash::sha256_hex(png));
+    assert_eq!(project.license.as_deref(), Some("CC0-1.0"));
+    assert!(matches!(
+        &project.source,
+        game_core::content::AssetSource::ProjectFile { path }
+            if path == "assets/tilesets/modern_tileset_1000.png"
+    ));
+    assert!(project.attribution.as_deref().is_some_and(|a| !a.is_empty()));
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目 tileset 应为 PNG");
+    assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 128);
+    assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), 128);
     let room = pack
         .room(RoomKey::new(AreaId::from_raw(4), 40))
         .expect("作者覆盖房间 4:40");

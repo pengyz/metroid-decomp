@@ -205,4 +205,4 @@ data/content/
 ## 12. 落地记录（2027-01-01，路线图切片 26/27）
 
 - 切片 26：`game-render-modern` 对项目 PNG tileset/精灵页支持真实半透明混合（alpha=0 透明、0<alpha<255 与已绘制像素混合、alpha=255 原样），语义已同步 §2.3。
-- 切片 27：`data/content` 入库首个示例项目 tileset 1000（`assets/tilesets/modern_tileset_1000.png` + `tilesets/1000.json`，manifest 声明 `kind=tileset`/`license=CC0-1.0`）与作者房间覆盖 `rooms/4/40.json`（`tileset=1000`）；`pack-tool build` 实测 `rooms=193 (content=1 seed=192)`、`tilesets=2 (content=1 seed=1)`、`assets_project=1`；`game-app` 集成测试断言项目资产 id1000 与房间 4:40 绑定。
+- 切片 27：`data/content` 入库首个示例项目 tileset 1000（`assets/tilesets/modern_tileset_1000.png` + `tilesets/1000.json`，manifest 声明 `kind=tileset`/`license=CC0-1.0`，名称 `modern.tileset.1000`）与作者原创房间覆盖 `rooms/4/40.json`（`tileset=1000`，原创布局，无 NES 对象）；PNG、tileset 通行元数据与房间布局均由 `tools/gen_modern_sample_content.py` 确定性生成，不读取/复制 NES seed 或 ROM 字节；`pack-tool build` 实测 `rooms=193 (content=1 seed=192)`、`tilesets=2 (content=1 seed=1)`、`assets_project=1`，并校验项目 tileset 的 `source.path`/`name`/`kind` 与 manifest 资产一致；`game-app` 集成测试断言项目资产 id1000 的 sha256/字节长度/PNG 头/许可/来源、运行时字节存在与房间 4:40 `tileset=Some(1000)`。
