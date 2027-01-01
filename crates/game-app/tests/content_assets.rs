@@ -140,6 +140,30 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(u32::from_be_bytes(fire_png[16..20].try_into().unwrap()), 16);
     assert_eq!(u32::from_be_bytes(fire_png[20..24].try_into().unwrap()), 24);
 
+    let aim_asset = pack
+        .assets
+        .iter()
+        .find(|asset| asset.id == 1003)
+        .expect("项目精灵页资产 1003 应在内容包中");
+    assert_eq!(aim_asset.kind, AssetKind::SpritePage);
+    assert!(assets.contains_key(&1003), "项目精灵页资产 1003 字节应可运行时读取");
+    let aim_png = &assets[&1003];
+    assert_eq!(aim_asset.byte_len as usize, aim_png.len());
+    assert_eq!(aim_asset.sha256, game_core::hash::sha256_hex(aim_png));
+    assert_eq!(
+        aim_asset.sha256, "69f1e14ebd1d6f469dfb996841614db6517ba1170dd546a6dbddcc2b8e0932ae",
+        "示例站姿对角瞄准精灵页的固定内容指纹不得被替换回 NES 派生数据"
+    );
+    assert_eq!(aim_asset.license.as_deref(), Some("CC0-1.0"));
+    assert!(matches!(
+        &aim_asset.source,
+        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_samus_aim_diag_up_1003.png"
+    ));
+    assert!(aim_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
+    assert!(aim_png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目站姿精灵页应为 PNG");
+    assert_eq!(u32::from_be_bytes(aim_png[16..20].try_into().unwrap()), 16);
+    assert_eq!(u32::from_be_bytes(aim_png[20..24].try_into().unwrap()), 32);
+
     let table = pack
         .frames
         .iter()
@@ -182,6 +206,29 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!((arm.asset, arm.index, arm.x, arm.y), (6, 23, 2, -4));
     assert!(arm.flip_h && !arm.flip_v);
     assert_eq!(arm.layer, 6);
+
+    let aim_diag_up = table
+        .frames
+        .iter()
+        .find(|frame| frame.name == "aim_diag_up_0")
+        .expect("现代帧表应包含 aim_diag_up_0");
+    assert_eq!(
+        aim_diag_up.elements.len(),
+        9,
+        "站姿对角瞄准为 8 项目躯干瓦片 + 1 NES 手臂瓦片"
+    );
+    for (i, element) in aim_diag_up.elements.iter().take(8).enumerate() {
+        assert_eq!(element.asset, 1003, "aim_diag_up_0 躯干元素应引用项目精灵页");
+        assert_eq!(element.index, i as u16);
+        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
+        assert_eq!(element.y, -16 + (i / 2) as i32 * 8);
+        assert!(!element.flip_h && !element.flip_v);
+        assert_eq!(element.layer, i as i32);
+    }
+    let aim_arm = aim_diag_up.elements.last().unwrap();
+    assert_eq!((aim_arm.asset, aim_arm.index, aim_arm.x, aim_arm.y), (6, 105, 4, -16));
+    assert!(aim_arm.flip_h && !aim_arm.flip_v);
+    assert_eq!(aim_arm.layer, 8);
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);

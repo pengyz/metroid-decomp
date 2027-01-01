@@ -1318,6 +1318,37 @@ mod tests {
     }
 
     #[test]
+    fn authored_project_sprite_page_1003_decodes_and_renders_real_aim_asset() {
+        let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_aim_diag_up_1003.png");
+        let mut assets = BTreeMap::new();
+        assets.insert(1003u16, png.to_vec());
+        let sheets = decode_project_sheets(&assets);
+        let sheet = sheets
+            .get(&1003)
+            .expect("asset 1003 must decode as a 2x4 project sheet");
+        assert_eq!(sheet.tiles.len(), 8 * 64, "16x32 PNG = 2x4 tiles");
+
+        let mut renderer = synthetic_renderer();
+        renderer.project_sheets.insert(1003, sheet.clone());
+        let mut s = scene();
+        for i in 0..8 {
+            s.sprites.push(Sprite {
+                x: (i % 2) * 8,
+                y: (i / 2) * 8,
+                tile: i as u16,
+                palette: 0,
+                priority: true,
+                asset: Some(1003),
+                ..Sprite::default()
+            });
+        }
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 4, 4), [64, 224, 160], "1003 visor 高亮像素");
+        assert_eq!(pixel(&frame, 6, 15), [255, 176, 64], "1003 躯干高亮像素");
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30], "透明像素保留 backdrop");
+    }
+
+    #[test]
     fn project_png_tileset_blends_partial_alpha_over_destination() {
         let mut renderer = synthetic_renderer();
         let mut tiles = vec![[0u8; 4]; 64];
