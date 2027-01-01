@@ -3,7 +3,8 @@
 > 状态：2026-12-30 提案 v2（已按独立 `verifier-p1-spec` 的 pass-with-changes 结论修订：Running+下=斜下瞄准、
 > 下蹲入口收敛为地面中立态、站起计时器精确化、碰撞高度不改 `radius_y`、独立 `ModernInput`、
 > 弹道证据写入附录 A）。用户 m41556 指示继续按规划推进；开放问题默认假设见 §6。
-> 【2026-12-31 更正：去 NES 保真，Task 5B `48fc2c03`】现代玩家动作已改为**无条件生效**：`ModernRules`/`modern_rules` 开关、`--modern-actions`、`set_modern_rules` 与 NES 默认路径开关双分支均已删除；现行语义为下蹲/斜向瞄准/空中向下瞄准始终可用。以下历史段落中「默认关闭」「ModernRules」「--modern-actions」「NES 默认路径像素/契约不变」均为 2026-12-30 保真期历史描述，以本更正为准；Task 5C（2026-12-31）已落地帧表迁移：几何迁至 `data/content/frames/samus_modern.json`（208 帧/1458 元素，覆盖 `ObjAnimIndexTbl` 可达帧 0..=66 除 53），`crates/game-render-nes/src/modern_frames.rs` 只保留 pose/aim/shot/53/0xF7/34 选择条件（含 frame 7 基准不镜像/手臂镜像例外），`ARM_TILES` 手臂剔除由导出器展开为 `aim_diag_up_<frame>`/`aim_diag_down_<frame>`/`aim_down_<frame>` 整帧，`SceneView.content` 携带 `ContentPack` 帧表；帧表要求资产 6（NES 精灵页）已登记，否则回退 NES。
+> 【2026-12-31 更正：去 NES 保真，Task 5B `48fc2c03`】现代玩家动作已改为**无条件生效**：`ModernRules`/`modern_rules` 开关、`--modern-actions`、`set_modern_rules` 与 NES 默认路径开关双分支均已删除；现行语义为下蹲/斜向瞄准/空中向下瞄准始终可用。以下历史段落中「默认关闭」「ModernRules」「--modern-actions」「NES 默认路径像素/契约不变」均为 2026-12-30 保真期历史描述，以本更正为准；Task 5C（2026-12-31）已落地帧表迁移：几何迁至 `data/content/frames/samus_modern.json`（208 帧/1458 元素，覆盖 `ObjAnimIndexTbl` 可达帧 0..=66 除 53），`crates/game-render-nes/src/modern_frames.rs` 只保留 pose/aim/shot/53/0xF7/34 选择条件（含 frame 7 基准不镜像/手臂镜像例外），`ARM_TILES` 手臂剔除由导出器展开为 `aim_diag_up_<frame>` 整帧；`SceneView.content` 携带 `ContentPack` 帧表；帧表要求资产 6（NES 精灵页）已登记，否则回退 NES。
+> 【2027-01-02 更正】现行帧表为 **76 帧/519 元素**（5 下蹲 + 66 斜上瞄准 + 5 弹丸）：删除 `aim_diag_down_*`/`aim_down_*` 贴片帧与 frame 7 贴片特例；斜上瞄准复用完整 NES 上瞄整帧（身体+臂炮一体），斜下/向下瞄准回退完整原版 NES 帧，不再剥离身体手臂或把 arm105 贴到原版精灵上。下蹲帧仍为独立自制帧。
 > 进度：M1 Task 1/2 已落地（现代规则/输入与 CLI/键盘管道，默认关闭）；M2 Task 3/4 已落地（下蹲状态机、几何站立净空检查与 11px 对称命中盒 + 中心偏移 4px）；M3 Task 5 已落地（5 方向 `ShotDirection`、投射物 Q8.8 余量累计）、Task 6 已落地（瞄准方向表纯函数 `resolve_modern_aim` 与地面/行走/下蹲接入）；M4 Task 7 已落地（空中 `Jumping`/`JumpingAimingUp` 向下/斜下瞄准与开火，Rolling 空中保持 Forward）；M5 Task 8/9 已落地（`PlayerView.modern_pose`/`modern_aim` 透传；现代自制帧表 `crates/game-render-nes/src/modern_frames.rs`：下蹲独立成帧、斜向/向下手臂叠加、斜向/向下导弹重排，默认 NES 路径像素不变；素材登记 `docs/findings/modern-player-action-assets.md`）；Task 10 已落地（可复算脚本 `data/scenarios/phase1-modern-actions.script`、`DIAG` 输入与 `Script::modern_input_at`、会话级脚本断言）；Task 11 全量验收已执行（fmt/全量/contract/gates 全绿、headless 脚本运行、窗口截帧 `target/phase1-modern-actions-montage.png`）；`verifier-p1-final` 复核 pass-with-changes（P1 斜向/向下 Wave 波束速度被波表覆盖、P2 同帧开火/文档/组合语义等已修复并补回归）。
 > 上位：[现代化等价重写宪章](../design/modern-rewrite-charter.md)、[验收范式](acceptance-paradigm.md)、
 > [MZM 概念对齐规格](mzm-concept-alignment.md)、
@@ -98,11 +99,11 @@
 | 任意姿态（地面/空中） | `diagonal_aim` 未按住 | `diagonal_aim_state = None`，按下方非 diagonal 行判定 |
 | 站立/落地（本仓 Standing/AimingUp） | 无 `diagonal_aim`：`up` 且 `crouch_timer==0` | Up |
 | 站立/落地 | 无 `diagonal_aim`：其余 | Forward |
-| 行走（Running，地面） | 无 `diagonal_aim`：`up` | DiagonalUp |
+| 行走（Running，地面） | 无 `diagonal_aim`：`up` | Up（NES `SamusRun_SetAnim` 上指帧 64-66；开火用 `RunPntUpFire` 帧 70-72） |
 | 行走（Running，地面） | 无 `diagonal_aim`：`down` | DiagonalDown |
 | 行走（Running，地面） | 无 `diagonal_aim`：其余 | Forward |
 | 下蹲（Crouching） | 无 `diagonal_aim` | Forward（禁止正上；`up` 已在站起分支处理） |
-| 空中（Jumping/JumpingAimingUp；Rolling 空中不瞄准） | 无 `diagonal_aim`：`up + 面向前进方向` | DiagonalUp |
+| 空中（Jumping/JumpingAimingUp；Rolling 空中不瞄准） | 无 `diagonal_aim`：`up + 面向前进方向` | Up |
 | 空中 | 无 `diagonal_aim`：`up` 单独 | Up |
 | 空中 | 无 `diagonal_aim`：`down + 面向前进方向` | DiagonalDown |
 | 空中 | 无 `diagonal_aim`：`down` 单独 | Down |

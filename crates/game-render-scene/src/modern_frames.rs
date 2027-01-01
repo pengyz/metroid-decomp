@@ -1,7 +1,8 @@
 //! 现代玩家动作帧表选择（几何存于内容包帧表 `samus_modern`）。
 //!
 //! 选择条件（姿态/瞄准/开火帧 34/爆炸帧 53/空帧 0xF7 例外）保留在本渲染后端；
-//! 站立/行走/跳跃的斜向与向下瞄准使用导出器展开后的整帧（基准帧去手臂 + 现代手臂），
+//! 站立/行走/跳跃的斜上瞄准复用 NES 原版上瞄整帧（身体+臂炮一体），不再把手臂
+//! 图块贴到原版身体上；斜下/向下瞄准不造贴片，直接回退完整原版帧。
 //! 具体几何元素由 `ContentPack.frames` 的 `FrameTable` 提供
 //! （作者源 `data/content/frames/samus_modern.json`）。素材来源与许可登记见
 //! `docs/findings/modern-player-action-assets.md`。
@@ -62,7 +63,8 @@ pub(crate) fn crouch_tiles(
     frame_elements(table, name)
 }
 
-/// 站立/行走/跳跃的现代斜向/向下瞄准整帧（基准帧去手臂 + 现代手臂已由导出器展开）。
+/// 站立/行走/跳跃的斜上瞄准整帧（NES 上瞄整帧，非贴片）；斜下/向下不造贴片，
+/// 返回 None 让渲染走完整原版 NES 帧。
 pub(crate) fn aim_overlay(
     table: Option<&FrameTable>,
     animation_frame: u8,
@@ -72,13 +74,10 @@ pub(crate) fn aim_overlay(
     if pose != ModernPose::Standing || animation_frame == 53 || animation_frame == 0xF7 {
         return None;
     }
-    let prefix = match aim {
-        ModernAim::DiagonalUp => "aim_diag_up",
-        ModernAim::DiagonalDown => "aim_diag_down",
-        ModernAim::Down => "aim_down",
-        ModernAim::Forward | ModernAim::Up => return None,
-    };
-    frame_elements(table, &format!("{prefix}_{animation_frame}"))
+    match aim {
+        ModernAim::DiagonalUp => frame_elements(table, &format!("aim_diag_up_{animation_frame}")),
+        ModernAim::DiagonalDown | ModernAim::Down | ModernAim::Forward | ModernAim::Up => None,
+    }
 }
 
 /// 现代弹丸自制帧（斜向/向下导弹）；波束与常规弹复用现有圆球帧（返回 None）。

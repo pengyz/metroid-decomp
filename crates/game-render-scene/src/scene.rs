@@ -929,8 +929,8 @@ impl ModernSceneProjection {
                 });
             if player_visible {
                 let mirror = player.facing == Facing::Left;
-                // 现代下蹲/斜向向下瞄准走数据驱动帧表（aim 帧已由导出器展开为
-                // 去手臂基准帧 + 现代手臂整帧）；其余走原 NES 帧表。
+                // 现代下蹲/斜上瞄准走数据驱动帧表（斜上复用原版上瞄整帧，不贴手臂）；
+                // 斜下/向下直接回退完整原版 NES 帧。
                 let mut drawn = match modern_frames::crouch_tiles(
                     frame_table,
                     player.animation_frame,
@@ -944,15 +944,6 @@ impl ModernSceneProjection {
                         player.modern_pose,
                         player.modern_aim,
                     ) {
-                        Some(tiles) if player.animation_frame == 7 => {
-                            // 旧 NES 渲染对正面帧 7 有 `mirror && animation_frame != 7`
-                            // 例外（正面帧不镜像），现代手臂叠加仍按朝向镜像。
-                            let (base, arm): (Vec<_>, Vec<_>) =
-                                tiles.iter().cloned().partition(|element| element.layer == 0);
-                            let mut drawn = modern_frames::place(&base, sx, sy, false);
-                            drawn.extend(modern_frames::place(&arm, sx, sy, mirror));
-                            drawn
-                        }
                         Some(tiles) => modern_frames::place(&tiles, sx, sy, mirror),
                         None => samus_frame_sprites(
                             player.animation_frame,
@@ -1474,127 +1465,103 @@ mod tests {
         assert!(modern_frames::crouch_tiles(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Up).is_none());
-        // 下蹲空闲帧：项目精灵页 2×3 瓦片（16×24），行列相对锚点 -12/-4/+4。
+        // 下蹲空闲帧临时使用 NES 跳跃帧 16 的基帧（8 个瓦片）；
+        // 脚瓦片 50 以 flip_v 并入腿瓦片 34 同格（高度 24px），再整体上移 5px 使脚底回到地面线。
+        // 开火/斜向/向下瞄准在其上叠加对应手臂瓦片。
+        let base = [
+            (6, 0, 0, -13, true, false),
+            (6, 1, -8, -13, true, false),
+            (6, 65, 0, -5, false, false),
+            (6, 64, -8, -5, false, false),
+            (6, 34, 0, 3, true, false),
+            (6, 7, -8, 3, true, false),
+            (6, 8, -16, 3, true, false),
+            (6, 50, 0, 3, true, true),
+        ];
         let crouch = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::Forward).unwrap();
-        assert_eq!(crouch.len(), 6);
-        assert_eq!(
-            (
-                crouch[0].asset,
-                crouch[0].index,
-                crouch[0].x,
-                crouch[0].y,
-                crouch[0].flip_h,
-                crouch[0].flip_v
-            ),
-            (1001, 0, -8, -12, false, false)
-        );
-        assert_eq!(
-            (crouch[5].asset, crouch[5].index, crouch[5].x, crouch[5].y),
-            (1001, 5, 0, 4)
-        );
-        // 开火下蹲帧为 6 项目躯干（1002）+ 1 NES 开火臂；斜向/向下下蹲帧为
-        // 6 项目躯干（1001）+ 1 NES 瞄准臂（切片 42）。
+        assert_eq!(crouch.len(), base.len());
+        for (i, element) in crouch.iter().enumerate() {
+            assert_eq!(
+                (
+                    element.asset,
+                    element.index,
+                    element.x,
+                    element.y,
+                    element.flip_h,
+                    element.flip_v
+                ),
+                base[i],
+                "下蹲空闲帧第 {i} 个瓦片应来自 NES 帧 16"
+            );
+            assert_eq!(element.layer, 0);
+        }
+        // 开火下蹲帧为 NES 帧 16 + 1 NES 开火臂。
         let crouch_fire = modern_frames::crouch_tiles(table, 34, ModernPose::Crouching, ModernAim::Forward).unwrap();
-        assert_eq!(crouch_fire.len(), 7);
-        assert_eq!(
-            (
-                crouch_fire[0].asset,
-                crouch_fire[0].index,
-                crouch_fire[0].x,
-                crouch_fire[0].y
-            ),
-            (1002, 0, -8, -12)
-        );
-        assert_eq!(
-            (
-                crouch_fire[5].asset,
-                crouch_fire[5].index,
-                crouch_fire[5].x,
-                crouch_fire[5].y
-            ),
-            (1002, 5, 0, 4)
-        );
-        assert_eq!(
-            (
-                crouch_fire[6].asset,
-                crouch_fire[6].index,
-                crouch_fire[6].x,
-                crouch_fire[6].y
-            ),
-            (6, 23, 2, -4)
-        );
-        let crouch_diag_up =
-            modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::DiagonalUp).unwrap();
-        assert_eq!(crouch_diag_up.len(), 7);
-        for (i, element) in crouch_diag_up.iter().take(6).enumerate() {
-            assert_eq!(element.asset, 1001, "下蹲斜上瞄准躯干应为项目精灵页 1001");
-            assert_eq!(element.index, i as u16);
-            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-            assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
-            assert!(!element.flip_h && !element.flip_v);
-            assert_eq!(element.layer, i as i32);
+        assert_eq!(crouch_fire.len(), 9);
+        assert_eq!((crouch_fire[8].asset, crouch_fire[8].index), (6, 23));
+        assert_eq!((crouch_fire[8].x, crouch_fire[8].y), (2, -5));
+        assert!(crouch_fire[8].flip_h && !crouch_fire[8].flip_v);
+        assert_eq!(crouch_fire[8].layer, 1);
+        // 斜向/向下下蹲帧为 NES 帧 16 + 1 NES 瞄准臂。
+        for (aim, arm_x, arm_y, arm_flip_v) in [
+            (ModernAim::DiagonalUp, 4, -13, false),
+            (ModernAim::DiagonalDown, 4, 3, true),
+            (ModernAim::Down, -4, 3, true),
+        ] {
+            let tiles = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, aim).unwrap();
+            assert_eq!(tiles.len(), 9);
+            for (i, element) in tiles.iter().take(8).enumerate() {
+                assert_eq!(
+                    (
+                        element.asset,
+                        element.index,
+                        element.x,
+                        element.y,
+                        element.flip_h,
+                        element.flip_v
+                    ),
+                    base[i],
+                    "下蹲瞄准帧第 {i} 个瓦片应来自 NES 帧 16"
+                );
+            }
+            assert_eq!((tiles[8].asset, tiles[8].index), (6, 105));
+            assert_eq!((tiles[8].x, tiles[8].y), (arm_x, arm_y));
+            assert!(tiles[8].flip_h);
+            assert_eq!(tiles[8].flip_v, arm_flip_v);
+            assert_eq!(tiles[8].layer, 1);
         }
-        assert_eq!((crouch_diag_up[6].asset, crouch_diag_up[6].index), (6, 105));
-        assert_eq!((crouch_diag_up[6].x, crouch_diag_up[6].y), (4, -12));
-        assert!(crouch_diag_up[6].flip_h && !crouch_diag_up[6].flip_v);
-        assert_eq!(crouch_diag_up[6].layer, 6);
-        let crouch_diag_down =
-            modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::DiagonalDown).unwrap();
-        assert_eq!(crouch_diag_down.len(), 7);
-        for (i, element) in crouch_diag_down.iter().take(6).enumerate() {
-            assert_eq!(element.asset, 1001, "下蹲斜下瞄准躯干应为项目精灵页 1001");
-            assert_eq!(element.index, i as u16);
-            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-            assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
-            assert!(!element.flip_h && !element.flip_v);
-            assert_eq!(element.layer, i as i32);
-        }
-        assert_eq!((crouch_diag_down[6].asset, crouch_diag_down[6].index), (6, 105));
-        assert_eq!((crouch_diag_down[6].x, crouch_diag_down[6].y), (4, -4));
-        assert!(crouch_diag_down[6].flip_h && crouch_diag_down[6].flip_v);
-        assert_eq!(crouch_diag_down[6].layer, 6);
-        let crouch_down = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::Down).unwrap();
-        assert_eq!(crouch_down.len(), 7);
-        for (i, element) in crouch_down.iter().take(6).enumerate() {
-            assert_eq!(element.asset, 1001, "下蹲向下瞄准躯干应为项目精灵页 1001");
-            assert_eq!(element.index, i as u16);
-            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-            assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
-            assert!(!element.flip_h && !element.flip_v);
-            assert_eq!(element.layer, i as i32);
-        }
-        assert_eq!((crouch_down[6].asset, crouch_down[6].index), (6, 105));
-        assert_eq!((crouch_down[6].x, crouch_down[6].y), (-4, -4));
-        assert!(crouch_down[6].flip_h && crouch_down[6].flip_v);
-        assert_eq!(crouch_down[6].layer, 6);
         // 爆炸帧 53 / 空帧 0xF7 不走现代帧。
         assert!(modern_frames::crouch_tiles(table, 53, ModernPose::Crouching, ModernAim::Forward).is_none());
         assert!(modern_frames::crouch_tiles(table, 0xF7, ModernPose::Crouching, ModernAim::Forward).is_none());
-        // 站立斜上/斜下/向下瞄准整帧（基准帧去手臂 + 现代手臂，已由导出器展开）。
+        // 站立斜上瞄准复用完整 NES 上瞄帧 56（身体+臂炮一体），不再贴手臂。
         let diag_up = modern_frames::aim_overlay(table, 16, ModernPose::Standing, ModernAim::DiagonalUp).unwrap();
-        assert_eq!(diag_up.len(), 9);
-        assert_eq!(
-            (
-                diag_up[0].x,
-                diag_up[0].y,
-                diag_up[0].index,
-                diag_up[0].flip_h,
-                diag_up[0].flip_v
-            ),
-            (0, -16, 0, true, false)
-        );
-        let arm = diag_up.last().unwrap();
-        assert_eq!(
-            (arm.x, arm.y, arm.index, arm.flip_h, arm.flip_v),
-            (4, -16, 105, true, false)
-        );
-        let diag_down = modern_frames::aim_overlay(table, 16, ModernPose::Standing, ModernAim::DiagonalDown).unwrap();
-        assert_eq!(diag_down.len(), 9);
-        assert_eq!((diag_down[8].x, diag_down[8].y), (4, 0));
-        assert!(diag_down[8].flip_v);
-        let down = modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Down).unwrap();
-        assert_eq!(down.len(), 9);
-        assert_eq!((down[8].x, down[8].y), (-4, 0));
+        let up_expected = samus_frame_sprites(56, 0, 0, false, None);
+        assert_eq!(diag_up.len(), up_expected.len());
+        for (element, sprite) in diag_up.iter().zip(up_expected.iter()) {
+            assert_eq!(element.asset, 6);
+            assert_eq!(element.layer, 0);
+            assert_eq!(
+                (
+                    element.index,
+                    element.palette,
+                    element.x,
+                    element.y,
+                    element.flip_h,
+                    element.flip_v
+                ),
+                (
+                    sprite.tile,
+                    sprite.palette,
+                    i32::from(sprite.x as i8),
+                    i32::from(sprite.y as i8),
+                    sprite.flip_horizontal,
+                    sprite.flip_vertical
+                )
+            );
+        }
+        // 斜下/向下不再贴手臂图块：不提供现代帧，直接回退完整原版 NES 帧。
+        assert!(modern_frames::aim_overlay(table, 16, ModernPose::Standing, ModernAim::DiagonalDown).is_none());
+        assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Down).is_none());
         // 缺表或未安装内容包时各分支回退 NES 路径。
         assert!(modern_frames::crouch_tiles(None, 8, ModernPose::Crouching, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(None, 16, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
@@ -1675,22 +1642,14 @@ mod tests {
             projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::Forward)));
         assert_eq!(default_scene.sprites, explicit_scene.sprites);
         let (diagonal, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Standing, ModernAim::DiagonalUp)));
-        assert_ne!(diagonal.sprites, explicit_scene.sprites, "斜上瞄准必须叠加斜向手臂");
-        let mut expected = samus_frame_sprites(16, 100, 120, false, Some(0));
-        expected.push(Sprite {
-            x: 104,
-            y: 104,
-            tile: 105,
-            palette: 0,
-            flip_horizontal: true,
-            flip_vertical: false,
-            priority: false,
-            asset: None,
-        });
-        assert_eq!(diagonal.sprites, expected);
-        // 下蹲空闲帧由项目精灵页 2×3 瓦片组成（6 个精灵，asset=Some(1001)）。
+        assert_ne!(
+            diagonal.sprites, explicit_scene.sprites,
+            "斜上瞄准必须切换到完整 NES 上瞄帧"
+        );
+        assert_eq!(diagonal.sprites, samus_frame_sprites(56, 100, 120, false, Some(0)));
+        // 下蹲空闲帧临时使用 NES 帧 16 的合并版（8 个精灵，高度 24px，asset=None 即 NES 精灵页）。
         let (crouch, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Crouching, ModernAim::Forward)));
-        assert_eq!(crouch.sprites.len(), 6);
+        assert_eq!(crouch.sprites.len(), 8);
         assert_eq!(
             (
                 crouch.sprites[0].x,
@@ -1698,19 +1657,19 @@ mod tests {
                 crouch.sprites[0].tile,
                 crouch.sprites[0].asset
             ),
-            (92, 108, 0, Some(1001))
+            (100, 107, 0, None)
         );
     }
 
     #[test]
-    fn modern_aim_frame_0_projects_authored_1003_body_for_all_directions() {
+    fn modern_aim_projects_complete_nes_frames_without_pasted_arm() {
         if !assets_ready_for_test() {
             return;
         }
-        for (aim, arm_x, arm_y, arm_flip_v) in [
-            (ModernAim::DiagonalUp, 104, 104, false),
-            (ModernAim::DiagonalDown, 104, 120, true),
-            (ModernAim::Down, 96, 120, true),
+        for (aim, expected_frame) in [
+            (ModernAim::DiagonalUp, 43),
+            (ModernAim::DiagonalDown, 0),
+            (ModernAim::Down, 0),
         ] {
             let view = SceneView {
                 area: 0,
@@ -1728,28 +1687,16 @@ mod tests {
             };
             let mut projection = ModernSceneProjection::new();
             let (scene, _, _) = projection.project(&ScreenView::Game(view));
-            assert_eq!(scene.sprites.len(), 9, "{aim:?}");
-            for (i, sprite) in scene.sprites[..8].iter().enumerate() {
-                assert_eq!(sprite.asset, Some(1003), "{aim:?} sprite {i}");
-                assert_eq!(sprite.tile, i as u16, "{aim:?} sprite {i}");
-                assert_eq!(sprite.x, 92 + if i % 2 == 0 { 0 } else { 8 }, "{aim:?} sprite {i}");
-                assert_eq!(sprite.y, 104 + (i as i32 / 2) * 8, "{aim:?} sprite {i}");
-                assert_eq!(sprite.palette, 0, "{aim:?} sprite {i}");
-                assert!(!sprite.flip_horizontal && !sprite.flip_vertical, "{aim:?} sprite {i}");
-                assert!(!sprite.priority, "{aim:?} sprite {i}");
-            }
-            let arm = &scene.sprites[8];
-            assert_eq!(arm.asset, None, "{aim:?}");
-            assert_eq!(arm.tile, 105, "{aim:?}");
-            assert_eq!((arm.x, arm.y), (arm_x, arm_y), "{aim:?}");
-            assert!(arm.flip_horizontal, "{aim:?}");
-            assert_eq!(arm.flip_vertical, arm_flip_v, "{aim:?}");
-            assert!(!arm.priority, "{aim:?}");
+            assert_eq!(
+                scene.sprites,
+                samus_frame_sprites(expected_frame, 100, 120, false, None),
+                "{aim:?} 必须使用完整 NES 帧，不得贴手臂"
+            );
         }
     }
 
     #[test]
-    fn modern_aim_frame_7_keeps_front_base_unmirrored_and_mirrors_arm() {
+    fn modern_aim_frame_7_mirrors_complete_up_aim_frame() {
         if !assets_ready_for_test() {
             return;
         }
@@ -1769,19 +1716,7 @@ mod tests {
         };
         let mut projection = ModernSceneProjection::new();
         let (scene, _, _) = projection.project(&ScreenView::Game(view));
-        let mut expected = samus_frame_sprites(7, 100, 120, true, None);
-        assert!(!expected.is_empty());
-        expected.push(Sprite {
-            x: 88,
-            y: 104,
-            tile: 105,
-            palette: 0,
-            flip_horizontal: false,
-            flip_vertical: false,
-            priority: false,
-            asset: None,
-        });
-        assert_eq!(scene.sprites, expected);
+        assert_eq!(scene.sprites, samus_frame_sprites(43, 100, 120, true, None));
     }
 
     #[test]
@@ -2959,78 +2894,71 @@ mod tests {
         assert_eq!(bottom_extension.tile, 5);
     }
 
+    /// 斜上 aim 直接复用 NES 原版上瞄整帧（身体+臂炮都在肩上方），
+    /// 不能把干净的跑动/站立身体和 arm105 强行拼在一起：那样臂炮会悬在头前。
+    /// 映射按 NES 动画表：站立 8/34 → 上瞄 43/48；跑动 3-5/12-14 → 64-66/70-72；
+    /// 跳跃 16/18 → 56/57。已是上瞄帧（43-48、54-57、61-72）保持原帧。
+    fn aim_diag_up_frame_id(frame_id: u8) -> u8 {
+        match frame_id {
+            0..=2 | 7 | 8 | 9..=11 => 43,
+            3 => 64,
+            4 => 65,
+            5 => 66,
+            6 => 64,
+            12 => 70,
+            13 => 71,
+            14 => 72,
+            15..=17 => 56,
+            18 => 57,
+            31..=33 => 43,
+            34 => 48,
+            _ => frame_id,
+        }
+    }
+
     #[test]
-    fn modern_aim_frames_expand_arm_stripping_for_every_nes_frame() {
+    fn modern_aim_frames_use_complete_nes_up_aim_frames() {
         if !assets_ready_for_test() {
             return;
         }
         let content = modern_content();
         let table = modern_frames::frame_table(Some(&content)).unwrap();
-        let arm_tiles = [23u16, 73, 74, 75, 105];
-        let overlays = [
-            ("aim_diag_up", ModernAim::DiagonalUp, (4, -16, false)),
-            ("aim_diag_down", ModernAim::DiagonalDown, (4, 0, true)),
-            ("aim_down", ModernAim::Down, (-4, 0, true)),
-        ];
         for frame_id in 0u8..=66 {
             if frame_id == 53 {
                 continue;
             }
-            let base = samus_frame_sprites(frame_id, 0, 0, false, None);
-            for (name, aim, (arm_x, arm_y, arm_flip_v)) in overlays {
-                let frame = modern_frames::aim_overlay(Some(table), frame_id, ModernPose::Standing, aim).unwrap();
-                if frame_id == 0 {
-                    let authored_name = format!("{name}_0");
-                    assert_eq!(frame.len(), 9, "作者 {authored_name} 为 8 项目躯干瓦片 + 1 NES 手臂");
-                    for (i, element) in frame.iter().take(8).enumerate() {
-                        assert_eq!(element.asset, 1003, "{authored_name}");
-                        assert_eq!(element.index, i as u16);
-                        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-                        assert_eq!(element.y, -16 + (i / 2) as i32 * 8);
-                        assert!(!element.flip_h && !element.flip_v);
-                        assert_eq!(element.layer, i as i32);
-                    }
-                    let arm = frame.last().unwrap();
-                    assert_eq!(
-                        (arm.asset, arm.index, arm.x, arm.y, arm.flip_h, arm.flip_v, arm.layer),
-                        (6, 105, arm_x, arm_y, true, arm_flip_v, 8),
-                        "{authored_name}"
-                    );
-                    continue;
-                }
-                let expected: Vec<_> = base.iter().filter(|s| !arm_tiles.contains(&s.tile)).collect();
-                assert_eq!(frame.len(), expected.len() + 1, "frame {frame_id} {name}");
-                for (element, sprite) in frame.iter().zip(expected) {
-                    assert_eq!(element.asset, 6);
-                    assert_eq!(element.layer, 0);
-                    assert_eq!(
-                        (
-                            element.index,
-                            element.palette,
-                            element.x,
-                            element.y,
-                            element.flip_h,
-                            element.flip_v
-                        ),
-                        (
-                            sprite.tile,
-                            sprite.palette,
-                            i32::from(sprite.x as i8),
-                            i32::from(sprite.y as i8),
-                            sprite.flip_horizontal,
-                            sprite.flip_vertical
-                        ),
-                        "frame {frame_id} {name}"
-                    );
-                }
-                let arm = frame.last().unwrap();
-                assert_eq!(arm.layer, 1);
+            // 斜上：必须是原版上瞄整帧（身体 + 臂炮都在 NES 上瞄姿态里）。
+            let up_sprites = samus_frame_sprites(aim_diag_up_frame_id(frame_id), 0, 0, false, None);
+            let up_frame =
+                modern_frames::aim_overlay(Some(table), frame_id, ModernPose::Standing, ModernAim::DiagonalUp).unwrap();
+            assert_eq!(up_frame.len(), up_sprites.len(), "frame {frame_id} aim_diag_up");
+            for (element, sprite) in up_frame.iter().zip(up_sprites.iter()) {
+                assert_eq!(element.asset, 6);
+                assert_eq!(element.layer, 0);
                 assert_eq!(
-                    (arm.index, arm.x, arm.y, arm.flip_h, arm.flip_v),
-                    (105, arm_x, arm_y, true, arm_flip_v),
-                    "frame {frame_id} {name}"
+                    (
+                        element.index,
+                        element.palette,
+                        element.x,
+                        element.y,
+                        element.flip_h,
+                        element.flip_v
+                    ),
+                    (
+                        sprite.tile,
+                        sprite.palette,
+                        i32::from(sprite.x as i8),
+                        i32::from(sprite.y as i8),
+                        sprite.flip_horizontal,
+                        sprite.flip_vertical
+                    ),
+                    "frame {frame_id} aim_diag_up"
                 );
             }
+            assert!(
+                !up_frame.iter().any(|element| element.index == 105 && element.y == -16),
+                "frame {frame_id} aim_diag_up 不得把头前悬空 arm105 当斜上瞄准"
+            );
         }
         assert!(modern_frames::aim_overlay(Some(table), 53, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
         assert!(modern_frames::aim_overlay(Some(table), 0xF7, ModernPose::Standing, ModernAim::DiagonalUp).is_none());
@@ -3042,7 +2970,7 @@ mod tests {
     ///
     /// 下蹲/弹丸及作者瞄准帧是作者定义，随导出器固定在本测试常量里，因此导出器不依赖
     /// 既有 `samus_modern.json` 即可从 NES 精灵数据完整重建整张表。
-    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":1002,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1002,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1002,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1002,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1002,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1002,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":2,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-12,"flip_h":true,"flip_v":false,"layer":6}],"bbox":{"x":-8,"y":-12,"width":20,"height":24}},{"name":"crouch_aim_diag_down","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":{"x":-8,"y":-12,"width":20,"height":24}},{"name":"crouch_aim_down","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":-4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":{"x":-8,"y":-12,"width":20,"height":24}},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null},{"name":"aim_diag_up_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":4,"y":-16,"flip_h":true,"flip_v":false,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}},{"name":"aim_diag_down_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":4,"y":0,"flip_h":true,"flip_v":true,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}},{"name":"aim_down_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":-4,"y":0,"flip_h":true,"flip_v":true,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}}]"#;
+    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":23,"palette":0,"x":2,"y":-5,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":4,"y":-13,"flip_h":true,"flip_v":false,"layer":1}],"bbox":{"x":-16,"y":-13,"width":28,"height":24}},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":4,"y":3,"flip_h":true,"flip_v":true,"layer":1}],"bbox":{"x":-16,"y":-13,"width":28,"height":24}},{"name":"crouch_aim_down","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":-4,"y":3,"flip_h":true,"flip_v":true,"layer":1}],"bbox":{"x":-16,"y":-13,"width":24,"height":24}},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null}]"#;
 
     #[test]
     #[ignore]
@@ -3056,12 +2984,6 @@ mod tests {
             name: modern_frames::TABLE_NAME.to_string(),
             frames: authored,
         };
-        let arm_tiles = [23u16, 73, 74, 75, 105];
-        let overlays = [
-            ("aim_diag_up", (4, -16, false)),
-            ("aim_diag_down", (4, 0, true)),
-            ("aim_down", (-4, 0, true)),
-        ];
         let bbox = |elements: &[FrameElement]| -> game_render::BBox {
             if elements.is_empty() {
                 return game_render::BBox {
@@ -3088,11 +3010,13 @@ mod tests {
             if frame_id == 53 {
                 continue;
             }
-            let base = samus_frame_sprites(frame_id, 0, 0, false, None);
-            for (prefix, (arm_x, arm_y, arm_flip_v)) in overlays {
-                let mut elements: Vec<FrameElement> = Vec::new();
-                for sprite in base.iter().filter(|s| !arm_tiles.contains(&s.tile)) {
-                    elements.push(FrameElement {
+            // 斜上：整帧复用 NES 上瞄帧，不再把 arm105 叠到干净身体上。
+            let up_name = format!("aim_diag_up_{frame_id}");
+            if !table.frames.iter().any(|frame| frame.name == up_name) {
+                let up_sprites = samus_frame_sprites(aim_diag_up_frame_id(frame_id), 0, 0, false, None);
+                let up_elements: Vec<FrameElement> = up_sprites
+                    .iter()
+                    .map(|sprite| FrameElement {
                         asset: 6,
                         index: sprite.tile,
                         palette: sprite.palette,
@@ -3101,26 +3025,12 @@ mod tests {
                         flip_h: sprite.flip_horizontal,
                         flip_v: sprite.flip_vertical,
                         layer: 0,
-                    });
-                }
-                elements.push(FrameElement {
-                    asset: 6,
-                    index: 105,
-                    palette: 0,
-                    x: arm_x,
-                    y: arm_y,
-                    flip_h: true,
-                    flip_v: arm_flip_v,
-                    layer: 1,
-                });
-                let name = format!("{prefix}_{frame_id}");
-                if table.frames.iter().any(|frame| frame.name == name) {
-                    continue;
-                }
+                    })
+                    .collect();
                 table.frames.push(game_render::FrameDef {
-                    name,
-                    bbox: Some(bbox(&elements)),
-                    elements,
+                    name: up_name,
+                    bbox: Some(bbox(&up_elements)),
+                    elements: up_elements,
                 });
             }
         }
@@ -3148,7 +3058,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("data/content 帧表缺少作者帧 {}", frame.name));
             assert_eq!(stored, &frame, "data/content 与 AUTHORED_FRAMES 不一致：{}", frame.name);
         }
-        assert_eq!(table.frames.len(), 208, "帧表应含 5 下蹲 + 198 瞄准 + 5 弹丸");
+        assert_eq!(table.frames.len(), 76, "帧表应含 5 下蹲 + 66 斜上瞄准 + 5 弹丸");
     }
 
     #[test]

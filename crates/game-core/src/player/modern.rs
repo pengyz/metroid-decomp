@@ -48,8 +48,10 @@ pub fn resolve_modern_aim(
             }
         }
         AimPose::Running => {
+            // NES `SamusRun_SetAnim`：跑动时按 UP 直接切到 NES 上指动画
+            // `ObjAnim_SamusRunPntUp`（帧 64-66），不是现代斜向 overlay。
             if up {
-                ModernAim::DiagonalUp
+                ModernAim::Up
             } else if down {
                 ModernAim::DiagonalDown
             } else {
@@ -58,9 +60,9 @@ pub fn resolve_modern_aim(
         }
         AimPose::Crouching => ModernAim::Forward,
         AimPose::Air => {
-            if up && forward_held {
-                ModernAim::DiagonalUp
-            } else if up {
+            // NES 空中上指是完整上举动画（`ObjAnim_SamusJumpPntUp`，帧 54-57）；
+            // 水平方向键不把它改成现代斜向 overlay。
+            if up {
                 ModernAim::Up
             } else if down && forward_held {
                 ModernAim::DiagonalDown

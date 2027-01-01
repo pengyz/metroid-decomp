@@ -711,7 +711,7 @@ fn modern_aim_table_matches_spec_rows() {
             DiagonalAim::None,
             0
         ),
-        (ModernAim::DiagonalUp, DiagonalAim::None)
+        (ModernAim::Up, DiagonalAim::None)
     );
     assert_eq!(
         resolve_modern_aim(
@@ -768,7 +768,7 @@ fn modern_aim_table_matches_spec_rows() {
     // 空中行（仅纯函数覆盖，接线留给 Task 7）。
     assert_eq!(
         resolve_modern_aim(Air, true, false, true, false, ModernAim::Forward, DiagonalAim::None, 0),
-        (ModernAim::DiagonalUp, DiagonalAim::None)
+        (ModernAim::Up, DiagonalAim::None)
     );
     assert_eq!(
         resolve_modern_aim(Air, true, false, false, false, ModernAim::Forward, DiagonalAim::None, 0),
@@ -858,7 +858,7 @@ fn modern_standing_up_aims_up_and_timer_delays_it_after_standing() {
 }
 
 #[test]
-fn modern_running_up_and_down_aim_diagonally() {
+fn modern_running_up_aims_up_and_down_aims_diagonally() {
     let layout = floor_room();
     let mut player = modern_player();
     let mut prev = Buttons::none();
@@ -872,7 +872,7 @@ fn modern_running_up_and_down_aim_diagonally() {
         ..Buttons::none()
     };
     let _ = player.tick(&edge_intent(right_up, &mut prev), &layout);
-    assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
+    assert_eq!(player.modern_aim, ModernAim::Up);
     assert_eq!(player.action, PlayerAction::Running);
     let right_up_shoot = Buttons {
         right: true,
@@ -883,7 +883,7 @@ fn modern_running_up_and_down_aim_diagonally() {
     let tick = player.tick(&edge_intent(right_up_shoot, &mut prev), &layout);
     assert_eq!(
         tick.fire.as_ref().map(|fire| fire.direction),
-        Some(ShotDirection::DiagonalUp)
+        Some(ShotDirection::Upwards)
     );
     let right_down = Buttons {
         right: true,
@@ -1121,14 +1121,14 @@ fn modern_jumping_air_aim_matrix_and_fire() {
     };
     let tick = player.tick(&edge_intent(down_right_shoot, &mut prev), &layout);
     assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::DiagonalDown));
-    // up+right+shoot → 斜上（动作保持 Jumping，不进 JumpingAimingUp）。
+    // up+right+shoot → 原版上瞄（动作进入 JumpingAimingUp，不再造斜上贴片）。
     let up_right = Buttons {
         up: true,
         right: true,
         ..Buttons::none()
     };
     let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
-    assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
+    assert_eq!(player.modern_aim, ModernAim::Up);
     let up_right_shoot = Buttons {
         up: true,
         right: true,
@@ -1136,8 +1136,8 @@ fn modern_jumping_air_aim_matrix_and_fire() {
         ..Buttons::none()
     };
     let tick = player.tick(&edge_intent(up_right_shoot, &mut prev), &layout);
-    assert_eq!(player.action, PlayerAction::Jumping);
-    assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::DiagonalUp));
+    assert_eq!(player.action, PlayerAction::JumpingAimingUp);
+    assert_eq!(tick.fire.map(|f| f.direction), Some(FireDirection::Upwards));
     // up 单独 → Up + JumpingAimingUp。
     let up = Buttons {
         up: true,
@@ -1220,7 +1220,7 @@ fn modern_air_aim_full_semantics() {
         ..Buttons::none()
     };
     let _ = player.tick(&edge_intent(up_right, &mut prev), &layout);
-    assert_eq!(player.modern_aim, ModernAim::DiagonalUp);
+    assert_eq!(player.modern_aim, ModernAim::Up);
     let down_shoot = Buttons {
         down: true,
         shoot: true,

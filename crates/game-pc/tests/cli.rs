@@ -1101,7 +1101,7 @@ fn headless_replay_reset_and_diagonal_aim_are_observable() {
 
     // 2) 过 intro lock 后的对角瞄准必须可观测。
     let script = dir.join("diag.txt");
-    fs::write(&script, "1-2 RIGHT\n310-311 START\n350-351 START\n900-950 UP+DIAG\n").unwrap();
+    fs::write(&script, "1-2 RIGHT\n310-311 START\n350-351 START\n900-950 RIGHT+DIAG\n").unwrap();
     let diag_log = dir.join("diag.jsonl");
     let diag_shot = dir.join("diag.png");
     let out = run(&[

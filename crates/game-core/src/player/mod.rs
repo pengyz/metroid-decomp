@@ -1511,7 +1511,13 @@ impl Player {
             Facing::Right => RUN_ACCEL,
             Facing::Left => -RUN_ACCEL,
         };
-        let wanted_anim = ANIM_RUN;
+        let wanted_anim = if self.modern_aim == ModernAim::Up {
+            // NES `SamusRun_SetAnim 07:CDBF`：按 UP 时跑动动画切换到
+            // `ObjAnim_SamusRunPntUp`（帧 64-66），而非现代斜向 overlay。
+            ANIM_RUN_POINT_UP
+        } else {
+            ANIM_RUN
+        };
         if wanted_anim != self.anim_reset {
             // 旧 `SamusRun_SetAnim`：`jsr SetSamusAnim`（reset=index、delay=0）后
             // 本 tick 仅走物理（3 帧延迟语义）。
@@ -1546,10 +1552,15 @@ impl Player {
                 facing: self.facing,
                 origin: self.layout_position(),
             });
-            // 现代瞄准下 Running 的 UP 解析为 DiagonalUp（3 键映射），不产生
-            // `an_Run` 上指开火分支；沿用旧 `SamusRun_Fire 07:CDD7` 的
-            // `animIndex=ObjAnim_SamusRunFire(34)` 路径。
-            self.anim_index = ANIM_RUN_FIRE;
+            // NES `SamusRun_Fire 07:CDD7`：按 UP 时用
+            // `RunPntUpFire3(63)/RunPntUpFire1(59)/RunPntUpFire2(61)/RunPntUpFire3(63)`
+            // 表（按 `(animIndex - animResetIndex) & 3` 取），否则用 RunFire(34)。
+            self.anim_index = if self.modern_aim == ModernAim::Up {
+                const RUN_POINT_UP_FIRE_TABLE: [u8; 4] = [63, 59, 61, 63];
+                RUN_POINT_UP_FIRE_TABLE[usize::from(self.anim_index.wrapping_sub(self.anim_reset) & 3)]
+            } else {
+                ANIM_RUN_FIRE
+            };
             self.anim_delay = 0;
         }
         if !(held.left || held.right) {

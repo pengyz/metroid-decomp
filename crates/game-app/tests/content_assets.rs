@@ -222,14 +222,32 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .iter()
         .find(|frame| frame.name == "crouch_idle")
         .expect("现代帧表应包含 crouch_idle");
-    assert_eq!(crouch.elements.len(), 6, "示例项目精灵页为 2×3 个 8×8 瓦片");
+    // 下蹲空闲帧临时使用 NES 帧16 的合并版：头/躯干下移 8px，脚瓦片 50 以 flip_v 并入腿瓦片 34 同格。
+    let base = [
+        (6u16, 0u16, 0i32, -13i32, true, false),
+        (6, 1, -8, -13, true, false),
+        (6, 65, 0, -5, false, false),
+        (6, 64, -8, -5, false, false),
+        (6, 34, 0, 3, true, false),
+        (6, 7, -8, 3, true, false),
+        (6, 8, -16, 3, true, false),
+        (6, 50, 0, 3, true, true),
+    ];
+    assert_eq!(crouch.elements.len(), base.len(), "下蹲空闲帧为 NES 帧16 的 8 个瓦片");
     for (i, element) in crouch.elements.iter().enumerate() {
-        assert_eq!(element.asset, 1001, "crouch_idle 元素应引用项目精灵页");
-        assert_eq!(element.index, i as u16);
-        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-        assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
-        assert!(!element.flip_h && !element.flip_v);
-        assert_eq!(element.layer, i as i32);
+        assert_eq!(
+            (
+                element.asset,
+                element.index,
+                element.x,
+                element.y,
+                element.flip_h,
+                element.flip_v
+            ),
+            base[i],
+            "crouch_idle 第 {i} 个瓦片应来自 NES 帧16 合并版"
+        );
+        assert_eq!(element.layer, 0);
     }
 
     let crouch_fire = table
@@ -239,26 +257,33 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .expect("现代帧表应包含 crouch_fire");
     assert_eq!(
         crouch_fire.elements.len(),
-        7,
-        "开火下蹲为 6 项目躯干瓦片 + 1 NES 开火臂"
+        9,
+        "开火下蹲为 8 个 NES 帧16 合并瓦片 + 1 NES 开火臂"
     );
-    for (i, element) in crouch_fire.elements.iter().take(6).enumerate() {
-        assert_eq!(element.asset, 1002, "crouch_fire 躯干元素应引用项目精灵页");
-        assert_eq!(element.index, i as u16);
-        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-        assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
-        assert!(!element.flip_h && !element.flip_v);
-        assert_eq!(element.layer, i as i32);
+    for (i, element) in crouch_fire.elements.iter().take(8).enumerate() {
+        assert_eq!(
+            (
+                element.asset,
+                element.index,
+                element.x,
+                element.y,
+                element.flip_h,
+                element.flip_v
+            ),
+            base[i],
+            "crouch_fire 第 {i} 个瓦片应来自 NES 帧16 合并版"
+        );
+        assert_eq!(element.layer, 0);
     }
     let arm = crouch_fire.elements.last().unwrap();
-    assert_eq!((arm.asset, arm.index, arm.x, arm.y), (6, 23, 2, -4));
+    assert_eq!((arm.asset, arm.index, arm.x, arm.y), (6, 23, 2, -5));
     assert!(arm.flip_h && !arm.flip_v);
-    assert_eq!(arm.layer, 6);
+    assert_eq!(arm.layer, 1);
 
     for (frame_name, arm_x, arm_y, arm_flip_v) in [
-        ("crouch_aim_diag_up", 4, -12, false),
-        ("crouch_aim_diag_down", 4, -4, true),
-        ("crouch_aim_down", -4, -4, true),
+        ("crouch_aim_diag_up", 4, -13, false),
+        ("crouch_aim_diag_down", 4, 3, true),
+        ("crouch_aim_down", -4, 3, true),
     ] {
         let frame = table
             .frames
@@ -267,16 +292,23 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
             .unwrap_or_else(|| panic!("现代帧表应包含 {frame_name}"));
         assert_eq!(
             frame.elements.len(),
-            7,
-            "{frame_name} 为 6 项目下蹲躯干瓦片 + 1 NES 手臂瓦片"
+            9,
+            "{frame_name} 为 8 个 NES 帧16 合并瓦片 + 1 NES 手臂瓦片"
         );
-        for (i, element) in frame.elements.iter().take(6).enumerate() {
-            assert_eq!(element.asset, 1001, "{frame_name} 躯干元素应引用项目精灵页");
-            assert_eq!(element.index, i as u16);
-            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-            assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
-            assert!(!element.flip_h && !element.flip_v);
-            assert_eq!(element.layer, i as i32);
+        for (i, element) in frame.elements.iter().take(8).enumerate() {
+            assert_eq!(
+                (
+                    element.asset,
+                    element.index,
+                    element.x,
+                    element.y,
+                    element.flip_h,
+                    element.flip_v
+                ),
+                base[i],
+                "{frame_name} 第 {i} 个瓦片应来自 NES 帧16 合并版"
+            );
+            assert_eq!(element.layer, 0);
         }
         let arm = frame.elements.last().unwrap();
         assert_eq!(
@@ -286,42 +318,40 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         );
         assert!(arm.flip_h);
         assert_eq!(arm.flip_v, arm_flip_v, "{frame_name}");
-        assert_eq!(arm.layer, 6);
+        assert_eq!(arm.layer, 1);
     }
 
-    for (frame_name, arm_x, arm_y, arm_flip_v) in [
-        ("aim_diag_up_0", 4, -16, false),
-        ("aim_diag_down_0", 4, 0, true),
-        ("aim_down_0", -4, 0, true),
-    ] {
-        let aim_frame = table
+    let aim_up = table
+        .frames
+        .iter()
+        .find(|frame| frame.name == "aim_diag_up_0")
+        .expect("现代帧表应包含 aim_diag_up_0");
+    assert_eq!(
+        aim_up.elements.len(),
+        9,
+        "斜上瞄准复用完整 NES 上瞄帧 43，不再剥离身体+贴手臂"
+    );
+    assert!(
+        aim_up
+            .elements
+            .iter()
+            .any(|element| element.index == 105 && element.x == -4 && element.y == -24 && element.layer == 0),
+        "斜上瞄准的臂炮应随原版上瞄整帧位于肩上方，而非头前贴片"
+    );
+    assert!(
+        aim_up
+            .elements
+            .iter()
+            .all(|element| element.index != 73 && element.index != 74 && element.index != 75),
+        "不得再出现被剥离后错位的原版手臂结构瓦片"
+    );
+    assert!(
+        table
             .frames
             .iter()
-            .find(|frame| frame.name == frame_name)
-            .unwrap_or_else(|| panic!("现代帧表应包含 {frame_name}"));
-        assert_eq!(
-            aim_frame.elements.len(),
-            9,
-            "{frame_name} 为 8 项目躯干瓦片 + 1 NES 手臂瓦片"
-        );
-        for (i, element) in aim_frame.elements.iter().take(8).enumerate() {
-            assert_eq!(element.asset, 1003, "{frame_name} 躯干元素应引用项目精灵页");
-            assert_eq!(element.index, i as u16);
-            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-            assert_eq!(element.y, -16 + (i / 2) as i32 * 8);
-            assert!(!element.flip_h && !element.flip_v);
-            assert_eq!(element.layer, i as i32);
-        }
-        let aim_arm = aim_frame.elements.last().unwrap();
-        assert_eq!(
-            (aim_arm.asset, aim_arm.index, aim_arm.x, aim_arm.y),
-            (6, 105, arm_x, arm_y),
-            "{frame_name}"
-        );
-        assert!(aim_arm.flip_h);
-        assert_eq!(aim_arm.flip_v, arm_flip_v, "{frame_name}");
-        assert_eq!(aim_arm.layer, 8);
-    }
+            .all(|frame| !frame.name.starts_with("aim_diag_down_") && !frame.name.starts_with("aim_down_")),
+        "斜下/向下不造贴片帧，直接回退完整原版 NES 帧"
+    );
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);
