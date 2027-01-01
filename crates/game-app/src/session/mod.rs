@@ -74,6 +74,7 @@ pub struct SimSession {
     hud_text_enabled: bool,
     save_slot: u8,
     volume: u8,
+    scale: u8,
     settings_dirty: bool,
     menu_edges: EdgeDecoder,
     menu_open: bool,
@@ -129,6 +130,7 @@ impl SimSession {
             hud_text_enabled: true,
             save_slot: 0,
             volume: 4,
+            scale: crate::ui::SCALE_DEFAULT,
             settings_dirty: false,
             menu_edges: EdgeDecoder::new(),
             menu_open: false,
@@ -278,6 +280,14 @@ impl SimSession {
                                 self.volume = (self.volume + 1) % crate::ui::VOLUME_LEVELS;
                                 self.settings_dirty = true;
                             }
+                            SettingsMenuItem::Scale => {
+                                self.scale = if self.scale >= crate::ui::SCALE_MAX {
+                                    crate::ui::SCALE_MIN
+                                } else {
+                                    self.scale.saturating_add(1).max(crate::ui::SCALE_MIN)
+                                };
+                                self.settings_dirty = true;
+                            }
                             SettingsMenuItem::Back => {
                                 self.settings_open = false;
                             }
@@ -419,6 +429,17 @@ impl SimSession {
     /// 注入启动配置的音量档位（越界值钳制到最高档；CLI/config 已校验 0..=4）。
     pub fn set_volume(&mut self, volume: u8) {
         self.volume = volume.min(crate::ui::VOLUME_MAX);
+    }
+
+    /// 当前窗口显示缩放档位（1..=4 倍）。
+    #[must_use]
+    pub fn scale(&self) -> u8 {
+        self.scale
+    }
+
+    /// 注入启动配置或 CLI 的显示缩放（越界钳制到 1..=4）。
+    pub fn set_scale(&mut self, scale: u8) {
+        self.scale = scale.clamp(crate::ui::SCALE_MIN, crate::ui::SCALE_MAX);
     }
 
     /// 取走本帧设置菜单是否修改了界面开关（供组合根写回配置；每帧最多一次）。

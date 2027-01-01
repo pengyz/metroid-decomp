@@ -60,6 +60,7 @@ impl SimSession {
                     self.hud_text_enabled,
                     self.save_slot,
                     self.volume,
+                    self.scale,
                 ));
             } else {
                 overlays.extend(pause_menu_overlays(

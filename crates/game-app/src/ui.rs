@@ -229,6 +229,8 @@ pub enum SettingsMenuItem {
     SaveSlot,
     /// 音量档位（0..=4，A 循环切换，4=100%）。
     Volume,
+    /// 窗口显示缩放（1..=4 倍，A 循环切换）。
+    Scale,
     /// 返回暂停菜单。
     Back,
 }
@@ -254,31 +256,41 @@ impl SettingsMenu {
         self.selected
     }
 
-    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → SAVE SLOT → VOLUME → BACK → MAP OVERLAY）。
+    /// 循环移到下一项（MAP OVERLAY → HUD TEXT → SAVE SLOT → VOLUME → SCALE → BACK → MAP OVERLAY）。
     pub fn next(&mut self) {
         self.selected = match self.selected {
             SettingsMenuItem::MapOverlay => SettingsMenuItem::HudText,
             SettingsMenuItem::HudText => SettingsMenuItem::SaveSlot,
             SettingsMenuItem::SaveSlot => SettingsMenuItem::Volume,
-            SettingsMenuItem::Volume => SettingsMenuItem::Back,
+            SettingsMenuItem::Volume => SettingsMenuItem::Scale,
+            SettingsMenuItem::Scale => SettingsMenuItem::Back,
             SettingsMenuItem::Back => SettingsMenuItem::MapOverlay,
         };
     }
 
-    /// 循环移到上一项（MAP OVERLAY → BACK → VOLUME → SAVE SLOT → HUD TEXT → MAP OVERLAY）。
+    /// 循环移到上一项（MAP OVERLAY → BACK → SCALE → VOLUME → SAVE SLOT → HUD TEXT → MAP OVERLAY）。
     pub fn previous(&mut self) {
         self.selected = match self.selected {
             SettingsMenuItem::MapOverlay => SettingsMenuItem::Back,
             SettingsMenuItem::HudText => SettingsMenuItem::MapOverlay,
             SettingsMenuItem::SaveSlot => SettingsMenuItem::HudText,
             SettingsMenuItem::Volume => SettingsMenuItem::SaveSlot,
-            SettingsMenuItem::Back => SettingsMenuItem::Volume,
+            SettingsMenuItem::Scale => SettingsMenuItem::Volume,
+            SettingsMenuItem::Back => SettingsMenuItem::Scale,
         };
     }
 }
 
 /// 音量档位数（0..=4，共 5 档；4=100%）。与 `game-shell-pc::input_config::INPUT_CONFIG_VOLUME_LEVELS` 保持一致（由跨 crate 测试守护）。
 pub const VOLUME_LEVELS: u8 = 5;
+/// 显示缩放档位数（1..=4 倍，共 4 档）。与 `game-shell-pc::input_config::INPUT_CONFIG_SCALE_LEVELS` 保持一致（由跨 crate 测试守护）。
+pub const SCALE_LEVELS: u8 = 4;
+/// 默认窗口缩放档位。
+pub const SCALE_DEFAULT: u8 = 2;
+/// 显示缩放最小/最大值。
+pub const SCALE_MIN: u8 = 1;
+/// 显示缩放最大值。
+pub const SCALE_MAX: u8 = SCALE_LEVELS;
 /// 最高音量档位（100%）。
 pub const VOLUME_MAX: u8 = VOLUME_LEVELS - 1;
 /// 每档音量对应的百分比步长（25%）。
@@ -358,7 +370,7 @@ pub fn pause_menu_overlays(width: u16, height: u16, menu: &PauseMenu, hints: &Pa
     overlays
 }
 
-/// 设置菜单叠加层：全屏暗底 + 居中 SETTINGS + 五行设置项（`> ` 标记选中）+ 一行操作提示。
+/// 设置菜单叠加层：全屏暗底 + 居中 SETTINGS + 六行设置项（`> ` 标记选中）+ 一行操作提示。
 #[must_use]
 pub fn settings_menu_overlays(
     width: u16,
@@ -368,6 +380,7 @@ pub fn settings_menu_overlays(
     hud_text_enabled: bool,
     save_slot: u8,
     volume: u8,
+    scale: u8,
 ) -> Vec<Overlay> {
     let title = "SETTINGS";
     let title_scale = 2u8;
@@ -384,6 +397,10 @@ pub fn settings_menu_overlays(
         ),
         (SettingsMenuItem::SaveSlot, format!("SAVE SLOT: {save_slot}")),
         (SettingsMenuItem::Volume, format!("VOLUME: {}%", volume_percent(volume))),
+        (
+            SettingsMenuItem::Scale,
+            format!("SCALE: {}x", scale.clamp(SCALE_MIN, SCALE_MAX)),
+        ),
         (SettingsMenuItem::Back, "BACK".to_owned()),
     ];
     let menu_gap = 2usize;
@@ -1432,8 +1449,8 @@ mod tests {
 
     #[test]
     fn settings_menu_overlays_center_title_rows_and_hint_with_toggle_states() {
-        let overlays = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true, 0, 4);
-        assert_eq!(overlays.len(), 8);
+        let overlays = settings_menu_overlays(256, 224, &SettingsMenu::new(), false, true, 0, 4, 2);
+        assert_eq!(overlays.len(), 9);
         let Overlay::Rect(backdrop) = &overlays[0] else {
             panic!("expected settings backdrop");
         };
@@ -1445,41 +1462,46 @@ mod tests {
             panic!("expected settings title");
         };
         assert_eq!(title.text, "SETTINGS");
-        assert_eq!((title.x, title.y, title.scale), (81, 72, 2));
+        assert_eq!((title.x, title.y, title.scale), (81, 67, 2));
         let Overlay::Text(map) = &overlays[2] else {
             panic!("expected map overlay item");
         };
         assert_eq!(map.text, "> MAP OVERLAY: OFF");
-        assert_eq!((map.x, map.y, map.scale), (74, 94, 1));
+        assert_eq!((map.x, map.y, map.scale), (74, 89, 1));
         assert_eq!(map.color, rgb([255, 255, 255]));
         let Overlay::Text(hud) = &overlays[3] else {
             panic!("expected hud text item");
         };
         assert_eq!(hud.text, "  HUD TEXT: ON");
-        assert_eq!((hud.x, hud.y, hud.scale), (86, 103, 1));
+        assert_eq!((hud.x, hud.y, hud.scale), (86, 98, 1));
         assert_eq!(hud.color, rgb([180, 180, 190]));
         let Overlay::Text(slot) = &overlays[4] else {
             panic!("expected save slot item");
         };
         assert_eq!(slot.text, "  SAVE SLOT: 0");
-        assert_eq!((slot.x, slot.y, slot.scale), (86, 112, 1));
+        assert_eq!((slot.x, slot.y, slot.scale), (86, 107, 1));
         let Overlay::Text(volume) = &overlays[5] else {
             panic!("expected volume item");
         };
         assert_eq!(volume.text, "  VOLUME: 100%");
-        assert_eq!((volume.x, volume.y, volume.scale), (86, 121, 1));
-        let Overlay::Text(back) = &overlays[6] else {
+        assert_eq!((volume.x, volume.y, volume.scale), (86, 116, 1));
+        let Overlay::Text(scale) = &overlays[6] else {
+            panic!("expected scale item");
+        };
+        assert_eq!(scale.text, "  SCALE: 2x");
+        assert_eq!((scale.x, scale.y, scale.scale), (95, 125, 1));
+        let Overlay::Text(back) = &overlays[7] else {
             panic!("expected back item");
         };
         assert_eq!(back.text, "  BACK");
-        assert_eq!((back.x, back.y, back.scale), (110, 130, 1));
-        let Overlay::Text(hint) = &overlays[7] else {
+        assert_eq!((back.x, back.y, back.scale), (110, 134, 1));
+        let Overlay::Text(hint) = &overlays[8] else {
             panic!("expected settings hint");
         };
         assert_eq!(hint.text, "A TOGGLE  START RESUME");
-        assert_eq!((hint.x, hint.y, hint.scale), (62, 145, 1));
+        assert_eq!((hint.x, hint.y, hint.scale), (62, 149, 1));
 
-        let wide = settings_menu_overlays(384, 224, &SettingsMenu::new(), true, false, 0, 2);
+        let wide = settings_menu_overlays(384, 224, &SettingsMenu::new(), true, false, 0, 2, 3);
         let Overlay::Text(title) = &wide[1] else {
             panic!("expected wide settings title");
         };
@@ -1501,11 +1523,16 @@ mod tests {
             panic!("expected wide volume item");
         };
         assert_eq!(volume.text, "  VOLUME: 50%");
-        let Overlay::Text(back) = &wide[6] else {
+        let Overlay::Text(scale) = &wide[6] else {
+            panic!("expected wide scale item");
+        };
+        assert_eq!(scale.text, "  SCALE: 3x");
+        assert_eq!(scale.x, 159);
+        let Overlay::Text(back) = &wide[7] else {
             panic!("expected wide back item");
         };
         assert_eq!(back.text, "  BACK");
-        let Overlay::Text(hint) = &wide[7] else {
+        let Overlay::Text(hint) = &wide[8] else {
             panic!("expected wide hint");
         };
         assert_eq!(hint.x, 126);
@@ -1522,11 +1549,15 @@ mod tests {
         menu.next();
         assert_eq!(menu.selected(), SettingsMenuItem::Volume);
         menu.next();
+        assert_eq!(menu.selected(), SettingsMenuItem::Scale);
+        menu.next();
         assert_eq!(menu.selected(), SettingsMenuItem::Back);
         menu.next();
         assert_eq!(menu.selected(), SettingsMenuItem::MapOverlay);
         menu.previous();
         assert_eq!(menu.selected(), SettingsMenuItem::Back);
+        menu.previous();
+        assert_eq!(menu.selected(), SettingsMenuItem::Scale);
         menu.previous();
         assert_eq!(menu.selected(), SettingsMenuItem::Volume);
         menu.previous();

@@ -4,7 +4,7 @@
 //! 旧配置缺少 `settings` 或缺少 settings 中某个字段时按默认值补全）；缺失文件时使用
 //! 默认键位（NES 手柄形：X=A、Z=B、Enter=Start、RightShift=Select、方向键=方向、
 //! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）与默认界面设置
-//! （地图叠加关闭、HUD 文本读数开启、存档槽 0、音量 4=100%）。
+//! （地图叠加关闭、HUD 文本读数开启、存档槽 0、音量 4=100%、窗口缩放 2 倍）。
 //! 加载时校验 schema 版本、键名与重复绑定；`rebind`/设置修改后由调用方原子写回。
 //! 配置文件属于设置（与存档目录分离），不含任何游戏进度。
 //! 兼容性：`schema_version` 保持 1；新增的 `settings` 字段对旧版二进制的
@@ -26,6 +26,8 @@ pub const INPUT_CONFIG_SCHEMA_VERSION: u32 = 1;
 pub const INPUT_CONFIG_SAVE_SLOT_COUNT: u8 = 3;
 /// 音量档位数量（0=静音，4=100%；与 game-app 设置菜单的档位数保持一致）。
 pub const INPUT_CONFIG_VOLUME_LEVELS: u8 = 5;
+/// 显示缩放档位数（1..=4 倍；与 game-app 设置菜单的档位保持一致）。
+pub const INPUT_CONFIG_SCALE_LEVELS: u8 = 4;
 
 /// 输入配置根。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +62,8 @@ pub struct UiSettings {
     pub save_slot: u8,
     /// 音量档位（0..INPUT_CONFIG_VOLUME_LEVELS，默认 4 = 100%）。
     pub volume: u8,
+    /// 窗口显示缩放（1..=INPUT_CONFIG_SCALE_LEVELS，默认 2 倍）。
+    pub scale: u8,
 }
 
 impl Default for UiSettings {
@@ -69,6 +73,7 @@ impl Default for UiSettings {
             hud_text: true,
             save_slot: 0,
             volume: 4,
+            scale: 2,
         }
     }
 }
@@ -172,6 +177,12 @@ impl InputConfig {
                 "设置 volume={} 超出范围 0..={}",
                 self.settings.volume,
                 INPUT_CONFIG_VOLUME_LEVELS - 1
+            ));
+        }
+        if self.settings.scale == 0 || self.settings.scale > INPUT_CONFIG_SCALE_LEVELS {
+            return Err(format!(
+                "设置 scale={} 超出范围 1..={}",
+                self.settings.scale, INPUT_CONFIG_SCALE_LEVELS
             ));
         }
         let b = &self.bindings;
@@ -542,6 +553,7 @@ mod tests {
         assert!(config.settings.hud_text, "默认 HUD 文本应开启");
         assert_eq!(config.settings.save_slot, 0, "默认存档槽应为 0");
         assert_eq!(config.settings.volume, 4, "默认音量应为 4（100%）");
+        assert_eq!(config.settings.scale, 2, "默认窗口缩放应为 2 倍");
 
         let mut legacy = serde_json::to_value(InputConfig::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("settings");
@@ -562,6 +574,7 @@ mod tests {
             "settings 缺 save_slot 字段应回落到默认值 0"
         );
         assert_eq!(loaded.settings.volume, 4, "settings 缺 volume 字段应回落到默认值 4");
+        assert_eq!(loaded.settings.scale, 2, "settings 缺 scale 字段应回落到默认值 2");
 
         let path = temp_config_path("settings");
         let mut config = InputConfig::default();
@@ -569,6 +582,7 @@ mod tests {
         config.settings.hud_text = false;
         config.settings.save_slot = 2;
         config.settings.volume = 1;
+        config.settings.scale = 3;
         config.save_atomic(&path).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert_eq!(loaded.settings, config.settings);
@@ -600,6 +614,11 @@ mod tests {
         let mut bad_volume = InputConfig::default();
         bad_volume.settings.volume = 5;
         assert!(bad_volume.compile().unwrap_err().contains("volume"));
+        let mut bad_scale = InputConfig::default();
+        bad_scale.settings.scale = 0;
+        assert!(bad_scale.compile().unwrap_err().contains("scale"));
+        bad_scale.settings.scale = 5;
+        assert!(bad_scale.compile().unwrap_err().contains("scale"));
 
         let mut bad_key = InputConfig::default();
         bad_key.bindings.a = "NOPE".into();

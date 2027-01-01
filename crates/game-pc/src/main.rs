@@ -1,6 +1,6 @@
 //! game-pc —— 现代（Stage B）产品入口：窗口或 headless 运行现代内核。
 //!
-//! 用法：`game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE] [--borderless] [--topmost]`
+//! 用法：`game-pc --content PATH [--scale N(1..=4)] [--fps N] [--frames N] [--script FILE | --tas-sched FILE] [--borderless] [--topmost]`
 //!       `game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
@@ -51,7 +51,8 @@ fn usage() -> &'static str {
      --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（覆盖 config.json 的 settings.save_slot；未指定时取配置值，缺省 0；若随后在设置菜单修改存档槽，将按有效状态写回 settings.save_slot）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
-     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot/volume）；文件不存在时使用默认值）；
+     --scale N 窗口缩放（1..=4，默认 2 或 config.json settings.scale；覆盖配置并可在设置菜单 SCALE 项循环切换并实时重建窗口）；
+     --config PATH 输入配置 JSON（默认 ./config.json；含键位绑定与 settings（map_overlay/hud_text/save_slot/volume/scale）；文件不存在时使用默认值）；
      --rebind ACTION=KEY 重绑定一个动作并原子写回配置（可重复；动作 a,b,select,start,up,down,left,right,save,load,map_toggle,diagonal_aim_1,diagonal_aim_2；
      例如 --rebind a=Q --rebind start=Space；键位冲突/未知键会报错且不写文件；Escape 保留为窗口退出键不可重绑定）。
      窗口默认键位：方向键移动、X=A、Z=B、Enter=Start（暂停）、RightShift=Select、Esc 退出。
@@ -128,6 +129,7 @@ fn create_session_nes() -> io::Result<SimSession> {
 struct CliArgs {
     headless: bool,
     scale: usize,
+    scale_explicit: bool,
     fps: u32,
     frames: Option<u64>,
     script_path: Option<String>,
@@ -155,6 +157,7 @@ fn parse_args() -> CliArgs {
 fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut headless = false;
     let mut scale = DEFAULT_SCALE;
+    let mut scale_explicit = false;
     let mut fps = DEFAULT_FPS;
     let mut frames: Option<u64> = None;
     let mut script_path = None;
@@ -184,9 +187,15 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
             "--headless" => headless = true,
             "--scale" => {
                 scale = match args.next().and_then(|v| v.parse::<usize>().ok()) {
-                    Some(n) if n > 0 => n,
-                    _ => fail("--scale 需要正整数"),
-                }
+                    Some(n)
+                        if (usize::from(game_app::ui::SCALE_MIN)..=usize::from(game_app::ui::SCALE_MAX))
+                            .contains(&n) =>
+                    {
+                        n
+                    }
+                    _ => fail("--scale 需要 1..=4 的整数"),
+                };
+                scale_explicit = true;
             }
             "--fps" => {
                 fps = match args.next().and_then(|v| v.parse::<u32>().ok()) {
@@ -308,6 +317,7 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     CliArgs {
         headless,
         scale,
+        scale_explicit,
         fps,
         frames,
         script_path,
@@ -680,6 +690,7 @@ fn persist_settings(
     hud_text: bool,
     save_slot: u8,
     volume: u8,
+    scale: u8,
     input_config: &mut InputConfig,
     config_path: &Path,
     has_script: bool,
@@ -692,6 +703,7 @@ fn persist_settings(
         hud_text,
         save_slot,
         volume,
+        scale: scale.clamp(game_app::ui::SCALE_MIN, game_app::ui::SCALE_MAX),
     };
     input_config.save_atomic(config_path)
 }
@@ -709,6 +721,7 @@ fn persist_settings_if_changed(
         session.hud_text_enabled(),
         session.save_slot(),
         session.volume(),
+        session.scale(),
         input_config,
         config_path,
         has_script,
@@ -720,7 +733,7 @@ fn persist_settings_if_changed(
 }
 
 fn run_window(
-    scale: usize,
+    scale: u8,
     fps: u32,
     frames: Option<u64>,
     script_path: Option<String>,
@@ -746,14 +759,16 @@ fn run_window(
     session.set_hud_text_enabled(input_config.settings.hud_text);
     session.set_save_slot(save_slot);
     session.set_volume(input_config.settings.volume);
+    session.set_scale(scale);
     session.set_pause_key_hints(pause_hints);
     #[cfg(target_os = "linux")]
     if topmost {
         eprintln!("[window] --topmost 在 Linux/minifb 0.27 下不生效（仅 Windows/macOS 支持）；继续运行");
     }
+    let mut current_scale = scale;
     let mut shell = PcShell::with_frame_options(
         "Metroid (modern)",
-        scale,
+        usize::from(current_scale),
         fps,
         usize::from(viewport.width),
         usize::from(viewport.height),
@@ -822,6 +837,22 @@ fn run_window(
         }
         if let Err(error) = persist_settings_if_changed(&mut session, input_config, config_path, has_script) {
             eprintln!("game-pc: 保存设置失败：{error}");
+        }
+        let desired_scale = session.scale();
+        if desired_scale != current_scale {
+            current_scale = desired_scale;
+            shell = PcShell::with_frame_options(
+                "Metroid (modern)",
+                usize::from(current_scale),
+                fps,
+                usize::from(viewport.width),
+                usize::from(viewport.height),
+                window_options(borderless, topmost),
+            )?;
+            shell.input().set_bindings(bindings);
+            if !shell.audio.start_live() {
+                eprintln!("[audio] 窗口缩放重建后未找到实时播放设备（aplay），仅静音运行");
+            }
         }
         session.take_audio(&mut scratch);
         scale_pcm(&mut scratch, session.volume());
@@ -897,6 +928,14 @@ fn main() {
             std::process::exit(1);
         }
     }
+    if args.scale_explicit {
+        input_config.settings.scale = args.scale as u8;
+    }
+    let initial_scale = if args.scale_explicit {
+        args.scale as u8
+    } else {
+        input_config.settings.scale
+    };
     let bindings = match input_config.compile() {
         Ok(bindings) => bindings,
         Err(error) => {
@@ -925,7 +964,7 @@ fn main() {
         )
     } else {
         run_window(
-            args.scale,
+            initial_scale,
             args.fps,
             args.frames,
             args.script_path,
@@ -963,17 +1002,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut config = InputConfig::default();
 
-        persist_settings(false, true, false, 0, 4, &mut config, &path, false).unwrap();
+        persist_settings(false, true, false, 0, 4, 2, &mut config, &path, false).unwrap();
         assert!(!path.exists(), "未修改设置不应创建配置");
-        persist_settings(true, true, false, 0, 4, &mut config, &path, true).unwrap();
+        persist_settings(true, true, false, 0, 4, 2, &mut config, &path, true).unwrap();
         assert!(!path.exists(), "脚本/TAS 模式不应写配置");
 
-        persist_settings(true, true, false, 1, 2, &mut config, &path, false).unwrap();
+        persist_settings(true, true, false, 1, 2, 3, &mut config, &path, false).unwrap();
         let loaded = InputConfig::load_or_default(&path).unwrap();
         assert!(loaded.settings.map_overlay);
         assert!(!loaded.settings.hud_text);
         assert_eq!(loaded.settings.save_slot, 1);
         assert_eq!(loaded.settings.volume, 2);
+        assert_eq!(loaded.settings.scale, 3);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -1115,6 +1155,16 @@ mod tests {
         assert_eq!(default.save_slot, None);
         let parsed = parse_args_from(["--save-slot".to_string(), "2".to_string()].into_iter());
         assert_eq!(parsed.save_slot, Some(2));
+    }
+
+    #[test]
+    fn parse_args_scale_defaults_to_config_and_tracks_explicit_override() {
+        let default = parse_args_from(std::iter::empty());
+        assert!(!default.scale_explicit);
+        assert_eq!(default.scale, DEFAULT_SCALE);
+        let parsed = parse_args_from(["--scale".to_string(), "3".to_string()].into_iter());
+        assert!(parsed.scale_explicit);
+        assert_eq!(parsed.scale, 3);
     }
 
     #[test]

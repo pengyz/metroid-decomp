@@ -1452,6 +1452,19 @@ fn session_settings_menu_toggles_map_overlay_and_hud_text_and_returns_to_pause_m
         .any(|text| text == "> VOLUME: 0%"));
     session.step_pad(0, 0);
     session.step_pad(PadState::DOWN, 0);
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> SCALE: 2x"));
+    assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
+    session.step_pad(0, 0);
+    session.step_pad(PadState::A, 0);
+    assert_eq!(session.scale(), 3, "SCALE 应从 2 切到 3");
+    assert!(session.take_settings_changed(), "切换缩放应置位设置修改标志");
+    assert!(texts(&session.scene_overlays())
+        .iter()
+        .any(|text| text == "> SCALE: 3x"));
+    session.step_pad(0, 0);
+    session.step_pad(PadState::DOWN, 0);
     assert!(texts(&session.scene_overlays()).iter().any(|text| text == "> BACK"));
     assert!(!session.take_settings_changed(), "仅导航不应置位设置修改标志");
     session.step_pad(0, 0);

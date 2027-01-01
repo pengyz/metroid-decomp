@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use game_shell_pc::input_config::{InputConfig, INPUT_CONFIG_VOLUME_LEVELS};
+use game_shell_pc::input_config::{InputConfig, INPUT_CONFIG_SCALE_LEVELS, INPUT_CONFIG_VOLUME_LEVELS};
 
 fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_game-pc")
@@ -86,6 +86,10 @@ fn volume_constants_are_in_sync_across_crates() {
     assert_eq!(game_app::ui::volume_percent(3), 75);
     assert_eq!(game_app::ui::volume_percent(4), 100);
     assert_eq!(game_app::ui::volume_percent(9), 100, "越界档位按最高档换算");
+    assert_eq!(INPUT_CONFIG_SCALE_LEVELS, game_app::ui::SCALE_LEVELS);
+    assert_eq!(game_app::ui::SCALE_LEVELS, 4);
+    assert_eq!(InputConfig::default().settings.scale, game_app::ui::SCALE_DEFAULT);
+    assert_eq!(game_app::ui::SCALE_DEFAULT, 2);
 }
 
 #[test]
