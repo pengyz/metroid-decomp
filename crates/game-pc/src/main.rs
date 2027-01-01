@@ -239,9 +239,11 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
                 screenshot = Some(args.next().unwrap_or_else(|| fail("--screenshot 需要一个文件路径")));
             }
             "--record-dir" => {
-                record_dir = Some(std::path::PathBuf::from(
-                    args.next().unwrap_or_else(|| fail("--record-dir 需要一个目录")),
-                ));
+                let value = args.next().unwrap_or_else(|| fail("--record-dir 需要一个目录"));
+                if value.is_empty() {
+                    fail("--record-dir 需要非空目录");
+                }
+                record_dir = Some(std::path::PathBuf::from(value));
             }
             "--record-every" => {
                 record_every = match args.next().and_then(|v| v.parse::<u64>().ok()) {

@@ -594,6 +594,18 @@ fn headless_record_writes_sequence_pngs_on_every_n_frames() {
     assert!(first.exists(), "第 1 帧应保存");
     assert!(!shots.join("frame-000002.png").exists(), "间隔 400 不应保存第 2 帧");
     assert!(last.exists(), "第 401 帧应保存");
+    let mut names: Vec<String> = fs::read_dir(&shots)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        vec!["frame-000001.png".to_owned(), "frame-000401.png".to_owned()],
+        "间隔 400 的 401 帧应恰写首末两帧"
+    );
+    // 注：SimSession::render 会推进存档反馈计时（headless 当前无存档触发路径），
+    // 因此逐帧记录与末尾 --screenshot 的逐字节一致依赖该前提；若未来 headless 支持存档需重新评估。
     let (width, height, _) = decode_png_rgb(&first);
     assert_eq!((width, height), (256, 224));
     let (width, height, rgb) = decode_png_rgb(&last);
@@ -629,6 +641,14 @@ fn record_flags_reject_invalid_or_window_modes() {
     assert_eq!(out.status.code(), Some(2));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("--record-dir 需要一个目录"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let out = run(&["--headless", "--record-dir", ""]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--record-dir 需要非空目录"),
         "stderr={}",
         String::from_utf8_lossy(&out.stderr)
     );

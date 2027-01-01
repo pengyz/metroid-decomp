@@ -396,3 +396,5 @@
 
 
 - 2027-01-01 路线图切片 34（headless 逐帧/序列截图）：`crates/game-pc/src/main.rs` 新增 `--record-dir DIR` 与 `--record-every N`（仅 headless、默认每 1 帧、需配 `--record-dir`、与 `--screenshot` 共存、拒绝 `--index-face` 与窗口模式），每 `(frame-1)%N==0` 帧 `session.render()`→`crop_visible_rgb(viewport)`→`write_png_file(DIR/frame-{frame:06}.png)` 写出可见视口 PNG；`crates/game-pc/tests/cli.rs` 新增 401 帧序列截图（存在/间隔/末帧非黑且与 `--screenshot` 逐字节一致）与非法参数/窗口模式拒绝测试，`parse_args_carries_record_options` 单测；`cargo fmt --all -- --check`、`cargo test --workspace --locked --offline` 1247 passed/1 ignored（合计 1248，`gates baseline update rust_test_count 1245 -> 1248`）、`gates check` PASS=22、`selftest` 100/100、`tools/contract/run.py check` 43/15/84/0。
+- 2027-01-01 切片 34 verifier 收口（verifier-slice34 P3）：`--record-dir` 空字符串在解析阶段拒绝（exit 2，错误「--record-dir 需要非空目录」），测试补窗口/缺值/空值拒绝；序列截图测试断言目录文件集合恰为 `frame-000001.png`/`frame-000401.png` 并注明 `SimSession::render` 推进存档反馈计时的无副作用前提（headless 无存档触发路径）；README 措辞改为从第 1 帧起每 N 帧（`(frame-1)%N==0`）；验证 `cargo fmt --all -- --check`、`cargo test --workspace --locked --offline` 1247 passed/1 ignored（合计 1248，基线 1248）、`gates check` PASS=22、`selftest` 100/100、`tools/contract/run.py check` 43/15/84/0。
+
