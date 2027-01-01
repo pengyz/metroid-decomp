@@ -858,6 +858,12 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
         .any(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "MISSILES 08")));
     assert!(
         hud.iter().any(
+            |overlay| matches!(overlay, Overlay::Sprite(icon) if icon.asset == 1005 && (icon.x, icon.y) == (8, 208))
+        ),
+        "HUD 应包含能量项目精灵图标"
+    );
+    assert!(
+        hud.iter().any(
             |overlay| matches!(overlay, Overlay::Sprite(icon) if icon.asset == 1004 && (icon.x, icon.y) == (8, 216))
         ),
         "HUD 应包含导弹项目精灵图标"

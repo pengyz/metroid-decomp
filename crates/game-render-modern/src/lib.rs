@@ -1402,6 +1402,47 @@ mod tests {
     }
 
     #[test]
+    fn authored_project_sprite_page_1005_renders_hud_energy_icon_overlay() {
+        let png = include_bytes!("../../../data/content/assets/sprites/modern_energy_icon_1005.png");
+        let mut assets = BTreeMap::new();
+        assets.insert(1005u16, png.to_vec());
+        let sheets = decode_project_sheets(&assets);
+        let sheet = sheets
+            .get(&1005)
+            .expect("asset 1005 must decode as an 8x8 project sheet");
+        assert_eq!(sheet.tiles.len(), 64, "8x8 PNG = 1 tile");
+
+        let mut renderer = synthetic_renderer();
+        renderer.project_sheets.insert(1005, sheet.clone());
+        let mut s = scene();
+        s.overlays.push(Overlay::Sprite(SpriteOverlay {
+            x: 8,
+            y: 208,
+            asset: 1005,
+            index: 0,
+            flip_h: false,
+            flip_v: false,
+        }));
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 11, 211), [255, 220, 64], "能量图标黄色闪电像素");
+        assert_eq!(pixel(&frame, 10, 211), [160, 200, 255], "能量罐边框像素");
+        assert_eq!(pixel(&frame, 8, 208), [10, 20, 30], "透明像素保留 backdrop");
+
+        let mut clipped = scene();
+        clipped.overlays.push(Overlay::Sprite(SpriteOverlay {
+            x: 252,
+            y: 236,
+            asset: 1005,
+            index: 0,
+            flip_h: true,
+            flip_v: true,
+        }));
+        let frame = renderer.render(&clipped);
+        assert_eq!(pixel(&frame, 254, 236), [64, 128, 255], "翻转后的底边像素");
+        assert_eq!(pixel(&frame, 253, 236), [10, 20, 30], "翻转后透明角保留 backdrop");
+    }
+
+    #[test]
     fn authored_project_sprite_page_1003_decodes_and_renders_real_aim_asset() {
         let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_aim_diag_up_1003.png");
         let mut assets = BTreeMap::new();

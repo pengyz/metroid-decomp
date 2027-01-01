@@ -188,6 +188,30 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(u32::from_be_bytes(icon_png[16..20].try_into().unwrap()), 8);
     assert_eq!(u32::from_be_bytes(icon_png[20..24].try_into().unwrap()), 8);
 
+    let energy_asset = pack
+        .assets
+        .iter()
+        .find(|asset| asset.id == 1005)
+        .expect("项目精灵页资产 1005 应在内容包中");
+    assert_eq!(energy_asset.kind, AssetKind::SpritePage);
+    assert!(assets.contains_key(&1005), "项目能量图标资产字节应可运行时读取");
+    let energy_png = &assets[&1005];
+    assert_eq!(energy_asset.byte_len as usize, energy_png.len());
+    assert_eq!(energy_asset.sha256, game_core::hash::sha256_hex(energy_png));
+    assert_eq!(
+        energy_asset.sha256, "69297a696166c6d18ab72d96b8d3f213493975b1c9d0d9dddd2a94483d64929a",
+        "示例能量 HUD 图标的固定内容指纹不得被替换"
+    );
+    assert_eq!(energy_asset.license.as_deref(), Some("CC0-1.0"));
+    assert!(matches!(
+        &energy_asset.source,
+        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_energy_icon_1005.png"
+    ));
+    assert!(energy_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
+    assert!(energy_png.starts_with(b"\x89PNG\r\n\x1a\n"), "能量 HUD 图标应为 PNG");
+    assert_eq!(u32::from_be_bytes(energy_png[16..20].try_into().unwrap()), 8);
+    assert_eq!(u32::from_be_bytes(energy_png[20..24].try_into().unwrap()), 8);
+
     let table = pack
         .frames
         .iter()

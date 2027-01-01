@@ -458,13 +458,21 @@ pub fn settings_menu_overlays(
     overlays
 }
 
-/// 现代 HUD：在视口左下角显示能量读数、导弹图标（项目精灵页 1004）与导弹数
-/// （避开 NES HUD 与区域横幅）。
+/// 现代 HUD：在视口左下角显示能量图标（项目精灵页 1005）、能量读数、
+/// 导弹图标（项目精灵页 1004）与导弹数（避开 NES HUD 与区域横幅）。
 #[must_use]
 pub fn hud_overlays(energy: u16, missiles: u8) -> Vec<Overlay> {
     vec![
-        Overlay::Text(TextOverlay {
+        Overlay::Sprite(SpriteOverlay {
             x: 8,
+            y: 208,
+            asset: 1005,
+            index: 0,
+            flip_h: false,
+            flip_v: false,
+        }),
+        Overlay::Text(TextOverlay {
+            x: 18,
             y: 208,
             text: format!("ENERGY {energy}"),
             color: rgb([255, 255, 255]),
@@ -1217,23 +1225,37 @@ mod tests {
     }
 
     #[test]
-    fn hud_overlays_show_energy_missile_icon_and_two_digit_missiles() {
+    fn hud_overlays_show_energy_missile_icons_and_two_digit_missiles() {
         let overlays = hud_overlays(420, 8);
-        assert_eq!(overlays.len(), 3);
-        let Overlay::Text(energy) = &overlays[0] else {
+        assert_eq!(overlays.len(), 4);
+        let Overlay::Sprite(energy_icon) = &overlays[0] else {
+            panic!("expected energy icon sprite overlay");
+        };
+        assert_eq!(
+            (
+                energy_icon.x,
+                energy_icon.y,
+                energy_icon.asset,
+                energy_icon.index,
+                energy_icon.flip_h,
+                energy_icon.flip_v
+            ),
+            (8, 208, 1005, 0, false, false)
+        );
+        let Overlay::Text(energy) = &overlays[1] else {
             panic!("expected energy text overlay");
         };
         assert_eq!(energy.text, "ENERGY 420");
-        assert_eq!((energy.x, energy.y, energy.scale), (8, 208, 1));
+        assert_eq!((energy.x, energy.y, energy.scale), (18, 208, 1));
         assert_eq!(energy.color, rgb([255, 255, 255]));
-        let Overlay::Sprite(icon) = &overlays[1] else {
+        let Overlay::Sprite(icon) = &overlays[2] else {
             panic!("expected missile icon sprite overlay");
         };
         assert_eq!(
             (icon.x, icon.y, icon.asset, icon.index, icon.flip_h, icon.flip_v),
             (8, 216, 1004, 0, false, false)
         );
-        let Overlay::Text(missiles) = &overlays[2] else {
+        let Overlay::Text(missiles) = &overlays[3] else {
             panic!("expected missiles text overlay");
         };
         assert_eq!(missiles.text, "MISSILES 08");
