@@ -83,6 +83,30 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(u32::from_be_bytes(sprite_png[16..20].try_into().unwrap()), 16);
     assert_eq!(u32::from_be_bytes(sprite_png[20..24].try_into().unwrap()), 24);
 
+    let fire_asset = pack
+        .assets
+        .iter()
+        .find(|asset| asset.id == 1002)
+        .expect("项目精灵页资产 1002 应在内容包中");
+    assert_eq!(fire_asset.kind, AssetKind::SpritePage);
+    assert!(assets.contains_key(&1002), "项目精灵页资产 1002 字节应可运行时读取");
+    let fire_png = &assets[&1002];
+    assert_eq!(fire_asset.byte_len as usize, fire_png.len());
+    assert_eq!(fire_asset.sha256, game_core::hash::sha256_hex(fire_png));
+    assert_eq!(
+        fire_asset.sha256, "da05efcaddf7689c00ef51c9990d51e7dc0be4141ab54bcb2a040bfa2a37a0fa",
+        "示例开火精灵页的固定内容指纹不得被替换回 NES 派生数据"
+    );
+    assert_eq!(fire_asset.license.as_deref(), Some("CC0-1.0"));
+    assert!(matches!(
+        &fire_asset.source,
+        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_samus_crouch_fire_1002.png"
+    ));
+    assert!(fire_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
+    assert!(fire_png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目开火精灵页应为 PNG");
+    assert_eq!(u32::from_be_bytes(fire_png[16..20].try_into().unwrap()), 16);
+    assert_eq!(u32::from_be_bytes(fire_png[20..24].try_into().unwrap()), 24);
+
     let table = pack
         .frames
         .iter()
@@ -102,6 +126,29 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         assert!(!element.flip_h && !element.flip_v);
         assert_eq!(element.layer, i as i32);
     }
+
+    let crouch_fire = table
+        .frames
+        .iter()
+        .find(|frame| frame.name == "crouch_fire")
+        .expect("现代帧表应包含 crouch_fire");
+    assert_eq!(
+        crouch_fire.elements.len(),
+        7,
+        "开火下蹲为 6 项目躯干瓦片 + 1 NES 开火臂"
+    );
+    for (i, element) in crouch_fire.elements.iter().take(6).enumerate() {
+        assert_eq!(element.asset, 1002, "crouch_fire 躯干元素应引用项目精灵页");
+        assert_eq!(element.index, i as u16);
+        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
+        assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
+        assert!(!element.flip_h && !element.flip_v);
+        assert_eq!(element.layer, i as i32);
+    }
+    let arm = crouch_fire.elements.last().unwrap();
+    assert_eq!((arm.asset, arm.index, arm.x, arm.y), (6, 23, 2, -4));
+    assert!(arm.flip_h && !arm.flip_v);
+    assert_eq!(arm.layer, 6);
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);

@@ -71,8 +71,8 @@
       "name": "crouch_fire",
       "elements": [
         {
-          "asset": 6,
-          "index": 13,
+          "asset": 1002,
+          "index": 0,
           "palette": 0,
           "x": -8,
           "y": -12,
@@ -81,8 +81,8 @@
           "layer": 0
         },
         {
-          "asset": 6,
-          "index": 14,
+          "asset": 1002,
+          "index": 1,
           "palette": 0,
           "x": 0,
           "y": -12,
@@ -91,8 +91,8 @@
           "layer": 1
         },
         {
-          "asset": 6,
-          "index": 29,
+          "asset": 1002,
+          "index": 2,
           "palette": 0,
           "x": -8,
           "y": -4,
@@ -101,8 +101,8 @@
           "layer": 2
         },
         {
-          "asset": 6,
-          "index": 30,
+          "asset": 1002,
+          "index": 3,
           "palette": 0,
           "x": 0,
           "y": -4,
@@ -111,22 +111,22 @@
           "layer": 3
         },
         {
-          "asset": 6,
-          "index": 60,
+          "asset": 1002,
+          "index": 4,
           "palette": 0,
           "x": -8,
           "y": 4,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
           "layer": 4
         },
         {
-          "asset": 6,
-          "index": 59,
+          "asset": 1002,
+          "index": 5,
           "palette": 0,
           "x": 0,
           "y": 4,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
           "layer": 5
         },
