@@ -1264,18 +1264,32 @@ mod tests {
             grids: Vec::new(),
             rooms: Vec::new(),
             graph: RoomGraph::default(),
-            assets: vec![AssetRef {
-                id: 6,
-                name: "nes.sprites".to_string(),
-                kind: AssetKind::SpritePage,
-                sha256: "test".to_string(),
-                byte_len: 0,
-                source: AssetSource::GeneratedFromRom {
-                    rom_sha256: "test".to_string(),
+            assets: vec![
+                AssetRef {
+                    id: 6,
+                    name: "nes.sprites".to_string(),
+                    kind: AssetKind::SpritePage,
+                    sha256: "test".to_string(),
+                    byte_len: 0,
+                    source: AssetSource::GeneratedFromRom {
+                        rom_sha256: "test".to_string(),
+                    },
+                    license: None,
+                    attribution: None,
                 },
-                license: None,
-                attribution: None,
-            }],
+                AssetRef {
+                    id: 1001,
+                    name: "modern.sprite.samus_crouch".to_string(),
+                    kind: AssetKind::SpritePage,
+                    sha256: "test".to_string(),
+                    byte_len: 0,
+                    source: AssetSource::ProjectFile {
+                        path: "assets/sprites/modern_samus_crouch_1001.png".to_string(),
+                    },
+                    license: Some("CC0-1.0".to_string()),
+                    attribution: Some("metroid-decomp project".to_string()),
+                },
+            ],
             frames: vec![table],
             checksum: String::new(),
         })
@@ -1436,21 +1450,25 @@ mod tests {
         assert!(modern_frames::crouch_tiles(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Up).is_none());
-        // 下蹲：6 躯干 + 1 手臂，行列相对锚点 -12/-4/+4（下蹲中心 = 站立中心 + 4）。
+        // 下蹲空闲帧：项目精灵页 2×3 瓦片（16×24），行列相对锚点 -12/-4/+4。
         let crouch = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::Forward).unwrap();
-        assert_eq!(crouch.len(), 7);
+        assert_eq!(crouch.len(), 6);
         assert_eq!(
             (
+                crouch[0].asset,
+                crouch[0].index,
                 crouch[0].x,
                 crouch[0].y,
-                crouch[0].index,
                 crouch[0].flip_h,
                 crouch[0].flip_v
             ),
-            (-8, -12, 13, false, false)
+            (1001, 0, -8, -12, false, false)
         );
-        assert_eq!(crouch[6].index, 23);
-        assert_eq!((crouch[6].x, crouch[6].y), (4, -4));
+        assert_eq!(
+            (crouch[5].asset, crouch[5].index, crouch[5].x, crouch[5].y),
+            (1001, 5, 0, 4)
+        );
+        // 开火/斜向/向下下蹲帧仍为 NES 精灵页重组的 6 躯干 + 1 手臂。
         // 下蹲开火帧（34）换开火臂位置；斜向/向下换手臂图块与翻转。
         let crouch_fire = modern_frames::crouch_tiles(table, 34, ModernPose::Crouching, ModernAim::Forward).unwrap();
         assert_eq!((crouch_fire[6].x, crouch_fire[6].y), (2, -4));
@@ -1586,12 +1604,17 @@ mod tests {
             asset: None,
         });
         assert_eq!(diagonal.sprites, expected);
-        // 下蹲独立成帧（头/胸/腿三行 + 手臂，7 个精灵）。
+        // 下蹲空闲帧由项目精灵页 2×3 瓦片组成（6 个精灵，asset=Some(1001)）。
         let (crouch, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Crouching, ModernAim::Forward)));
-        assert_eq!(crouch.sprites.len(), 7);
+        assert_eq!(crouch.sprites.len(), 6);
         assert_eq!(
-            (crouch.sprites[0].x, crouch.sprites[0].y, crouch.sprites[0].tile),
-            (92, 108, 13)
+            (
+                crouch.sprites[0].x,
+                crouch.sprites[0].y,
+                crouch.sprites[0].tile,
+                crouch.sprites[0].asset
+            ),
+            (92, 108, 0, Some(1001))
         );
     }
 
@@ -2870,7 +2893,7 @@ mod tests {
     ///
     /// 非瞄准帧（下蹲/弹丸）是作者定义，随导出器固定在本测试常量里，因此导出器不依赖
     /// 既有 `samus_modern.json` 即可从 NES 精灵数据完整重建整张表。
-    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":2,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-12,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"crouch_aim_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":-4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null}]"#;
+    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":2,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-12,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"crouch_aim_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":-4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null}]"#;
 
     #[test]
     #[ignore]

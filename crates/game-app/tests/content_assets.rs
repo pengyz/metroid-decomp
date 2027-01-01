@@ -2,7 +2,8 @@
 
 use game_app::{clear_content_assets, install_content_pack_from_path, installed_content_assets};
 use game_core::content::{
-    is_content_pack_installed, AssetKind, NES_GFX_INFO_ASSET_ID, NES_RUNTIME_PACK_ASSET_ID, NES_TILESET_ASSET_ID,
+    is_content_pack_installed, AssetKind, AssetSource, NES_GFX_INFO_ASSET_ID, NES_RUNTIME_PACK_ASSET_ID,
+    NES_TILESET_ASSET_ID,
 };
 use game_core::{AreaId, RoomKey};
 
@@ -57,6 +58,50 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .room(RoomKey::new(AreaId::from_raw(4), 40))
         .expect("作者覆盖房间 4:40");
     assert_eq!(room.tileset, Some(1000), "4:40 应使用项目 tileset 1000");
+
+    let sprite_asset = pack
+        .assets
+        .iter()
+        .find(|asset| asset.id == 1001)
+        .expect("项目精灵页资产 1001 应在内容包中");
+    assert_eq!(sprite_asset.kind, AssetKind::SpritePage);
+    assert!(assets.contains_key(&1001), "项目精灵页资产字节应可运行时读取");
+    let sprite_png = &assets[&1001];
+    assert_eq!(sprite_asset.byte_len as usize, sprite_png.len());
+    assert_eq!(sprite_asset.sha256, game_core::hash::sha256_hex(sprite_png));
+    assert_eq!(
+        sprite_asset.sha256, "ba262d1e1899a2fab05a3a7a2b99f14ec7a904914609a3d23f08bcc6bb9a5474",
+        "示例项目精灵页的固定内容指纹不得被替换回 NES 派生数据"
+    );
+    assert_eq!(sprite_asset.license.as_deref(), Some("CC0-1.0"));
+    assert!(matches!(
+        &sprite_asset.source,
+        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_samus_crouch_1001.png"
+    ));
+    assert!(sprite_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
+    assert!(sprite_png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目精灵页应为 PNG");
+    assert_eq!(u32::from_be_bytes(sprite_png[16..20].try_into().unwrap()), 16);
+    assert_eq!(u32::from_be_bytes(sprite_png[20..24].try_into().unwrap()), 24);
+
+    let table = pack
+        .frames
+        .iter()
+        .find(|table| table.name == "samus_modern")
+        .expect("现代帧表 samus_modern 应在内容包中");
+    let crouch = table
+        .frames
+        .iter()
+        .find(|frame| frame.name == "crouch_idle")
+        .expect("现代帧表应包含 crouch_idle");
+    assert_eq!(crouch.elements.len(), 6, "示例项目精灵页为 2×3 个 8×8 瓦片");
+    for (i, element) in crouch.elements.iter().enumerate() {
+        assert_eq!(element.asset, 1001, "crouch_idle 元素应引用项目精灵页");
+        assert_eq!(element.index, i as u16);
+        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
+        assert_eq!(element.y, -12 + (i / 2) as i32 * 8);
+        assert!(!element.flip_h && !element.flip_v);
+        assert_eq!(element.layer, i as i32);
+    }
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);
