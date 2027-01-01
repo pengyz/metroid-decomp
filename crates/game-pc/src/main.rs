@@ -33,12 +33,14 @@ const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 fn usage() -> &'static str {
     "用法: game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
      \x20     [--viewport 256x224|384x224 | --widescreen] [--borderless] [--topmost]\n\
-     \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE]\n\
+     \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE] [--record-dir DIR [--record-every N]]\n\
      \x20     game-pc --headless --index-face DIR --content PATH [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
      --content PATH 必填：加载 dev bundle 目录或 release .pak（内容包及其 NES 图形/投影资产）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps，但 --viewport/--widescreen 生效。\n\
      --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 为 384x224）。\n\
+     --record-dir DIR 仅 headless：逐帧/序列截图输出目录（从第 1 帧起每 --record-every N 帧写 DIR/frame-<帧号6位>.png，默认每 1 帧；不能与 --index-face 同用）。\n\
+     --record-every N 配合 --record-dir 的采样间隔（正整数，默认 1）。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
      --borderless 无系统边框；--topmost 窗口置顶（仅 Windows/macOS 生效，Linux 忽略；均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
@@ -138,6 +140,8 @@ struct CliArgs {
     audio_dump: Option<String>,
     audio_log: Option<String>,
     screenshot: Option<String>,
+    record_dir: Option<std::path::PathBuf>,
+    record_every: u64,
     index_face: Option<String>,
     index_case: String,
     viewport: ViewportGeometry,
@@ -167,6 +171,9 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut audio_dump = None;
     let mut audio_log = None;
     let mut screenshot = None;
+    let mut record_dir: Option<std::path::PathBuf> = None;
+    let mut record_every: u64 = 1;
+    let mut record_every_explicit = false;
     let mut index_face = None;
     let mut index_case = String::from("modern");
     let mut viewport: Option<ViewportGeometry> = None;
@@ -230,6 +237,18 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
             }
             "--screenshot" => {
                 screenshot = Some(args.next().unwrap_or_else(|| fail("--screenshot 需要一个文件路径")));
+            }
+            "--record-dir" => {
+                record_dir = Some(std::path::PathBuf::from(
+                    args.next().unwrap_or_else(|| fail("--record-dir 需要一个目录")),
+                ));
+            }
+            "--record-every" => {
+                record_every = match args.next().and_then(|v| v.parse::<u64>().ok()) {
+                    Some(n) if n > 0 => n,
+                    _ => fail("--record-every 需要正整数"),
+                };
+                record_every_explicit = true;
             }
             "--viewport" => {
                 let value = args.next().unwrap_or_else(|| fail("--viewport 需要一个值，如 256x224"));
@@ -301,6 +320,15 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     if screenshot.is_some() && !headless {
         fail("--screenshot 仅支持 --headless（窗口模式 F12 截图请用 --screenshot-dir）");
     }
+    if record_dir.is_some() && !headless {
+        fail("--record-dir 仅支持 --headless（窗口模式 F12 截图请用 --screenshot-dir）");
+    }
+    if record_every_explicit && record_dir.is_none() {
+        fail("--record-every 需要配合 --record-dir");
+    }
+    if record_dir.is_some() && index_face.is_some() {
+        fail("--record-dir 不能与 --index-face 同时使用");
+    }
     if index_face.is_some() && !headless {
         fail("--index-face 仅支持 --headless");
     }
@@ -338,6 +366,8 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
         audio_dump,
         audio_log,
         screenshot,
+        record_dir,
+        record_every,
         index_face,
         index_case,
         viewport,
@@ -465,6 +495,8 @@ fn run_headless(
     audio_dump: Option<String>,
     audio_log: Option<String>,
     screenshot: Option<String>,
+    record_dir: Option<std::path::PathBuf>,
+    record_every: u64,
     index_face: Option<String>,
     index_case: &str,
     viewport: ViewportGeometry,
@@ -534,6 +566,27 @@ fn run_headless(
             }
             index_raw.extend_from_slice(&index_px[start..end]);
         }
+        if let Some(dir) = record_dir.as_deref() {
+            if (frame - 1) % record_every == 0 {
+                let rgb = session.render().to_vec();
+                let visible = crop_visible_rgb(&rgb, viewport).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "--record-dir：视口裁剪失败（帧缓冲尺寸不匹配）",
+                    )
+                })?;
+                let path = dir.join(format!("frame-{frame:06}.png"));
+                write_png_file(
+                    &path,
+                    &visible,
+                    usize::from(viewport.width),
+                    usize::from(viewport.height),
+                )?;
+            }
+        }
+    }
+    if let Some(dir) = record_dir.as_deref() {
+        println!("game-pc: 已保存序列截图到 {}", dir.display());
     }
     if let Some(path) = screenshot.as_deref() {
         let rgb = session.render().to_vec();
@@ -1033,6 +1086,8 @@ fn main() {
             args.audio_dump,
             args.audio_log,
             args.screenshot,
+            args.record_dir,
+            args.record_every,
             args.index_face,
             &args.index_case,
             args.viewport,
@@ -1486,5 +1541,19 @@ mod tests {
         assert_eq!(args.screenshot_dir, std::path::PathBuf::from("shots"));
         let defaults = parse_args_from(std::iter::empty());
         assert_eq!(defaults.screenshot_dir, std::path::PathBuf::from("screenshots"));
+    }
+
+    #[test]
+    fn parse_args_carries_record_options() {
+        let args = parse_args_from(
+            ["--headless", "--record-dir", "recs", "--record-every", "2"]
+                .into_iter()
+                .map(String::from),
+        );
+        assert_eq!(args.record_dir, Some(std::path::PathBuf::from("recs")));
+        assert_eq!(args.record_every, 2);
+        let defaults = parse_args_from(std::iter::empty());
+        assert_eq!(defaults.record_dir, None);
+        assert_eq!(defaults.record_every, 1);
     }
 }

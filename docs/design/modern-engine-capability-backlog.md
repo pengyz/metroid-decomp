@@ -58,7 +58,7 @@
 | **2027-01-01 切片 23/24/25 已落地（部分）**：界面开关持久化（`InputConfig.settings`：`map_overlay`/`hud_text`/`save_slot`/`volume`），设置菜单切换后 `game-pc` 原子写回 `config.json`；旧配置缺 `settings` 按默认值补全；启动时应用配置/`--map-overlay`/`--save-slot` 覆盖；设置菜单 SAVE SLOT 项循环 0→1→2 并持久化，VOLUME 项循环 0..=4（0 静音/4=100%）并持久化；暂停菜单/F5/F9 使用会话槽位；窗口与 headless 音频输出前按音量档位缩放 PCM；脚本/TAS 模式不落盘 | 仍缺完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 29 已落地（部分）**：窗口显示缩放持久化与设置菜单 SCALE 项（1x..=4x 循环，`InputConfig.settings.scale` 默认 2；配置校验 1..=4；`--scale N` 覆盖配置；`game-pc` 检测 `SimSession::scale()` 变化后以 `PcShell::with_frame_options` 重建窗口并重启实时音频；`game-app` `settings_menu_overlays(..., scale)` 显示 `SCALE: {n}x`；verifier 收口补窗口尺寸/切换判定的纯函数单测、CLI 非法值/覆盖、会话 2→3→4→1 回绕与 clamp、设置菜单到配置落盘的完整链路测试；人工探针记录见计划切片 29 记录） | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
-| **2027-01-01 切片 32 已落地（部分）**：`game-pc --headless --screenshot FILE` 在最终帧写出可见视口 PNG（默认 256×224；`--viewport/--widescreen` 决定裁剪尺寸，384×224；与窗口 F12 共用 `write_png_file` 与 `crop_visible_rgb`；窗口模式拒绝 `--screenshot`）；仍缺 headless 逐帧/序列截图与录制 | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
+| **2027-01-01 切片 32 已落地（部分）**：`game-pc --headless --screenshot FILE` 在最终帧写出可见视口 PNG（默认 256×224；`--viewport/--widescreen` 决定裁剪尺寸，384×224；与窗口 F12 共用 `write_png_file` 与 `crop_visible_rgb`；窗口模式拒绝 `--screenshot`）；切片 34 补上 headless 逐帧/序列截图（`--record-dir`/`--record-every`） | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
 
 ## 4. 音频
 
@@ -125,3 +125,5 @@
 
 - **2027-01-01 切片 33 已落地（项目 PNG 实际瓦片数校验）**：`game-app::content::load_bundle` 在 dev/release 两条加载路径统一调用 `validate_project_png_tiles`：解析项目 `Tileset`/`SpritePage` PNG 的签名/13 字节 IHDR/宽高非零且为 8 的倍数，计算真实瓦片数；帧表元素引用项目精灵页时 `index` 不得大于等于瓦片数，房间使用项目 tileset 时 `tile_id` 不得大于等于瓦片数；NES `GeneratedFromRom` 资产豁免；`game-app` 新增 4 个 loader 测试覆盖越界拒绝/合法通过/PNG 头校验/NES 豁免。
 - **2027-01-01 切片 31 已落地**：`SimSession` 增 `last_audio_events: Vec<AudioEvent>`（`step` 记录 `SoundFrame.events` 并转发给 `AudioRenderer::write_event`，`lag_frame` 清空）与访问器；`game-app` 重导出 `sound` 模块并提供 `audio_log::audio_event_json`；`game-pc` 与 `game-contract` 的 `--audio-log` 每行输出 `"events":[...]`（覆盖 `Silence/Pause/SfxInit/SfxContinue/MusicInit/MusicContinue/MusicLoop/MusicStarted`，`channel/id` 用语义索引）；`game-app` 单测断言 8 种事件 JSON，两端 CLI 集成测试断言 400 帧 audio-log 每行含 `events` 且记录开场/开局 `music_init` 语义事件；`lag_frame` 清空语义事件在会话测试中断言；文档 `audio-output.md`、`shell-layering-reintegration.md`、repo-map、计划与 README 同步。
+
+- **2027-01-01 切片 34 已落地（headless 逐帧/序列截图）**：`game-pc --headless` 新增 `--record-dir DIR` 与 `--record-every N`（正整数，默认 1，需配合 `--record-dir`；与 `--screenshot` 共存；拒绝 `--index-face` 与窗口模式）；每 `(frame-1)%N==0` 帧渲染并按 `--viewport/--widescreen` 裁剪后写 `frame-<frame:06>.png`；CLI 测试覆盖 401 帧采样间隔、末帧与 `--screenshot` 逐字节一致、非法值/窗口模式拒绝。

@@ -567,6 +567,111 @@ fn headless_screenshot_draws_pause_menu_overlay() {
 }
 
 #[test]
+fn headless_record_writes_sequence_pngs_on_every_n_frames() {
+    let dir = temp_dir("record-sequence");
+    let shots = dir.join("record");
+    let final_shot = dir.join("final.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "401",
+        "--record-dir",
+        shots.to_str().unwrap(),
+        "--record-every",
+        "400",
+        "--screenshot",
+        final_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("已保存序列截图"),
+        "应报告序列截图目录"
+    );
+    let first = shots.join("frame-000001.png");
+    let last = shots.join("frame-000401.png");
+    assert!(first.exists(), "第 1 帧应保存");
+    assert!(!shots.join("frame-000002.png").exists(), "间隔 400 不应保存第 2 帧");
+    assert!(last.exists(), "第 401 帧应保存");
+    let (width, height, _) = decode_png_rgb(&first);
+    assert_eq!((width, height), (256, 224));
+    let (width, height, rgb) = decode_png_rgb(&last);
+    assert_eq!((width, height), (256, 224));
+    assert!(
+        rgb.chunks_exact(3).any(|pixel| pixel != [0, 0, 0]),
+        "末帧序列截图不应全黑"
+    );
+    assert_eq!(
+        fs::read(&last).unwrap(),
+        fs::read(&final_shot).unwrap(),
+        "序列末帧应与最终帧 --screenshot 逐字节一致（逐帧渲染不改变 sim 状态）"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn record_flags_reject_invalid_or_window_modes() {
+    let dir = temp_dir("record-reject");
+    let shots = dir.join("record");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--record-dir",
+        shots.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--record-dir 仅支持 --headless"), "stderr={stderr}");
+    assert!(!shots.exists(), "被拒绝时不应创建目录");
+
+    let out = run(&["--headless", "--record-dir"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--record-dir 需要一个目录"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let out = run(&["--headless", "--record-every", "2"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--record-every 需要配合 --record-dir"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let out = run(&[
+        "--headless",
+        "--record-dir",
+        shots.to_str().unwrap(),
+        "--record-every",
+        "0",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--record-every 需要正整数"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let out = run(&[
+        "--headless",
+        "--record-dir",
+        shots.to_str().unwrap(),
+        "--index-face",
+        dir.join("index").to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--record-dir 不能与 --index-face 同时使用"),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn screenshot_flag_requires_headless() {
     let dir = temp_dir("screenshot-window-reject");
     let shot = dir.join("shot.png");
