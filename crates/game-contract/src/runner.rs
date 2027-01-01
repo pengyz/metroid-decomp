@@ -155,7 +155,17 @@ pub fn run_scripted_modern_with_audio(
                 .iter()
                 .map(|(addr, value)| format!("[\"{addr:#06X}\",{value}]"))
                 .collect();
-            writeln!(sink, "{{\"frame\":{frame},\"writes\":[{}]}}", items.join(","))?;
+            let events: Vec<String> = session
+                .last_audio_events()
+                .iter()
+                .map(game_app::audio_log::audio_event_json)
+                .collect();
+            writeln!(
+                sink,
+                "{{\"frame\":{frame},\"writes\":[{}],\"events\":[{}]}}",
+                items.join(","),
+                events.join(",")
+            )?;
         }
         let mut samples = Vec::new();
         session.take_audio(&mut samples);

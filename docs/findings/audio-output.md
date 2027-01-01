@@ -20,8 +20,8 @@
    `aplay -q -t raw -f S16_LE -r 44100 -c 1 -`，每帧 `frame_boundary` 把该帧 PCM 写入 stdin；
    设备缺失/写失败 → 降级静默（不 panic）；`Drop` 先关 stdin 再 `wait`（防僵尸）。
    `PcShell::new` 初始化后 `start_live()`，窗口启动打印 `[audio] 实时播放已启用（aplay, S16_LE/44100/mono）`。
-2. `script.rs::run_scripted`：新增 `--audio-dump out.wav`（累积 PCM，结束写 WAV）与
-   `--audio-log out.jsonl`（`{"frame":N,"writes":[["0x4015",15],...],"events":[{"kind":"music_init","id":11},...]}`；`events` 来自 `SoundFrame.events`，`game-pc` 逐帧记录并在 `game-app` 侧已转发给 `AudioRenderer::write_event`），
+2. `game-pc --headless`（`crates/game-pc/src/main.rs`；早期文档写的 `script.rs::run_scripted` 已过时）：新增 `--audio-dump out.wav`（累积 PCM，结束写 WAV）与
+   `--audio-log out.jsonl`（每帧 `{"frame":N,"writes":[["0x4015",15],...],"events":[{"kind":"music_init","id":11},...]}`；`events` 来自 `SoundFrame.events`，`game-pc`/`game-contract` 逐帧记录并共用 `game_app::audio_log::audio_event_json`，`game-app` 侧已逐事件转发给 `AudioRenderer::write_event`），
    每帧顺序与 `run_frame` 相同：`step → drain_apu → write_reg → frame_boundary`。
 3. 生产入口不读环境变量（AGENTS §3.8）；参数显式传入。
 4. 无新 Cargo 依赖。运行时依赖 **alsa-utils 的 `aplay` 1.2.6**（GPL-2.0+，系统包，不 vendored）。
@@ -30,14 +30,14 @@
 
 ### 3.1 实时播放（窗口）
 ```
-xvfb-run -a ./target/debug/game-shell-pc --frames 180 --scale 1
+xvfb-run -a ./target/debug/game-pc --content target/content/dev --frames 180 --scale 1
 # 输出：[audio] 实时播放已启用（aplay, S16_LE/44100/mono）；180 帧后 rc=0
 ```
 
 ### 3.2 离线导出（开场音乐 + SFX 各一次）
 脚本：`1-299 NONE / 300-315 START / 316-380 NONE / 381-430 A`（任意按键关键字，无十六进制）。
 ```
-./target/debug/game-shell-pc --headless --script /tmp/a234.script --frames 430 \
+./target/debug/game-pc --content target/content/dev --headless --script /tmp/a234.script --frames 430 \
   --audio-dump /tmp/a234.wav --audio-log /tmp/a234.jsonl
 ```
 - WAV：`frames=316044, rate=44100, ch=1, width=2`（=430×44100/60），非零 288,221 ⇒ RMS>0、头正确。
@@ -57,5 +57,5 @@ xvfb-run -a ./target/debug/game-shell-pc --frames 180 --scale 1
   emu APU 采样对表。
 - 本卡窗口内噪声通道（`$400C-$400F`）只在启动瞬时被写（`$4015=15` 之前），没有捕获完整噪声 SFX；
   三角 SFX 已覆盖。
-- `--audio-log` 的 `writes` 记录原始寄存器流（含 `$4014`），不按通道过滤；`events` 记录高层语义事件（2027-01-01 切片 31，`SimSession.last_audio_events` 生产路径），若验收要求纯 APU 面，可加白名单过滤。
+- `--audio-log` 的 `writes` 记录原始寄存器流（含 `$4014`），不按通道过滤；`events` 记录高层语义事件（2027-01-01 切片 31，`SimSession.last_audio_events` 生产路径，`game-pc` 与 `game-contract` 共用 `game_app::audio_log::audio_event_json`），若验收要求纯 APU 面，可加白名单过滤。
 - 音量语义（2027-01-01 起）：`--audio-dump`/实时播放输出的是**应用音量档位后**的 PCM（`settings.volume` 0..=4，默认 4=100%，`trunc(sample*v/4)`，0 全静音；headless 也按配置音量缩放）；`--audio-log` 记录合成器寄存器写流与语义事件，是**增益前**的 pre-gain 数据，不随音量档位变化。

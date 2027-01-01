@@ -73,20 +73,26 @@ fn headless_audio_writes_wav_and_log() {
     assert!(lines[0].starts_with("{\"frame\":1,\"writes\":["));
     assert!(lines[0].len() > "{\"frame\":1,\"writes\":[]}".len(), "首帧应有寄存器写");
     assert!(
-        lines.iter().all(|line| line.contains("\"events\":[")),
+        lines
+            .iter()
+            .all(|line| line.contains("\"events\":[") && line.ends_with("]}")),
         "每帧应带语义事件字段"
     );
+    let event_lines: Vec<&str> = lines
+        .iter()
+        .map(String::as_str)
+        .filter(|line| !line.ends_with("\"events\":[]}"))
+        .collect();
+    assert_eq!(event_lines.len(), 2, "仅开场与开始游戏两帧应有语义事件");
     assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("\"kind\":\"music_init\",\"id\":11")),
-        "开场应记录 music_init 语义事件"
+        event_lines[0]
+            .contains("\"events\":[{\"kind\":\"music_init\",\"id\":11},{\"kind\":\"music_started\",\"id\":11}]"),
+        "开场应记录 music_init/music_started 语义事件"
     );
     assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("\"kind\":\"music_init\",\"id\":8")),
-        "开始游戏应记录 music_init 语义事件"
+        event_lines[1]
+            .contains("\"events\":[{\"kind\":\"music_init\",\"id\":8},{\"kind\":\"music_started\",\"id\":8}]"),
+        "开始游戏应记录 music_init/music_started 语义事件"
     );
     let _ = fs::remove_dir_all(&dir);
 }

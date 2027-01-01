@@ -1115,6 +1115,12 @@ fn session_forwards_audio_events_to_renderer() {
         order[..first_write].iter().filter(|call| **call == "event").count(),
         forwarded_events.len()
     );
+    drop(order);
+    drop(forwarded_writes);
+    drop(forwarded_events);
+    session.lag_frame();
+    assert!(session.last_sound_writes().is_empty(), "lag 帧应清空写流");
+    assert!(session.last_audio_events().is_empty(), "lag 帧应清空语义事件");
 }
 
 #[test]

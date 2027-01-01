@@ -1850,7 +1850,7 @@ mod tests {
         let text = std::fs::read_to_string(&log).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 400);
-        assert_eq!(lines[0], "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}");
+        assert_eq!(lines[0], "{\"frame\":1,\"writes\":[[\"0x4017\",192]],\"events\":[]}");
         let wav_bytes = std::fs::read(&wav).unwrap();
         assert!(wav_bytes.len() > 44);
         let nonzero_samples = wav_bytes[44..]
@@ -2283,7 +2283,7 @@ mod tests {
         assert_eq!(text.lines().count(), 1);
         assert_eq!(
             text.lines().next().unwrap(),
-            "{\"frame\":1,\"writes\":[[\"0x4017\",192]]}"
+            "{\"frame\":1,\"writes\":[[\"0x4017\",192]],\"events\":[]}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

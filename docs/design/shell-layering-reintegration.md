@@ -157,8 +157,10 @@ observer、`main.rs` legacy CLI、`bin/apu_dump.rs`）整体迁到**豁免的 le
   `game-contract`/`game-pc` 通过后端类型取得映射，不复制。
 - `game-audio-apu::Apu` 创建后由组合根/`SimSession` 调用 `AudioRenderer::start()`：
   `start()` 调 `Apu::boot()` 执行旧 boot 语义（`$4011=0`、`$4015=$0F`）；`boot()` 作为公开方法可单独测试，
-  SoundEngine 不产生 `_4015` 写；audio-log 保持 modern 现有“只记录 `SoundFrame.writes`
-  （不含 boot）+ `{"frame":N,"writes":[...]}`”格式；WAV 记录包含 boot 后真实 PCM。
+  SoundEngine 不产生 `_4015` 写；audio-log 保持 modern 现有口径：记录 `SoundFrame.writes`
+  （不含 boot）与高层语义事件；`game-pc` 与 `game-contract` 自切片 31 起均输出
+  `{"frame":N,"writes":[...],"events":[...]}`（`events` 由 `SimSession.last_audio_events()` 经
+  `game_app::audio_log::audio_event_json` 序列化；早期仅 `writes` 的格式已过时）；WAV 记录包含 boot 后真实 PCM。
 - legacy `PcAudio`/旧 `GameDriver::drain_apu` 入口迁移期间由 `game-oracle` legacy 宿主
   使用（可保留旧 register 适配器 + platform APU 临时副本/重导出）；其行为、`audio_gate*.sh`
   逐样本断言必须保持不变；现代产品路径只走 PCM + `game-audio-apu`。
