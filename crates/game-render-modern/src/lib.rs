@@ -385,14 +385,19 @@ impl ModernRenderer {
                             let (opaque, color) = match project_tileset
                                 .and_then(|ts| ts.pixel(cell.tile, px as usize, py as usize))
                             {
-                                Some(rgba) if rgba[3] != 0 => (
-                                    true,
-                                    Rgb {
+                                Some(rgba) if rgba[3] != 0 => {
+                                    let src = Rgb {
                                         r: rgba[0],
                                         g: rgba[1],
                                         b: rgba[2],
-                                    },
-                                ),
+                                    };
+                                    let color = if rgba[3] == 255 {
+                                        src
+                                    } else {
+                                        blend_pixel(get(rgb, width, xi, yi), src, rgba[3])
+                                    };
+                                    (true, color)
+                                }
                                 Some(_) => (false, Rgb::default()),
                                 None => {
                                     let pix = self.pattern_pixel(BG_PATTERN_BASE, cell.tile, px as usize, py as usize);
@@ -485,6 +490,27 @@ fn put(rgb: &mut [u8], width: usize, x: usize, y: usize, color: Rgb) {
     rgb[idx + 2] = color.b;
 }
 
+fn get(rgb: &[u8], width: usize, x: usize, y: usize) -> Rgb {
+    let idx = (y * width + x) * 3;
+    Rgb {
+        r: rgb[idx],
+        g: rgb[idx + 1],
+        b: rgb[idx + 2],
+    }
+}
+
+/// 将源像素按 alpha 覆盖到目标像素上（整数四舍五入），alpha 为 0 时返回目标原色。
+fn blend_pixel(dst: Rgb, src: Rgb, alpha: u8) -> Rgb {
+    let a = u32::from(alpha);
+    let inv = 255 - a;
+    let mix = |s: u8, d: u8| -> u8 { ((u32::from(s) * a + u32::from(d) * inv + 127) / 255) as u8 };
+    Rgb {
+        r: mix(src.r, dst.r),
+        g: mix(src.g, dst.g),
+        b: mix(src.b, dst.b),
+    }
+}
+
 /// 绘制一颗 8×8 瓦片精灵；坐标为世界坐标（会减 `offset_x/offset_y`）或屏幕固定坐标。
 /// `priority=false` 的像素只画在背景透明处。
 #[allow(clippy::too_many_arguments)]
@@ -506,7 +532,7 @@ fn draw_sprite(
         for sx in 0..8i32 {
             let fx = if sprite.flip_horizontal { 7 - sx } else { sx };
             let fy = if sprite.flip_vertical { 7 - sy } else { sy };
-            let color = match project_sheet {
+            let (color, alpha) = match project_sheet {
                 Some(sheet) => {
                     let Some(pixel) = sheet.pixel(tile, fx as usize, fy as usize) else {
                         continue;
@@ -514,18 +540,21 @@ fn draw_sprite(
                     if pixel[3] == 0 {
                         continue;
                     }
-                    Rgb {
-                        r: pixel[0],
-                        g: pixel[1],
-                        b: pixel[2],
-                    }
+                    (
+                        Rgb {
+                            r: pixel[0],
+                            g: pixel[1],
+                            b: pixel[2],
+                        },
+                        pixel[3],
+                    )
                 }
                 None => {
                     let pix = renderer.pattern_pixel(SPRITE_PATTERN_BASE, tile, fx as usize, fy as usize);
                     if pix == 0 {
                         continue;
                     }
-                    scene.palette_sprite[group][usize::from(pix)]
+                    (scene.palette_sprite[group][usize::from(pix)], 255)
                 }
             };
             let x = sprite.x - offset_x + sx;
@@ -538,6 +567,11 @@ fn draw_sprite(
             if !sprite.priority && bg_opaque[yi * width + xi] {
                 continue;
             }
+            let color = if alpha == 255 {
+                color
+            } else {
+                blend_pixel(get(rgb, width, xi, yi), color, alpha)
+            };
             put(rgb, width, xi, yi, color);
         }
     }
@@ -1223,7 +1257,53 @@ mod tests {
     }
 
     #[test]
-    fn project_png_sprite_flip_out_of_bounds_and_partial_alpha_are_solid() {
+    fn project_png_tileset_blends_partial_alpha_over_destination() {
+        let mut renderer = synthetic_renderer();
+        let mut tiles = vec![[0u8; 4]; 64];
+        tiles[0] = [200, 10, 20, 128];
+        renderer.project_sheets.insert(1000, ProjectSheet { tiles });
+        let mut s = scene();
+        s.backdrop = Rgb { r: 0, g: 0, b: 255 };
+        s.background.columns = 1;
+        s.background.rows = 1;
+        s.background.cells = vec![TileRef { tile: 0, palette: 0 }];
+        s.background.tilesets = vec![Some(1000)];
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [100, 5, 137], "半透明背景像素与 backdrop 混合");
+    }
+
+    #[test]
+    fn project_png_sprite_blends_partial_alpha_over_previous_sprite() {
+        let mut renderer = synthetic_renderer();
+        let mut tiles = vec![[0u8; 4]; 64];
+        tiles[0] = [77, 88, 99, 128];
+        renderer.project_sheets.insert(1000, ProjectSheet { tiles });
+        let mut s = scene();
+        s.palette_sprite[0][1] = Rgb { r: 200, g: 200, b: 200 };
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 1,
+            palette: 0,
+            priority: true,
+            asset: None,
+            ..Sprite::default()
+        });
+        s.sprites.push(Sprite {
+            x: 0,
+            y: 0,
+            tile: 0,
+            palette: 0,
+            priority: true,
+            asset: Some(1000),
+            ..Sprite::default()
+        });
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 0, 0), [138, 144, 149], "半透明精灵像素与已绘制精灵混合");
+    }
+
+    #[test]
+    fn project_png_sprite_flip_out_of_bounds_and_partial_alpha_blend() {
         let mut renderer = synthetic_renderer();
         let mut tiles = vec![[0u8; 4]; 128];
         tiles[0] = [11, 22, 33, 255];
@@ -1247,8 +1327,8 @@ mod tests {
         assert_eq!(pixel(&frame, 7, 0), [11, 22, 33]);
         assert_eq!(
             pixel(&frame, 6, 0),
-            [77, 88, 99],
-            "半透明像素按不透明实色绘制（翻转后位于 x=6）"
+            [44, 54, 65],
+            "半透明像素与 backdrop 混合（翻转后位于 x=6）"
         );
 
         let mut out_of_bounds = scene();

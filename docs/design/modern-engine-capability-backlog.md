@@ -41,7 +41,7 @@
 
 | 现状 | 需要增加 |
 |---|---|
-| **P0-3 已把帧缓冲宽度参数化**（`ViewportGeometry`，默认 256×224/384×224，帧缓冲高 240；`RgbPainter`/`IndexPainter` 宽度字段化）；仍缺通用渲染命令抽象 | **通用渲染命令/场景抽象**：多层 BG（视差比例、自动滚动、图层偏移）、sprite/OAM（属性、优先级、调色板、翻转、尺寸表）、半透明/混合、遮罩、独立 HUD/UI 层 |
+| **P0-3 已把帧缓冲宽度参数化**（`ViewportGeometry`，默认 256×224/384×224，帧缓冲高 240；`RgbPainter`/`IndexPainter` 宽度字段化）；仍缺通用渲染命令抽象 | **通用渲染命令/场景抽象**：多层 BG（视差比例、自动滚动、图层偏移）、sprite/OAM（属性、优先级、调色板、翻转、尺寸表）、半透明/混合（项目 PNG 像素 alpha 混合已落地 2027-01-01 切片 26；文本/矩形等 overlay 仍实色）、遮罩、独立 HUD/UI 层 |
 | `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-render/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（默认 256×224，宽屏 384×224，帧缓冲高 240）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
 | 无 UI 状态机/菜单/文字/叠加层 | **UI 场景栈与输入路由**：Explore / Pause / Map / DoorTransition / SaveFeedback；暂停冻结策略；UI 不污染 sim tick |
 | **P0-5 已有基础**：`MapProjection`/`project_minimap`（每区 32×32 `Minimap` 位图投影；2026-12-30 Task 2 后将改由内容包地图格/房间图派生，见顶部更正）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
