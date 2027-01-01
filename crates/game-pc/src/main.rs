@@ -630,6 +630,11 @@ fn resolve_initial_scale(cli_scale: Option<u8>, config_scale: u8) -> u8 {
     cli_scale.unwrap_or(config_scale)
 }
 
+/// 由已解析的 CLI 参数与配置档位得出窗口初始缩放（CLI 显式 `--scale` 优先）。
+fn initial_scale_from_args(args: &CliArgs, config_scale: u8) -> u8 {
+    resolve_initial_scale(args.scale_explicit.then_some(args.scale as u8), config_scale)
+}
+
 /// 判断是否需要按会话的新缩放档位重建窗口；相同档位不重建。
 fn scale_change(current: u8, desired: u8) -> Option<u8> {
     (desired != current).then_some(desired)
@@ -952,7 +957,7 @@ fn main() {
         }
     }
     let cli_scale = args.scale_explicit.then_some(args.scale as u8);
-    let initial_scale = resolve_initial_scale(cli_scale, input_config.settings.scale);
+    let initial_scale = initial_scale_from_args(&args, input_config.settings.scale);
     if let Some(scale) = cli_scale {
         input_config.settings.scale = scale;
     }
@@ -1208,9 +1213,11 @@ mod tests {
         let default = parse_args_from(std::iter::empty());
         assert!(!default.scale_explicit);
         assert_eq!(default.scale, DEFAULT_SCALE);
+        assert_eq!(initial_scale_from_args(&default, 1), 1, "无 --scale 时取配置档位");
         let parsed = parse_args_from(["--scale".to_string(), "3".to_string()].into_iter());
         assert!(parsed.scale_explicit);
         assert_eq!(parsed.scale, 3);
+        assert_eq!(initial_scale_from_args(&parsed, 1), 3, "显式 --scale 覆盖配置档位");
     }
 
     #[test]

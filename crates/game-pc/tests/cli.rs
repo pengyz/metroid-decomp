@@ -106,10 +106,12 @@ fn scale_cli_rejects_invalid_values() {
     }
     let out = run(&["--scale"]);
     assert_eq!(out.status.code(), Some(2), "缺少值应以 exit 2 失败");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--scale 需要 1..=4 的整数"), "stderr={stderr}");
 }
 
 #[test]
-fn scale_cli_overrides_config_without_rewriting_it_in_headless_mode() {
+fn scale_cli_is_accepted_without_rewriting_config_in_headless_mode() {
     let dir = temp_dir("scale-override");
     let config = dir.join("config.json");
     let mut cfg = InputConfig::default();
