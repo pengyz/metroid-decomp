@@ -606,74 +606,84 @@
       "name": "aim_diag_down_0",
       "elements": [
         {
-          "asset": 6,
+          "asset": 1003,
           "index": 0,
           "palette": 0,
-          "x": 0,
+          "x": -8,
           "y": -16,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
           "layer": 0
         },
         {
-          "asset": 6,
+          "asset": 1003,
           "index": 1,
           "palette": 0,
-          "x": -8,
+          "x": 0,
           "y": -16,
-          "flip_h": true,
-          "flip_v": false,
-          "layer": 0
-        },
-        {
-          "asset": 6,
-          "index": 65,
-          "palette": 0,
-          "x": 0,
-          "y": -8,
           "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 1
         },
         {
-          "asset": 6,
-          "index": 64,
+          "asset": 1003,
+          "index": 2,
           "palette": 0,
           "x": -8,
           "y": -8,
           "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 2
         },
         {
-          "asset": 6,
-          "index": 32,
+          "asset": 1003,
+          "index": 3,
           "palette": 0,
           "x": 0,
-          "y": 0,
-          "flip_h": true,
+          "y": -8,
+          "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 3
         },
         {
-          "asset": 6,
-          "index": 33,
+          "asset": 1003,
+          "index": 4,
           "palette": 0,
           "x": -8,
           "y": 0,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 4
         },
         {
-          "asset": 6,
-          "index": 49,
+          "asset": 1003,
+          "index": 5,
+          "palette": 0,
+          "x": 0,
+          "y": 0,
+          "flip_h": false,
+          "flip_v": false,
+          "layer": 5
+        },
+        {
+          "asset": 1003,
+          "index": 6,
           "palette": 0,
           "x": -8,
           "y": 8,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 6
+        },
+        {
+          "asset": 1003,
+          "index": 7,
+          "palette": 0,
+          "x": 0,
+          "y": 8,
+          "flip_h": false,
+          "flip_v": false,
+          "layer": 7
         },
         {
           "asset": 6,
@@ -683,7 +693,7 @@
           "y": 0,
           "flip_h": true,
           "flip_v": true,
-          "layer": 1
+          "layer": 8
         }
       ],
       "bbox": {
@@ -697,74 +707,84 @@
       "name": "aim_down_0",
       "elements": [
         {
-          "asset": 6,
+          "asset": 1003,
           "index": 0,
           "palette": 0,
-          "x": 0,
+          "x": -8,
           "y": -16,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
           "layer": 0
         },
         {
-          "asset": 6,
+          "asset": 1003,
           "index": 1,
           "palette": 0,
-          "x": -8,
+          "x": 0,
           "y": -16,
-          "flip_h": true,
-          "flip_v": false,
-          "layer": 0
-        },
-        {
-          "asset": 6,
-          "index": 65,
-          "palette": 0,
-          "x": 0,
-          "y": -8,
           "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 1
         },
         {
-          "asset": 6,
-          "index": 64,
+          "asset": 1003,
+          "index": 2,
           "palette": 0,
           "x": -8,
           "y": -8,
           "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 2
         },
         {
-          "asset": 6,
-          "index": 32,
+          "asset": 1003,
+          "index": 3,
           "palette": 0,
           "x": 0,
-          "y": 0,
-          "flip_h": true,
+          "y": -8,
+          "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 3
         },
         {
-          "asset": 6,
-          "index": 33,
+          "asset": 1003,
+          "index": 4,
           "palette": 0,
           "x": -8,
           "y": 0,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 4
         },
         {
-          "asset": 6,
-          "index": 49,
+          "asset": 1003,
+          "index": 5,
+          "palette": 0,
+          "x": 0,
+          "y": 0,
+          "flip_h": false,
+          "flip_v": false,
+          "layer": 5
+        },
+        {
+          "asset": 1003,
+          "index": 6,
           "palette": 0,
           "x": -8,
           "y": 8,
-          "flip_h": true,
+          "flip_h": false,
           "flip_v": false,
-          "layer": 0
+          "layer": 6
+        },
+        {
+          "asset": 1003,
+          "index": 7,
+          "palette": 0,
+          "x": 0,
+          "y": 8,
+          "flip_h": false,
+          "flip_v": false,
+          "layer": 7
         },
         {
           "asset": 6,
@@ -774,13 +794,13 @@
           "y": 0,
           "flip_h": true,
           "flip_v": true,
-          "layer": 1
+          "layer": 8
         }
       ],
       "bbox": {
         "x": -8,
         "y": -16,
-        "width": 16,
+        "width": 20,
         "height": 32
       }
     },

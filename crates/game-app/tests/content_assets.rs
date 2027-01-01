@@ -207,28 +207,39 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert!(arm.flip_h && !arm.flip_v);
     assert_eq!(arm.layer, 6);
 
-    let aim_diag_up = table
-        .frames
-        .iter()
-        .find(|frame| frame.name == "aim_diag_up_0")
-        .expect("现代帧表应包含 aim_diag_up_0");
-    assert_eq!(
-        aim_diag_up.elements.len(),
-        9,
-        "站姿对角瞄准为 8 项目躯干瓦片 + 1 NES 手臂瓦片"
-    );
-    for (i, element) in aim_diag_up.elements.iter().take(8).enumerate() {
-        assert_eq!(element.asset, 1003, "aim_diag_up_0 躯干元素应引用项目精灵页");
-        assert_eq!(element.index, i as u16);
-        assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
-        assert_eq!(element.y, -16 + (i / 2) as i32 * 8);
-        assert!(!element.flip_h && !element.flip_v);
-        assert_eq!(element.layer, i as i32);
+    for (frame_name, arm_x, arm_y, arm_flip_v) in [
+        ("aim_diag_up_0", 4, -16, false),
+        ("aim_diag_down_0", 4, 0, true),
+        ("aim_down_0", -4, 0, true),
+    ] {
+        let aim_frame = table
+            .frames
+            .iter()
+            .find(|frame| frame.name == frame_name)
+            .unwrap_or_else(|| panic!("现代帧表应包含 {frame_name}"));
+        assert_eq!(
+            aim_frame.elements.len(),
+            9,
+            "{frame_name} 为 8 项目躯干瓦片 + 1 NES 手臂瓦片"
+        );
+        for (i, element) in aim_frame.elements.iter().take(8).enumerate() {
+            assert_eq!(element.asset, 1003, "{frame_name} 躯干元素应引用项目精灵页");
+            assert_eq!(element.index, i as u16);
+            assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
+            assert_eq!(element.y, -16 + (i / 2) as i32 * 8);
+            assert!(!element.flip_h && !element.flip_v);
+            assert_eq!(element.layer, i as i32);
+        }
+        let aim_arm = aim_frame.elements.last().unwrap();
+        assert_eq!(
+            (aim_arm.asset, aim_arm.index, aim_arm.x, aim_arm.y),
+            (6, 105, arm_x, arm_y),
+            "{frame_name}"
+        );
+        assert!(aim_arm.flip_h);
+        assert_eq!(aim_arm.flip_v, arm_flip_v, "{frame_name}");
+        assert_eq!(aim_arm.layer, 8);
     }
-    let aim_arm = aim_diag_up.elements.last().unwrap();
-    assert_eq!((aim_arm.asset, aim_arm.index, aim_arm.x, aim_arm.y), (6, 105, 4, -16));
-    assert!(aim_arm.flip_h && !aim_arm.flip_v);
-    assert_eq!(aim_arm.layer, 8);
 
     let (loaded, loaded_assets) = game_app::load_content_bundle(&bundle).expect("读取 bundle + 资产");
     assert_eq!(loaded, pack);

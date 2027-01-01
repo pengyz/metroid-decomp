@@ -1670,42 +1670,49 @@ mod tests {
     }
 
     #[test]
-    fn modern_aim_diag_up_frame_0_projects_authored_1003_body_and_nes_arm() {
+    fn modern_aim_frame_0_projects_authored_1003_body_for_all_directions() {
         if !assets_ready_for_test() {
             return;
         }
-        let view = SceneView {
-            area: 0,
-            player: Some(PlayerView {
-                position_x: 100,
-                position_y: 120,
-                animation_frame: 0,
-                facing: Facing::Right,
-                modern_pose: ModernPose::Standing,
-                modern_aim: ModernAim::DiagonalUp,
-                ..PlayerView::default()
-            }),
-            content: Some(modern_content()),
-            ..SceneView::default()
-        };
-        let mut projection = ModernSceneProjection::new();
-        let (scene, _, _) = projection.project(&ScreenView::Game(view));
-        assert_eq!(scene.sprites.len(), 9);
-        for (i, sprite) in scene.sprites[..8].iter().enumerate() {
-            assert_eq!(sprite.asset, Some(1003), "sprite {i}");
-            assert_eq!(sprite.tile, i as u16, "sprite {i}");
-            assert_eq!(sprite.x, 92 + if i % 2 == 0 { 0 } else { 8 }, "sprite {i}");
-            assert_eq!(sprite.y, 104 + (i as i32 / 2) * 8, "sprite {i}");
-            assert_eq!(sprite.palette, 0, "sprite {i}");
-            assert!(!sprite.flip_horizontal && !sprite.flip_vertical, "sprite {i}");
-            assert!(!sprite.priority, "sprite {i}");
+        for (aim, arm_x, arm_y, arm_flip_v) in [
+            (ModernAim::DiagonalUp, 104, 104, false),
+            (ModernAim::DiagonalDown, 104, 120, true),
+            (ModernAim::Down, 96, 120, true),
+        ] {
+            let view = SceneView {
+                area: 0,
+                player: Some(PlayerView {
+                    position_x: 100,
+                    position_y: 120,
+                    animation_frame: 0,
+                    facing: Facing::Right,
+                    modern_pose: ModernPose::Standing,
+                    modern_aim: aim,
+                    ..PlayerView::default()
+                }),
+                content: Some(modern_content()),
+                ..SceneView::default()
+            };
+            let mut projection = ModernSceneProjection::new();
+            let (scene, _, _) = projection.project(&ScreenView::Game(view));
+            assert_eq!(scene.sprites.len(), 9, "{aim:?}");
+            for (i, sprite) in scene.sprites[..8].iter().enumerate() {
+                assert_eq!(sprite.asset, Some(1003), "{aim:?} sprite {i}");
+                assert_eq!(sprite.tile, i as u16, "{aim:?} sprite {i}");
+                assert_eq!(sprite.x, 92 + if i % 2 == 0 { 0 } else { 8 }, "{aim:?} sprite {i}");
+                assert_eq!(sprite.y, 104 + (i as i32 / 2) * 8, "{aim:?} sprite {i}");
+                assert_eq!(sprite.palette, 0, "{aim:?} sprite {i}");
+                assert!(!sprite.flip_horizontal && !sprite.flip_vertical, "{aim:?} sprite {i}");
+                assert!(!sprite.priority, "{aim:?} sprite {i}");
+            }
+            let arm = &scene.sprites[8];
+            assert_eq!(arm.asset, None, "{aim:?}");
+            assert_eq!(arm.tile, 105, "{aim:?}");
+            assert_eq!((arm.x, arm.y), (arm_x, arm_y), "{aim:?}");
+            assert!(arm.flip_horizontal, "{aim:?}");
+            assert_eq!(arm.flip_vertical, arm_flip_v, "{aim:?}");
+            assert!(!arm.priority, "{aim:?}");
         }
-        let arm = &scene.sprites[8];
-        assert_eq!(arm.asset, None);
-        assert_eq!(arm.tile, 105);
-        assert_eq!((arm.x, arm.y), (104, 104));
-        assert!(arm.flip_horizontal && !arm.flip_vertical);
-        assert!(!arm.priority);
     }
 
     #[test]
@@ -2939,10 +2946,11 @@ mod tests {
             let base = samus_frame_sprites(frame_id, 0, 0, false, None);
             for (name, aim, (arm_x, arm_y, arm_flip_v)) in overlays {
                 let frame = modern_frames::aim_overlay(Some(table), frame_id, ModernPose::Standing, aim).unwrap();
-                if name == "aim_diag_up" && frame_id == 0 {
-                    assert_eq!(frame.len(), 9, "作者 aim_diag_up_0 为 8 项目躯干瓦片 + 1 NES 手臂");
+                if frame_id == 0 {
+                    let authored_name = format!("{name}_0");
+                    assert_eq!(frame.len(), 9, "作者 {authored_name} 为 8 项目躯干瓦片 + 1 NES 手臂");
                     for (i, element) in frame.iter().take(8).enumerate() {
-                        assert_eq!(element.asset, 1003);
+                        assert_eq!(element.asset, 1003, "{authored_name}");
                         assert_eq!(element.index, i as u16);
                         assert_eq!(element.x, if i % 2 == 0 { -8 } else { 0 });
                         assert_eq!(element.y, -16 + (i / 2) as i32 * 8);
@@ -2952,7 +2960,8 @@ mod tests {
                     let arm = frame.last().unwrap();
                     assert_eq!(
                         (arm.asset, arm.index, arm.x, arm.y, arm.flip_h, arm.flip_v, arm.layer),
-                        (6, 105, 4, -16, true, false, 8)
+                        (6, 105, arm_x, arm_y, true, arm_flip_v, 8),
+                        "{authored_name}"
                     );
                     continue;
                 }
@@ -3000,7 +3009,7 @@ mod tests {
     ///
     /// 下蹲/弹丸及作者瞄准帧是作者定义，随导出器固定在本测试常量里，因此导出器不依赖
     /// 既有 `samus_modern.json` 即可从 NES 精灵数据完整重建整张表。
-    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":1002,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1002,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1002,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1002,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1002,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1002,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":2,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-12,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"crouch_aim_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":-4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null},{"name":"aim_diag_up_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":4,"y":-16,"flip_h":true,"flip_v":false,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}}]"#;
+    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":1001,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1001,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1001,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1001,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1001,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1001,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":1002,"index":0,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":1002,"index":1,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":1002,"index":2,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":1002,"index":3,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":1002,"index":4,"palette":0,"x":-8,"y":4,"flip_h":false,"flip_v":false,"layer":4},{"asset":1002,"index":5,"palette":0,"x":0,"y":4,"flip_h":false,"flip_v":false,"layer":5},{"asset":6,"index":23,"palette":0,"x":2,"y":-4,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-12,"flip_h":true,"flip_v":false,"layer":6}],"bbox":null},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"crouch_aim_down","elements":[{"asset":6,"index":13,"palette":0,"x":-8,"y":-12,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":14,"palette":0,"x":0,"y":-12,"flip_h":false,"flip_v":false,"layer":1},{"asset":6,"index":29,"palette":0,"x":-8,"y":-4,"flip_h":false,"flip_v":false,"layer":2},{"asset":6,"index":30,"palette":0,"x":0,"y":-4,"flip_h":false,"flip_v":false,"layer":3},{"asset":6,"index":60,"palette":0,"x":-8,"y":4,"flip_h":true,"flip_v":false,"layer":4},{"asset":6,"index":59,"palette":0,"x":0,"y":4,"flip_h":true,"flip_v":false,"layer":5},{"asset":6,"index":105,"palette":0,"x":-4,"y":-4,"flip_h":true,"flip_v":true,"layer":6}],"bbox":null},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null},{"name":"aim_diag_up_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":4,"y":-16,"flip_h":true,"flip_v":false,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}},{"name":"aim_down_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":-4,"y":0,"flip_h":true,"flip_v":true,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}},{"name":"aim_diag_down_0","elements":[{"asset":1003,"index":0,"palette":0,"x":-8,"y":-16,"flip_h":false,"flip_v":false,"layer":0},{"asset":1003,"index":1,"palette":0,"x":0,"y":-16,"flip_h":false,"flip_v":false,"layer":1},{"asset":1003,"index":2,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":2},{"asset":1003,"index":3,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":3},{"asset":1003,"index":4,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":4},{"asset":1003,"index":5,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":5},{"asset":1003,"index":6,"palette":0,"x":-8,"y":8,"flip_h":false,"flip_v":false,"layer":6},{"asset":1003,"index":7,"palette":0,"x":0,"y":8,"flip_h":false,"flip_v":false,"layer":7},{"asset":6,"index":105,"palette":0,"x":4,"y":0,"flip_h":true,"flip_v":true,"layer":8}],"bbox":{"x":-8,"y":-16,"width":20,"height":32}}]"#;
 
     #[test]
     #[ignore]
