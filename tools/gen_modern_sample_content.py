@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the original example project content used by data/content slices 27/28/36.
+"""Generate the original example project content used by data/content slices 27/28/36/37.
 
 The tileset PNG, its tile passability metadata, the example room, and the
 original project sprite sheet referenced by the modern frame table are all
@@ -90,8 +90,14 @@ def build_tileset() -> dict:
     }
 
 
-def build_room() -> dict:
+def build_room(index: int = 40) -> dict:
     wall, air, floor = "1:0", "0:0", "9:0"
+    if index == 40:
+        platforms = ((22, 5, 10), (26, 18, 25))
+    elif index == 41:
+        platforms = ((24, 4, 12), (19, 18, 27), (14, 6, 14), (9, 17, 25))
+    else:
+        raise ValueError(f"unsupported authored room index {index}")
     rows = []
     for y in range(30):
         row = []
@@ -100,15 +106,13 @@ def build_room() -> dict:
                 row.append(wall if y == 0 else floor)
             elif x == 0 or x == 31:
                 row.append(wall)
-            elif y == 22 and 5 <= x <= 10:
-                row.append(floor)
-            elif y == 26 and 18 <= x <= 25:
+            elif any(y == py and lo <= x <= hi for py, lo, hi in platforms):
                 row.append(floor)
             else:
                 row.append(air)
         rows.append(" ".join(row))
     return {
-        "key": {"area": 4, "index": 40},
+        "key": {"area": 4, "index": index},
         "width_tiles": 32,
         "height_tiles": 30,
         "base_palette": 0,
@@ -241,7 +245,8 @@ def main() -> None:
     png = CONTENT / ASSET_REL
     write_png(png, 128, 128, tileset_png())
     write_json(CONTENT / "tilesets/1000.json", build_tileset())
-    write_json(CONTENT / "rooms/4/40.json", build_room())
+    write_json(CONTENT / "rooms/4/40.json", build_room(40))
+    write_json(CONTENT / "rooms/4/41.json", build_room(41))
 
     sprite_png_path = CONTENT / SPRITE_REL
     write_png(sprite_png_path, 16, 24, sprite_png())
@@ -337,6 +342,7 @@ def main() -> None:
     print(f"wrote {sprite_fire_png_path.relative_to(ROOT)} sha256={fire_digest}")
     print("wrote data/content/tilesets/1000.json")
     print("wrote data/content/rooms/4/40.json")
+    print("wrote data/content/rooms/4/41.json")
 
 
 if __name__ == "__main__":

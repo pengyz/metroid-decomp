@@ -58,6 +58,12 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .room(RoomKey::new(AreaId::from_raw(4), 40))
         .expect("作者覆盖房间 4:40");
     assert_eq!(room.tileset, Some(1000), "4:40 应使用项目 tileset 1000");
+    let second_room = pack
+        .room(RoomKey::new(AreaId::from_raw(4), 41))
+        .expect("作者覆盖房间 4:41");
+    assert_eq!(second_room.tileset, Some(1000), "4:41 应使用项目 tileset 1000");
+    assert_eq!((second_room.width_tiles, second_room.height_tiles), (32, 30));
+    assert_eq!(second_room.tiles.len(), 32 * 30, "4:41 应为 32×30 的原创布局");
 
     let sprite_asset = pack
         .assets
