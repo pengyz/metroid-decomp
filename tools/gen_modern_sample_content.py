@@ -19,14 +19,6 @@ ASSET_REL = "assets/tilesets/modern_tileset_1000.png"
 TILESET_ID = 1000
 
 
-def paeth(a: int, b: int, c: int) -> int:
-    p = a + b - c
-    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-    if pa <= pb and pa <= pc:
-        return a
-    return b if pb <= pc else c
-
-
 def write_png(path: Path, width: int, height: int, rgba: bytes) -> None:
     raw = bytearray()
     for y in range(height):
@@ -138,8 +130,10 @@ def main() -> None:
 
     manifest_path = CONTENT / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    found = False
     for asset in manifest.get("assets", []):
         if asset.get("id") == TILESET_ID:
+            found = True
             asset.update({
                 "name": "modern.tileset.1000",
                 "kind": "tileset",
@@ -148,6 +142,8 @@ def main() -> None:
                 "license": "CC0-1.0",
                 "attribution": "metroid-decomp project",
             })
+    if not found:
+        raise SystemExit(f"manifest.json 缺少资产 id {TILESET_ID} 的声明")
     write_json(manifest_path, manifest)
 
     digest = hashlib.sha256(png.read_bytes()).hexdigest()

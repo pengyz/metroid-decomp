@@ -1184,6 +1184,27 @@ mod tests {
             err.contains("source.path") && err.contains("不一致"),
             "unexpected error: {err}"
         );
+
+        tileset.source = TilesetSourceKind::Project { path: None };
+        write_json_file(&tileset_path, &tileset).unwrap();
+        let err = build_and_write(&content, None, "dev", &root.join("out"), None).unwrap_err();
+        assert!(err.contains("缺 source.path"), "unexpected error: {err}");
+
+        tileset.source = TilesetSourceKind::Project {
+            path: Some("assets/tiles.bin".to_string()),
+        };
+        write_json_file(&tileset_path, &tileset).unwrap();
+        let mut manifest: ContentManifest =
+            serde_json::from_str(&fs::read_to_string(content.join("manifest.json")).unwrap()).unwrap();
+        manifest.assets[0].kind = AssetKind::Image;
+        write_json_file(&content.join("manifest.json"), &manifest).unwrap();
+        let err = build_and_write(&content, None, "dev", &root.join("out"), None).unwrap_err();
+        assert!(err.contains("类别应为 tileset"), "unexpected error: {err}");
+
+        manifest.assets.clear();
+        write_json_file(&content.join("manifest.json"), &manifest).unwrap();
+        let err = build_and_write(&content, None, "dev", &root.join("out"), None).unwrap_err();
+        assert!(err.contains("未在 manifest assets 中声明"), "unexpected error: {err}");
     }
 
     #[test]

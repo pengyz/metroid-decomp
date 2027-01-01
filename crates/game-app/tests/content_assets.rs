@@ -39,6 +39,10 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     let png = &assets[&1000];
     assert_eq!(project.byte_len as usize, png.len());
     assert_eq!(project.sha256, game_core::hash::sha256_hex(png));
+    assert_eq!(
+        project.sha256, "22915086cb116099af98a3c2b32bc36082152488f94e40885f969f0a11a6d602",
+        "示例项目 tileset 的固定内容指纹不得被替换回 NES 派生数据"
+    );
     assert_eq!(project.license.as_deref(), Some("CC0-1.0"));
     assert!(matches!(
         &project.source,
