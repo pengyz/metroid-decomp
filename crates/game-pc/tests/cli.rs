@@ -463,3 +463,114 @@ fn save_slot_rejects_out_of_range_and_non_numeric() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("--save-slot 需要 0..=2"));
 }
+
+fn decode_png_rgb(path: &Path) -> (u32, u32, Vec<u8>) {
+    let decoder = png::Decoder::new(std::io::BufReader::new(fs::File::open(path).unwrap()));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0u8; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgb);
+    (info.width, info.height, buf[..info.buffer_size()].to_vec())
+}
+
+#[test]
+fn headless_screenshot_writes_default_visible_viewport_png() {
+    let dir = temp_dir("screenshot-default");
+    let script = dir.join("script.txt");
+    let shot = dir.join("shot.png");
+    fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "400",
+        "--script",
+        script.to_str().unwrap(),
+        "--screenshot",
+        shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("已保存截图"),
+        "应报告截图路径"
+    );
+    let (width, height, rgb) = decode_png_rgb(&shot);
+    assert_eq!((width, height), (256, 224));
+    assert_eq!(rgb.len(), 256 * 224 * 3);
+    assert!(rgb.chunks_exact(3).any(|pixel| pixel != [0, 0, 0]), "截图不应全黑");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn headless_widescreen_screenshot_uses_wide_visible_size() {
+    let dir = temp_dir("screenshot-wide");
+    let script = dir.join("script.txt");
+    let shot = dir.join("wide.png");
+    fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "400",
+        "--widescreen",
+        "--script",
+        script.to_str().unwrap(),
+        "--screenshot",
+        shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let (width, height, rgb) = decode_png_rgb(&shot);
+    assert_eq!((width, height), (384, 224));
+    assert_eq!(rgb.len(), 384 * 224 * 3);
+    assert!(rgb.chunks_exact(3).any(|pixel| pixel != [0, 0, 0]), "宽屏截图不应全黑");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn headless_screenshot_draws_pause_menu_overlay() {
+    let dir = temp_dir("screenshot-pause");
+    let script = dir.join("script.txt");
+    let shot = dir.join("paused.png");
+    fs::write(&script, "310-311 START\n350-351 START\n850-851 START\n").unwrap();
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "852",
+        "--script",
+        script.to_str().unwrap(),
+        "--screenshot",
+        shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let (width, height, rgb) = decode_png_rgb(&shot);
+    assert_eq!((width, height), (256, 224));
+    let pixel = |x: usize, y: usize| -> [u8; 3] {
+        let i = (y * 256 + x) * 3;
+        [rgb[i], rgb[i + 1], rgb[i + 2]]
+    };
+    // PAUSED 标题在 (93,72) scale=2；P 字形行 1 列 4 为白，其左侧为背景。
+    assert_eq!(pixel(101, 74), [255, 255, 255], "PAUSED 标题字形应为白色");
+    assert_eq!(pixel(101, 72), [16, 16, 24], "标题字形上方应为背景色");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn screenshot_flag_requires_headless() {
+    let dir = temp_dir("screenshot-window-reject");
+    let shot = dir.join("shot.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--screenshot",
+        shot.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--screenshot 仅支持 --headless"), "stderr={stderr}");
+    assert!(!shot.exists());
+    let _ = fs::remove_dir_all(&dir);
+}

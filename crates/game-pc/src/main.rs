@@ -1,7 +1,7 @@
 //! game-pc —— 现代（Stage B）产品入口：窗口或 headless 运行现代内核。
 //!
 //! 用法：`game-pc --content PATH [--scale N(1..=4)] [--fps N] [--frames N] [--script FILE | --tas-sched FILE] [--borderless] [--topmost]`
-//!       `game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]`
+//!       `game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE]`
 //!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
 //!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
 //!       `--content` 为必填；内容包资产是产品入口的 NES 图形/投影资产来源（game-render-nes
@@ -33,11 +33,12 @@ const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 fn usage() -> &'static str {
     "用法: game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
      \x20     [--viewport 256x224|384x224 | --widescreen] [--borderless] [--topmost]\n\
-     \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL]\n\
+     \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE]\n\
      \x20     game-pc --headless --index-face DIR --content PATH [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
      --content PATH 必填：加载 dev bundle 目录或 release .pak（内容包及其 NES 图形/投影资产）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
-     窗口模式支持脚本输入；headless 忽略 --scale/--fps。\n\
+     窗口模式支持脚本输入；headless 忽略 --scale/--fps，但 --viewport/--widescreen 生效。\n\
+     --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 为 384x224）。\n\
      --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224
      --borderless 无系统边框；--topmost 窗口置顶（仅 Windows/macOS 生效，Linux 忽略；均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
@@ -136,6 +137,7 @@ struct CliArgs {
     tas_sched_path: Option<String>,
     audio_dump: Option<String>,
     audio_log: Option<String>,
+    screenshot: Option<String>,
     index_face: Option<String>,
     index_case: String,
     viewport: ViewportGeometry,
@@ -164,6 +166,7 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut tas_sched_path = None;
     let mut audio_dump = None;
     let mut audio_log = None;
+    let mut screenshot = None;
     let mut index_face = None;
     let mut index_case = String::from("modern");
     let mut viewport: Option<ViewportGeometry> = None;
@@ -224,6 +227,9 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
             }
             "--audio-log" => {
                 audio_log = Some(args.next().unwrap_or_else(|| fail("--audio-log 需要一个值")));
+            }
+            "--screenshot" => {
+                screenshot = Some(args.next().unwrap_or_else(|| fail("--screenshot 需要一个文件路径")));
             }
             "--viewport" => {
                 let value = args.next().unwrap_or_else(|| fail("--viewport 需要一个值，如 256x224"));
@@ -292,6 +298,9 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     if (audio_dump.is_some() || audio_log.is_some()) && !headless {
         fail("--audio-dump/--audio-log 仅支持 --headless（窗口模式请用实时音频）");
     }
+    if screenshot.is_some() && !headless {
+        fail("--screenshot 仅支持 --headless（窗口模式 F12 截图请用 --screenshot-dir）");
+    }
     if index_face.is_some() && !headless {
         fail("--index-face 仅支持 --headless");
     }
@@ -328,6 +337,7 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
         tas_sched_path,
         audio_dump,
         audio_log,
+        screenshot,
         index_face,
         index_case,
         viewport,
@@ -454,8 +464,10 @@ fn run_headless(
     tas_path: Option<String>,
     audio_dump: Option<String>,
     audio_log: Option<String>,
+    screenshot: Option<String>,
     index_face: Option<String>,
     index_case: &str,
+    viewport: ViewportGeometry,
     volume: u8,
 ) -> io::Result<()> {
     let mut n = frames;
@@ -466,6 +478,7 @@ fn run_headless(
     } else {
         create_session()?
     };
+    session.set_viewport(viewport);
     session.set_volume(volume);
     let mut pcm: Vec<i16> = Vec::new();
     let mut samples = Vec::new();
@@ -521,6 +534,22 @@ fn run_headless(
             }
             index_raw.extend_from_slice(&index_px[start..end]);
         }
+    }
+    if let Some(path) = screenshot.as_deref() {
+        let rgb = session.render().to_vec();
+        let visible = crop_visible_rgb(&rgb, viewport).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "--screenshot：视口裁剪失败（帧缓冲尺寸不匹配）",
+            )
+        })?;
+        write_png_file(
+            Path::new(path),
+            &visible,
+            usize::from(viewport.width),
+            usize::from(viewport.height),
+        )?;
+        println!("game-pc: 已保存截图 {path}");
     }
     if let Some(mut sink) = log_sink {
         sink.flush()?;
@@ -702,14 +731,17 @@ fn screenshot_path(dir: &Path, step: u64) -> std::path::PathBuf {
     dir.join(format!("screenshot-{step:06}.png"))
 }
 
-/// 把当前可见 RGB 帧写为 PNG（8-bit RGB；目录不存在时创建）。
-fn write_screenshot(dir: &Path, step: u64, rgb: &[u8], width: usize, height: usize) -> io::Result<std::path::PathBuf> {
+/// 把 RGB 帧写为 PNG 文件（8-bit RGB；父目录不存在时创建）。
+fn write_png_file(path: &Path, rgb: &[u8], width: usize, height: usize) -> io::Result<()> {
     if width == 0 || height == 0 || rgb.len() != width * height * 3 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "截图尺寸与 RGB 缓冲不一致"));
     }
-    std::fs::create_dir_all(dir)?;
-    let path = screenshot_path(dir, step);
-    let file = File::create(&path)?;
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let file = File::create(path)?;
     let mut encoder = png::Encoder::new(BufWriter::new(file), width as u32, height as u32);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
@@ -717,6 +749,13 @@ fn write_screenshot(dir: &Path, step: u64, rgb: &[u8], width: usize, height: usi
     let mut writer = encoder.write_header().map_err(to_io)?;
     writer.write_image_data(rgb).map_err(to_io)?;
     writer.finish().map_err(to_io)?;
+    Ok(())
+}
+
+/// 把当前可见 RGB 帧写为 PNG（8-bit RGB；目录不存在时创建）。
+fn write_screenshot(dir: &Path, step: u64, rgb: &[u8], width: usize, height: usize) -> io::Result<std::path::PathBuf> {
+    let path = screenshot_path(dir, step);
+    write_png_file(&path, rgb, width, height)?;
     Ok(path)
 }
 
@@ -993,8 +1032,10 @@ fn main() {
             args.tas_sched_path,
             args.audio_dump,
             args.audio_log,
+            args.screenshot,
             args.index_face,
             &args.index_case,
+            args.viewport,
             input_config.settings.volume,
         )
     } else {

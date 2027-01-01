@@ -58,6 +58,8 @@
 | **2027-01-01 切片 23/24/25 已落地（部分）**：界面开关持久化（`InputConfig.settings`：`map_overlay`/`hud_text`/`save_slot`/`volume`），设置菜单切换后 `game-pc` 原子写回 `config.json`；旧配置缺 `settings` 按默认值补全；启动时应用配置/`--map-overlay`/`--save-slot` 覆盖；设置菜单 SAVE SLOT 项循环 0→1→2 并持久化，VOLUME 项循环 0..=4（0 静音/4=100%）并持久化；暂停菜单/F5/F9 使用会话槽位；窗口与 headless 音频输出前按音量档位缩放 PCM；脚本/TAS 模式不落盘 | 仍缺完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 29 已落地（部分）**：窗口显示缩放持久化与设置菜单 SCALE 项（1x..=4x 循环，`InputConfig.settings.scale` 默认 2；配置校验 1..=4；`--scale N` 覆盖配置；`game-pc` 检测 `SimSession::scale()` 变化后以 `PcShell::with_frame_options` 重建窗口并重启实时音频；`game-app` `settings_menu_overlays(..., scale)` 显示 `SCALE: {n}x`；verifier 收口补窗口尺寸/切换判定的纯函数单测、CLI 非法值/覆盖、会话 2→3→4→1 回绕与 clamp、设置菜单到配置落盘的完整链路测试；人工探针记录见计划切片 29 记录） | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
+| **2027-01-01 切片 32 已落地（部分）**：`game-pc --headless --screenshot FILE` 在最终帧写出可见视口 PNG（默认 256×224；`--viewport/--widescreen` 决定裁剪尺寸，384×224；与窗口 F12 共用 `write_png_file` 与 `crop_visible_rgb`；窗口模式拒绝 `--screenshot`）；仍缺 headless 逐帧/序列截图与录制 | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
+
 
 ## 4. 音频
 
