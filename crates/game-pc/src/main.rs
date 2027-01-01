@@ -51,6 +51,7 @@ fn usage() -> &'static str {
      settings.map_overlay，初始关闭；本次强制开启后在设置菜单保存时按有效状态写回；小地图按每区域
      32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
+     --data-dir DIR 用户数据目录：未显式指定的 --config/--save-dir/--screenshot-dir 默认落在 DIR 下（DIR/config.json、DIR/saves、DIR/screenshots）；显式参数优先。不读 HOME/XDG 环境变量（no-env-hooks 纪律）。
      --save-dir DIR 存档目录（默认 ./saves，受 no-env-hooks 纪律不读 HOME 环境变量）；--save-slot N 存档槽 0..=2（覆盖 config.json 的 settings.save_slot；未指定时取配置值，缺省 0；若随后在设置菜单修改存档槽，将按有效状态写回 settings.save_slot）；
      窗口模式 F5 保存当前游戏内状态、F9 读取（无存档/损坏时提示并保持当前状态）。
      --screenshot-dir DIR 窗口模式 F12 截图 PNG 输出目录（默认 ./screenshots；文件名 screenshot-<帧号>.png，仅窗口模式）。
@@ -180,11 +181,14 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     let mut widescreen = false;
     let mut map_overlay = MapOverlay::default();
     let mut content: Option<std::path::PathBuf> = None;
+    let mut data_dir: Option<std::path::PathBuf> = None;
     let mut save_dir = std::path::PathBuf::from("saves");
+    let mut save_dir_explicit = false;
     let mut save_slot: Option<u8> = None;
     let mut screenshot_dir = std::path::PathBuf::from("screenshots");
     let mut screenshot_dir_explicit = false;
     let mut config = std::path::PathBuf::from("config.json");
+    let mut config_explicit = false;
     let mut rebinds: Vec<String> = Vec::new();
     let mut borderless = false;
     let mut topmost = false;
@@ -271,8 +275,16 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
                         .unwrap_or_else(|| fail("--content 需要一个目录或 .pak 文件")),
                 ));
             }
+            "--data-dir" => {
+                let value = args.next().unwrap_or_else(|| fail("--data-dir 需要一个目录"));
+                if value.is_empty() {
+                    fail("--data-dir 需要非空目录");
+                }
+                data_dir = Some(std::path::PathBuf::from(value));
+            }
             "--save-dir" => {
                 save_dir = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--save-dir 需要一个目录")));
+                save_dir_explicit = true;
             }
             "--save-slot" => {
                 save_slot = Some(match args.next().and_then(|v| v.parse::<u8>().ok()) {
@@ -287,6 +299,7 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
             }
             "--config" => {
                 config = std::path::PathBuf::from(args.next().unwrap_or_else(|| fail("--config 需要一个配置文件路径")));
+                config_explicit = true;
             }
             "--rebind" => {
                 rebinds.push(args.next().unwrap_or_else(|| fail("--rebind 需要 ACTION=KEY")));
@@ -356,6 +369,17 @@ fn parse_args_from(mut args: impl Iterator<Item = String>) -> CliArgs {
     };
     if index_face.is_some() && viewport != NES_VIEWPORT {
         fail("--index-face 仅支持默认 256x224 视口（索引面固定 256×224）");
+    }
+    if let Some(base) = &data_dir {
+        if !config_explicit {
+            config = base.join("config.json");
+        }
+        if !save_dir_explicit {
+            save_dir = base.join("saves");
+        }
+        if !screenshot_dir_explicit {
+            screenshot_dir = base.join("screenshots");
+        }
     }
     CliArgs {
         headless,
@@ -1557,5 +1581,37 @@ mod tests {
         let defaults = parse_args_from(std::iter::empty());
         assert_eq!(defaults.record_dir, None);
         assert_eq!(defaults.record_every, 1);
+    }
+
+    #[test]
+    fn parse_args_data_dir_sets_default_paths_and_explicit_overrides_win() {
+        let args = parse_args_from(["--data-dir", "/tmp/metroid-data"].into_iter().map(String::from));
+        assert_eq!(args.config, std::path::PathBuf::from("/tmp/metroid-data/config.json"));
+        assert_eq!(args.save_dir, std::path::PathBuf::from("/tmp/metroid-data/saves"));
+        assert_eq!(
+            args.screenshot_dir,
+            std::path::PathBuf::from("/tmp/metroid-data/screenshots")
+        );
+        let overridden = parse_args_from(
+            [
+                "--data-dir",
+                "/tmp/metroid-data",
+                "--config",
+                "/x/cfg.json",
+                "--save-dir",
+                "/y/saves",
+                "--screenshot-dir",
+                "/z/shots",
+            ]
+            .into_iter()
+            .map(String::from),
+        );
+        assert_eq!(overridden.config, std::path::PathBuf::from("/x/cfg.json"));
+        assert_eq!(overridden.save_dir, std::path::PathBuf::from("/y/saves"));
+        assert_eq!(overridden.screenshot_dir, std::path::PathBuf::from("/z/shots"));
+        let defaults = parse_args_from(std::iter::empty());
+        assert_eq!(defaults.config, std::path::PathBuf::from("config.json"));
+        assert_eq!(defaults.save_dir, std::path::PathBuf::from("saves"));
+        assert_eq!(defaults.screenshot_dir, std::path::PathBuf::from("screenshots"));
     }
 }

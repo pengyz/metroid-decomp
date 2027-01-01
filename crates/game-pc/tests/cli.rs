@@ -398,6 +398,68 @@ fn config_rebind_persists_and_invalid_rebind_leaves_file_unchanged() {
 }
 
 #[test]
+fn data_dir_sets_default_config_location_and_explicit_config_wins() {
+    let dir = temp_dir("data-dir");
+    let data = dir.join("userdata");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--data-dir",
+        data.to_str().unwrap(),
+        "--rebind",
+        "save=S",
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let config = data.join("config.json");
+    let text = fs::read_to_string(&config).expect("--data-dir 下应写出 config.json");
+    assert!(text.contains("\"save\": \"S\""), "配置应保存 save=S: {text}");
+    assert!(!dir.join("config.json").exists(), "不得在 cwd 另写 config.json");
+
+    let other = dir.join("other.json");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--data-dir",
+        data.to_str().unwrap(),
+        "--config",
+        other.to_str().unwrap(),
+        "--rebind",
+        "save=L",
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let other_text = fs::read_to_string(&other).expect("显式 --config 应优先");
+    assert!(other_text.contains("\"save\": \"L\""), "other={other_text}");
+    assert_eq!(
+        fs::read_to_string(&config).unwrap(),
+        text,
+        "显式 --config 不应改写 --data-dir 下的 config.json"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn data_dir_rejects_empty_value() {
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "1",
+        "--data-dir",
+        "",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--data-dir 需要非空目录"), "stderr={stderr}");
+}
+
+#[test]
 fn invalid_config_file_is_reported_and_help_lists_input_options() {
     let dir = temp_dir("input-config-bad");
     let config = dir.join("bad.json");
