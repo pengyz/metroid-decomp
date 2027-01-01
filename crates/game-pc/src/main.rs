@@ -1609,6 +1609,24 @@ mod tests {
         assert_eq!(overridden.config, std::path::PathBuf::from("/x/cfg.json"));
         assert_eq!(overridden.save_dir, std::path::PathBuf::from("/y/saves"));
         assert_eq!(overridden.screenshot_dir, std::path::PathBuf::from("/z/shots"));
+        let explicit_first = parse_args_from(
+            [
+                "--config",
+                "/x/cfg.json",
+                "--save-dir",
+                "/y/saves",
+                "--data-dir",
+                "/tmp/metroid-data",
+            ]
+            .into_iter()
+            .map(String::from),
+        );
+        assert_eq!(explicit_first.config, std::path::PathBuf::from("/x/cfg.json"));
+        assert_eq!(explicit_first.save_dir, std::path::PathBuf::from("/y/saves"));
+        assert_eq!(
+            explicit_first.screenshot_dir,
+            std::path::PathBuf::from("/tmp/metroid-data/screenshots")
+        );
         let defaults = parse_args_from(std::iter::empty());
         assert_eq!(defaults.config, std::path::PathBuf::from("config.json"));
         assert_eq!(defaults.save_dir, std::path::PathBuf::from("saves"));

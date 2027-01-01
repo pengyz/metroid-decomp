@@ -19,6 +19,10 @@ fn run(args: &[&str]) -> Output {
     Command::new(bin()).args(args).output().unwrap()
 }
 
+fn run_in(dir: &Path, args: &[&str]) -> Output {
+    Command::new(bin()).current_dir(dir).args(args).output().unwrap()
+}
+
 /// 测试夹具缓存中的 dev 内容包目录，供显式 `--content` 使用。
 fn content_bundle() -> &'static Path {
     static BUNDLE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -350,6 +354,10 @@ fn missing_option_values_are_rejected() {
         assert_eq!(out.status.code(), Some(2), "option={bad}");
         assert!(String::from_utf8_lossy(&out.stderr).contains("需要一个值"));
     }
+    let out = run(&["--data-dir"]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--data-dir 需要一个目录"), "stderr={stderr}");
 }
 
 #[test]
@@ -401,17 +409,20 @@ fn config_rebind_persists_and_invalid_rebind_leaves_file_unchanged() {
 fn data_dir_sets_default_config_location_and_explicit_config_wins() {
     let dir = temp_dir("data-dir");
     let data = dir.join("userdata");
-    let out = run(&[
-        "--content",
-        content_bundle().to_str().unwrap(),
-        "--headless",
-        "--frames",
-        "1",
-        "--data-dir",
-        data.to_str().unwrap(),
-        "--rebind",
-        "save=S",
-    ]);
+    let out = run_in(
+        &dir,
+        &[
+            "--content",
+            content_bundle().to_str().unwrap(),
+            "--headless",
+            "--frames",
+            "1",
+            "--data-dir",
+            data.to_str().unwrap(),
+            "--rebind",
+            "save=S",
+        ],
+    );
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     let config = data.join("config.json");
     let text = fs::read_to_string(&config).expect("--data-dir 下应写出 config.json");
@@ -419,19 +430,22 @@ fn data_dir_sets_default_config_location_and_explicit_config_wins() {
     assert!(!dir.join("config.json").exists(), "不得在 cwd 另写 config.json");
 
     let other = dir.join("other.json");
-    let out = run(&[
-        "--content",
-        content_bundle().to_str().unwrap(),
-        "--headless",
-        "--frames",
-        "1",
-        "--data-dir",
-        data.to_str().unwrap(),
-        "--config",
-        other.to_str().unwrap(),
-        "--rebind",
-        "save=L",
-    ]);
+    let out = run_in(
+        &dir,
+        &[
+            "--content",
+            content_bundle().to_str().unwrap(),
+            "--headless",
+            "--frames",
+            "1",
+            "--data-dir",
+            data.to_str().unwrap(),
+            "--config",
+            other.to_str().unwrap(),
+            "--rebind",
+            "save=L",
+        ],
+    );
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
     let other_text = fs::read_to_string(&other).expect("显式 --config 应优先");
     assert!(other_text.contains("\"save\": \"L\""), "other={other_text}");
