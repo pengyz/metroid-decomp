@@ -1289,6 +1289,18 @@ mod tests {
                     license: Some("CC0-1.0".to_string()),
                     attribution: Some("metroid-decomp project".to_string()),
                 },
+                AssetRef {
+                    id: 1002,
+                    name: "modern.sprite.samus_crouch_fire".to_string(),
+                    kind: AssetKind::SpritePage,
+                    sha256: "test".to_string(),
+                    byte_len: 0,
+                    source: AssetSource::ProjectFile {
+                        path: "assets/sprites/modern_samus_crouch_fire_1002.png".to_string(),
+                    },
+                    license: Some("CC0-1.0".to_string()),
+                    attribution: Some("metroid-decomp project".to_string()),
+                },
             ],
             frames: vec![table],
             checksum: String::new(),

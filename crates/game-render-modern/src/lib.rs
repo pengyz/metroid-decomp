@@ -1287,6 +1287,37 @@ mod tests {
     }
 
     #[test]
+    fn authored_project_sprite_page_1002_decodes_and_renders_real_fire_asset() {
+        let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_crouch_fire_1002.png");
+        let mut assets = BTreeMap::new();
+        assets.insert(1002u16, png.to_vec());
+        let sheets = decode_project_sheets(&assets);
+        let sheet = sheets
+            .get(&1002)
+            .expect("asset 1002 must decode as a 2x3 project sheet");
+        assert_eq!(sheet.tiles.len(), 6 * 64, "16x24 PNG = 2x3 tiles");
+
+        let mut renderer = synthetic_renderer();
+        renderer.project_sheets.insert(1002, sheet.clone());
+        let mut s = scene();
+        for i in 0..6 {
+            s.sprites.push(Sprite {
+                x: (i % 2) * 8,
+                y: (i / 2) * 8,
+                tile: i as u16,
+                palette: 0,
+                priority: true,
+                asset: Some(1002),
+                ..Sprite::default()
+            });
+        }
+        let frame = renderer.render(&s);
+        assert_eq!(pixel(&frame, 4, 4), [64, 224, 160], "visor 与 1001 相同的装甲底色");
+        assert_eq!(pixel(&frame, 13, 10), [255, 236, 128], "1002 枪口高亮像素");
+        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30], "透明像素保留 backdrop");
+    }
+
+    #[test]
     fn project_png_tileset_blends_partial_alpha_over_destination() {
         let mut renderer = synthetic_renderer();
         let mut tiles = vec![[0u8; 4]; 64];
