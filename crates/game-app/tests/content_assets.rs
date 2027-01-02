@@ -222,18 +222,21 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .iter()
         .find(|frame| frame.name == "crouch_idle")
         .expect("现代帧表应包含 crouch_idle");
-    // 下蹲空闲帧临时使用 NES 帧16 的合并版：头/躯干下移 8px，脚瓦片 50 以 flip_v 并入腿瓦片 34 同格。
+    // 下蹲空闲帧使用 NES 帧16 的合并版：保留头/躯干/腿与脚瓦片，去掉最左延伸腿瓦片 8，膝盖瓦片 34/7 上提 2px 使蹲姿收拢。
     let base = [
         (6u16, 0u16, 0i32, -13i32, true, false),
         (6, 1, -8, -13, true, false),
         (6, 65, 0, -5, false, false),
         (6, 64, -8, -5, false, false),
-        (6, 34, 0, 3, true, false),
-        (6, 7, -8, 3, true, false),
-        (6, 8, -16, 3, true, false),
+        (6, 34, 0, 1, true, false),
+        (6, 7, -8, 1, true, false),
         (6, 50, 0, 3, true, true),
     ];
-    assert_eq!(crouch.elements.len(), base.len(), "下蹲空闲帧为 NES 帧16 的 8 个瓦片");
+    assert_eq!(
+        crouch.elements.len(),
+        base.len(),
+        "下蹲空闲帧为 NES 帧16 合并后的 7 个瓦片"
+    );
     for (i, element) in crouch.elements.iter().enumerate() {
         assert_eq!(
             (
@@ -245,7 +248,7 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
                 element.flip_v
             ),
             base[i],
-            "crouch_idle 第 {i} 个瓦片应来自 NES 帧16 合并版"
+            "crouch_idle 第 {i} 个瓦片应来自 NES 帧16 收拢蹲姿"
         );
         assert_eq!(element.layer, 0);
     }
@@ -257,10 +260,10 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         .expect("现代帧表应包含 crouch_fire");
     assert_eq!(
         crouch_fire.elements.len(),
-        9,
-        "开火下蹲为 8 个 NES 帧16 合并瓦片 + 1 NES 开火臂"
+        8,
+        "开火下蹲为 7 个 NES 帧16 收拢瓦片 + 1 NES 开火臂"
     );
-    for (i, element) in crouch_fire.elements.iter().take(8).enumerate() {
+    for (i, element) in crouch_fire.elements.iter().take(7).enumerate() {
         assert_eq!(
             (
                 element.asset,
@@ -271,7 +274,7 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
                 element.flip_v
             ),
             base[i],
-            "crouch_fire 第 {i} 个瓦片应来自 NES 帧16 合并版"
+            "crouch_fire 第 {i} 个瓦片应来自 NES 帧16 收拢蹲姿"
         );
         assert_eq!(element.layer, 0);
     }
@@ -292,10 +295,10 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
             .unwrap_or_else(|| panic!("现代帧表应包含 {frame_name}"));
         assert_eq!(
             frame.elements.len(),
-            9,
-            "{frame_name} 为 8 个 NES 帧16 合并瓦片 + 1 NES 手臂瓦片"
+            8,
+            "{frame_name} 为 7 个 NES 帧16 收拢瓦片 + 1 NES 手臂瓦片"
         );
-        for (i, element) in frame.elements.iter().take(8).enumerate() {
+        for (i, element) in frame.elements.iter().take(7).enumerate() {
             assert_eq!(
                 (
                     element.asset,
@@ -306,7 +309,7 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
                     element.flip_v
                 ),
                 base[i],
-                "{frame_name} 第 {i} 个瓦片应来自 NES 帧16 合并版"
+                "{frame_name} 第 {i} 个瓦片应来自 NES 帧16 收拢蹲姿"
             );
             assert_eq!(element.layer, 0);
         }

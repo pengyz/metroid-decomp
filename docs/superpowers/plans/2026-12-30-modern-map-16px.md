@@ -57,4 +57,5 @@
   3. 分组使用 `RoomGraph.open_edges` + 门/电梯断开 + 共享边界可通行 tile 对过滤，尚未按完整真实滚屏触发/93 格缺口建模；当前组数与原型 54 组不同，原型为屏幕边缘启发式参考且产物未入库，不能直接当验收计数。
   4. NES 数据没有独立隐藏房元数据；本切片将“含 power-up 且非 Start 的房间组”作为隐藏/特殊物品房（绿色），Start 组保持已探索蓝。Start 仅指包含 `AreaDefinition.start_cell` 的组（其余复用 Start 定义的组按 Boss/Elevator/Save/Map/Item/Normal 判定）；area1–4 的 start_cell 与电梯到达格重合，因此按 Elevator 显示 E 而非 S。`area_item_rooms` 是音乐触发表，不用于隐藏判定；作者侧 hidden 元数据仍待补齐。
   5. HUD/暂停图标记在 canonical 格位于 3×3 窗口外时，会落到窗口内该房间组的可见格；已补测试。
-- 本切片未实现/未改动：MZM 8px 自然蹲姿、Crawler 验收、全图缩放/平移交互与存档额外字段。
+- 本切片未实现/未改动：Crawler 验收、全图缩放/平移交互与存档额外字段。
+- 2027-01-02：MZM 8px 自然蹲姿已实现一版——以 NES 帧16 重组为基础收拢腿部（去最左延伸腿、膝上提 2px、脚底不动），空闲/开火/瞄准 7/8/8 精灵，基础身位 16×24、脚底 y=11、碰撞顶只降 8px；见 `data/content/frames/samus_modern.json` 与 `docs/findings/modern-player-action-assets.md` 更正。

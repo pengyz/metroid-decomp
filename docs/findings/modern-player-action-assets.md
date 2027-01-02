@@ -9,6 +9,8 @@
 
 ## 1. 现代自制帧表（Task 9）
 
+> 【2027-01-02 更正】`crouch_*` 已在 `3254d82e` 改回 NES 帧16 重组（不再使用项目精灵页 1001/1002）；本次再收拢：去掉左侧延伸腿瓦片 8，膝瓦片 34/7 上提 2px 到 y=1，脚瓦片 50 保持 y=3。下蹲空闲/开火/瞄准分别为 7/8/8 个精灵；基础身位 bbox 16×24（含臂瞄准 bbox 20/20/16×24，空闲/开火 bbox 为 null）。帧表模块现为 `crates/game-render-scene/src/modern_frames.rs`（上文 `game-render-nes` 为历史路径）；下表首段为历史方案，以本条与 `data/content/frames/samus_modern.json` 为准。
+
 帧表模块 `crates/game-render-nes/src/modern_frames.rs`。全部图块来自现有 CHR 图案表：
 头 `13/14`、胸 `29/30`、腿 `59/60`、水平臂 `23`、竖直臂 `105`、
 导弹左右半 `94/95`、导弹上下半 `20/36`；仅重排位置与翻转，无新图形。

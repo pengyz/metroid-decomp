@@ -309,62 +309,60 @@ def sprite_energy_png() -> bytes:
     return bytes(pixels)
 
 
-def build_crouch_frame() -> dict:
+def crouch_base_elements() -> list[dict]:
+    """NES frame 16 recomposed for a folded crouch: 7 tiles, feet fixed."""
+    specs = (
+        (0, 0, -13, True, False),
+        (1, -8, -13, True, False),
+        (65, 0, -5, False, False),
+        (64, -8, -5, False, False),
+        (34, 0, 1, True, False),
+        (7, -8, 1, True, False),
+        (50, 0, 3, True, True),
+    )
     elements = []
-    for i, (x, y) in enumerate(((-8, -12), (0, -12), (-8, -4), (0, -4), (-8, 4), (0, 4))):
+    for index, x, y, flip_h, flip_v in specs:
         elements.append({
-            "asset": SPRITE_ID,
-            "index": i,
+            "asset": 6,
+            "index": index,
             "palette": 0,
             "x": x,
             "y": y,
-            "flip_h": False,
-            "flip_v": False,
-            "layer": i,
+            "flip_h": flip_h,
+            "flip_v": flip_v,
+            "layer": 0,
         })
-    return {"name": "crouch_idle", "elements": elements, "bbox": None}
+    return elements
+
+
+def elements_bbox(elements: list[dict]) -> dict:
+    xs = [e["x"] for e in elements] + [e["x"] + 8 for e in elements]
+    ys = [e["y"] for e in elements] + [e["y"] + 8 for e in elements]
+    return {"x": min(xs), "y": min(ys), "width": max(xs) - min(xs), "height": max(ys) - min(ys)}
+
+
+def build_crouch_frame() -> dict:
+    return {"name": "crouch_idle", "elements": crouch_base_elements(), "bbox": None}
 
 
 def build_crouch_fire_frame() -> dict:
-    elements = []
-    for i, (x, y) in enumerate(((-8, -12), (0, -12), (-8, -4), (0, -4), (-8, 4), (0, 4))):
-        elements.append({
-            "asset": SPRITE_FIRE_ID,
-            "index": i,
-            "palette": 0,
-            "x": x,
-            "y": y,
-            "flip_h": False,
-            "flip_v": False,
-            "layer": i,
-        })
+    elements = crouch_base_elements()
     elements.append({
         "asset": 6,
         "index": 23,
         "palette": 0,
         "x": 2,
-        "y": -4,
+        "y": -5,
         "flip_h": True,
         "flip_v": False,
-        "layer": 6,
+        "layer": 1,
     })
     return {"name": "crouch_fire", "elements": elements, "bbox": None}
 
 
 def build_crouch_aim_frame(name: str, arm_x: int, arm_y: int, arm_flip_v: bool) -> dict:
-    """Original 2x3 project crouch sheet (1001) with the NES arm tile overlaid."""
-    elements = []
-    for i, (x, y) in enumerate(((-8, -12), (0, -12), (-8, -4), (0, -4), (-8, 4), (0, 4))):
-        elements.append({
-            "asset": SPRITE_ID,
-            "index": i,
-            "palette": 0,
-            "x": x,
-            "y": y,
-            "flip_h": False,
-            "flip_v": False,
-            "layer": i,
-        })
+    """NES frame 16 recomposed crouch with the NES aim arm overlaid."""
+    elements = crouch_base_elements()
     elements.append({
         "asset": 6,
         "index": 105,
@@ -373,12 +371,12 @@ def build_crouch_aim_frame(name: str, arm_x: int, arm_y: int, arm_flip_v: bool) 
         "y": arm_y,
         "flip_h": True,
         "flip_v": arm_flip_v,
-        "layer": 6,
+        "layer": 1,
     })
     return {
         "name": name,
         "elements": elements,
-        "bbox": {"x": -8, "y": -12, "width": 20, "height": 24},
+        "bbox": elements_bbox(elements),
     }
 
 
@@ -441,9 +439,9 @@ def main() -> None:
     for replacement in (
         build_crouch_frame(),
         build_crouch_fire_frame(),
-        build_crouch_aim_frame("crouch_aim_diag_up", 4, -12, False),
-        build_crouch_aim_frame("crouch_aim_diag_down", 4, -4, True),
-        build_crouch_aim_frame("crouch_aim_down", -4, -4, True),
+        build_crouch_aim_frame("crouch_aim_diag_up", 4, -13, False),
+        build_crouch_aim_frame("crouch_aim_diag_down", 4, 3, True),
+        build_crouch_aim_frame("crouch_aim_down", -4, 3, True),
         build_aim_frame("aim_diag_up_0", 4, -16, False),
         build_aim_frame("aim_diag_down_0", 4, 0, True),
         build_aim_frame("aim_down_0", -4, 0, True),

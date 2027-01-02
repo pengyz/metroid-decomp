@@ -1465,17 +1465,16 @@ mod tests {
         assert!(modern_frames::crouch_tiles(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Forward).is_none());
         assert!(modern_frames::aim_overlay(table, 8, ModernPose::Standing, ModernAim::Up).is_none());
-        // 下蹲空闲帧临时使用 NES 跳跃帧 16 的基帧（8 个瓦片）；
-        // 脚瓦片 50 以 flip_v 并入腿瓦片 34 同格（高度 24px），再整体上移 5px 使脚底回到地面线。
+        // 下蹲空闲帧使用 NES 跳跃帧 16 的收拢基帧（7 个瓦片：去掉最左延伸腿，膝盖上提）；
+        // 脚瓦片 50 以 flip_v 与腿瓦片同列（高度 24px）；膝瓦片 34/7 上提 2px 使蹲姿收拢，脚底保持 y=11。
         // 开火/斜向/向下瞄准在其上叠加对应手臂瓦片。
         let base = [
             (6, 0, 0, -13, true, false),
             (6, 1, -8, -13, true, false),
             (6, 65, 0, -5, false, false),
             (6, 64, -8, -5, false, false),
-            (6, 34, 0, 3, true, false),
-            (6, 7, -8, 3, true, false),
-            (6, 8, -16, 3, true, false),
+            (6, 34, 0, 1, true, false),
+            (6, 7, -8, 1, true, false),
             (6, 50, 0, 3, true, true),
         ];
         let crouch = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, ModernAim::Forward).unwrap();
@@ -1495,13 +1494,13 @@ mod tests {
             );
             assert_eq!(element.layer, 0);
         }
-        // 开火下蹲帧为 NES 帧 16 + 1 NES 开火臂。
+        // 开火下蹲帧为 NES 帧 16 收拢基帧 + 1 NES 开火臂。
         let crouch_fire = modern_frames::crouch_tiles(table, 34, ModernPose::Crouching, ModernAim::Forward).unwrap();
-        assert_eq!(crouch_fire.len(), 9);
-        assert_eq!((crouch_fire[8].asset, crouch_fire[8].index), (6, 23));
-        assert_eq!((crouch_fire[8].x, crouch_fire[8].y), (2, -5));
-        assert!(crouch_fire[8].flip_h && !crouch_fire[8].flip_v);
-        assert_eq!(crouch_fire[8].layer, 1);
+        assert_eq!(crouch_fire.len(), 8);
+        assert_eq!((crouch_fire[7].asset, crouch_fire[7].index), (6, 23));
+        assert_eq!((crouch_fire[7].x, crouch_fire[7].y), (2, -5));
+        assert!(crouch_fire[7].flip_h && !crouch_fire[7].flip_v);
+        assert_eq!(crouch_fire[7].layer, 1);
         // 斜向/向下下蹲帧为 NES 帧 16 + 1 NES 瞄准臂。
         for (aim, arm_x, arm_y, arm_flip_v) in [
             (ModernAim::DiagonalUp, 4, -13, false),
@@ -1509,8 +1508,8 @@ mod tests {
             (ModernAim::Down, -4, 3, true),
         ] {
             let tiles = modern_frames::crouch_tiles(table, 8, ModernPose::Crouching, aim).unwrap();
-            assert_eq!(tiles.len(), 9);
-            for (i, element) in tiles.iter().take(8).enumerate() {
+            assert_eq!(tiles.len(), 8);
+            for (i, element) in tiles.iter().take(7).enumerate() {
                 assert_eq!(
                     (
                         element.asset,
@@ -1524,11 +1523,11 @@ mod tests {
                     "下蹲瞄准帧第 {i} 个瓦片应来自 NES 帧 16"
                 );
             }
-            assert_eq!((tiles[8].asset, tiles[8].index), (6, 105));
-            assert_eq!((tiles[8].x, tiles[8].y), (arm_x, arm_y));
-            assert!(tiles[8].flip_h);
-            assert_eq!(tiles[8].flip_v, arm_flip_v);
-            assert_eq!(tiles[8].layer, 1);
+            assert_eq!((tiles[7].asset, tiles[7].index), (6, 105));
+            assert_eq!((tiles[7].x, tiles[7].y), (arm_x, arm_y));
+            assert!(tiles[7].flip_h);
+            assert_eq!(tiles[7].flip_v, arm_flip_v);
+            assert_eq!(tiles[7].layer, 1);
         }
         // 爆炸帧 53 / 空帧 0xF7 不走现代帧。
         assert!(modern_frames::crouch_tiles(table, 53, ModernPose::Crouching, ModernAim::Forward).is_none());
@@ -1647,9 +1646,9 @@ mod tests {
             "斜上瞄准必须切换到完整 NES 上瞄帧"
         );
         assert_eq!(diagonal.sprites, samus_frame_sprites(56, 100, 120, false, Some(0)));
-        // 下蹲空闲帧临时使用 NES 帧 16 的合并版（8 个精灵，高度 24px，asset=None 即 NES 精灵页）。
+        // 下蹲空闲帧为 NES 帧 16 收拢版（7 个精灵，高度 24px，asset=None 即 NES 精灵页）。
         let (crouch, _, _) = projection.project(&ScreenView::Game(view(ModernPose::Crouching, ModernAim::Forward)));
-        assert_eq!(crouch.sprites.len(), 8);
+        assert_eq!(crouch.sprites.len(), 7);
         assert_eq!(
             (
                 crouch.sprites[0].x,
@@ -2970,7 +2969,7 @@ mod tests {
     ///
     /// 下蹲/弹丸及作者瞄准帧是作者定义，随导出器固定在本测试常量里，因此导出器不依赖
     /// 既有 `samus_modern.json` 即可从 NES 精灵数据完整重建整张表。
-    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":23,"palette":0,"x":2,"y":-5,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":4,"y":-13,"flip_h":true,"flip_v":false,"layer":1}],"bbox":{"x":-16,"y":-13,"width":28,"height":24}},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":4,"y":3,"flip_h":true,"flip_v":true,"layer":1}],"bbox":{"x":-16,"y":-13,"width":28,"height":24}},{"name":"crouch_aim_down","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":8,"palette":0,"x":-16,"y":3,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":-4,"y":3,"flip_h":true,"flip_v":true,"layer":1}],"bbox":{"x":-16,"y":-13,"width":24,"height":24}},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null}]"#;
+    const AUTHORED_FRAMES: &str = r#"[{"name":"crouch_idle","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0}],"bbox":null},{"name":"crouch_fire","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":23,"palette":0,"x":2,"y":-5,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"crouch_aim_diag_up","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":4,"y":-13,"flip_h":true,"flip_v":false,"layer":1}],"bbox":{"x":-8,"y":-13,"width":20,"height":24}},{"name":"crouch_aim_diag_down","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":4,"y":3,"flip_h":true,"flip_v":true,"layer":1}],"bbox":{"x":-8,"y":-13,"width":20,"height":24}},{"name":"crouch_aim_down","elements":[{"asset":6,"index":0,"palette":0,"x":0,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":1,"palette":0,"x":-8,"y":-13,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":65,"palette":0,"x":0,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":64,"palette":0,"x":-8,"y":-5,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":34,"palette":0,"x":0,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":7,"palette":0,"x":-8,"y":1,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":50,"palette":0,"x":0,"y":3,"flip_h":true,"flip_v":true,"layer":0},{"asset":6,"index":105,"palette":0,"x":-4,"y":3,"flip_h":true,"flip_v":true,"layer":1}],"bbox":{"x":-8,"y":-13,"width":16,"height":24}},{"name":"projectile_diag_up_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":-8,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":0,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_up_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":-8,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":0,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_37","elements":[{"asset":6,"index":94,"palette":0,"x":0,"y":0,"flip_h":true,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":-8,"y":-8,"flip_h":true,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_diag_down_38","elements":[{"asset":6,"index":94,"palette":0,"x":-8,"y":0,"flip_h":false,"flip_v":false,"layer":0},{"asset":6,"index":95,"palette":0,"x":0,"y":-8,"flip_h":false,"flip_v":false,"layer":1}],"bbox":null},{"name":"projectile_down_37_38_39","elements":[{"asset":6,"index":20,"palette":0,"x":-4,"y":0,"flip_h":false,"flip_v":true,"layer":0},{"asset":6,"index":36,"palette":0,"x":-4,"y":-8,"flip_h":false,"flip_v":true,"layer":1}],"bbox":null}]"#;
 
     #[test]
     #[ignore]
