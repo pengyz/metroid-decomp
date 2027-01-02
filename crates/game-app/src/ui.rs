@@ -3,7 +3,7 @@
 //! 本模块只做「可见帧上的叠加绘制」与只读活动状态；不改变 sim tick，
 //! 不触碰 NES 默认渲染路径（默认关闭，由启动参数显式开启）。
 
-use game_core::{Activity, MapProjection, MAP_GRID};
+use game_core::{Activity, MapProjection, ModernMapProjection, ABILITY_TOTAL, MAP_GRID, MODERN_MAP_CELL_PX};
 use game_platform::PadState;
 use game_render::{ColorRect, Overlay, Rgb, SpriteOverlay, TextOverlay};
 
@@ -758,6 +758,294 @@ pub fn pause_map_overlays(width: u16, height: u16, projection: &MapProjection) -
     overlays
 }
 
+const MODERN_MAP_BACKDROP: [u8; 3] = [10, 12, 20];
+const MODERN_MAP_UNEXPLORED: [u8; 3] = [52, 56, 68];
+const MODERN_MAP_EXPLORED: [u8; 3] = [72, 132, 232];
+const MODERN_MAP_HIDDEN: [u8; 3] = [68, 190, 104];
+const MODERN_MAP_CURRENT: [u8; 3] = [255, 224, 64];
+
+fn modern_room_color(projection: &ModernMapProjection, cell: game_core::MapCell) -> Option<[u8; 3]> {
+    let room = projection.room_at(cell)?;
+    if !room.visible() {
+        return None;
+    }
+    if room.current {
+        return Some(MODERN_MAP_CURRENT);
+    }
+    if room.explored {
+        return Some(if room.hidden {
+            MODERN_MAP_HIDDEN
+        } else {
+            MODERN_MAP_EXPLORED
+        });
+    }
+    Some(MODERN_MAP_UNEXPLORED)
+}
+
+fn modern_cell_overlays(
+    projection: &ModernMapProjection,
+    cell: game_core::MapCell,
+    x: i32,
+    y: i32,
+    window: &[game_core::MapCell],
+) -> Vec<Overlay> {
+    let mut overlays = Vec::new();
+    if let Some(color) = modern_room_color(projection, cell) {
+        overlays.push(Overlay::Rect(ColorRect {
+            x,
+            y,
+            width: MODERN_MAP_CELL_PX,
+            height: MODERN_MAP_CELL_PX,
+            color: rgb(color),
+        }));
+    }
+    if let Some(room) = projection.room_at(cell) {
+        let marker_cell = room
+            .marker_cell()
+            .filter(|marker| window.contains(marker))
+            .or_else(|| room.cells.iter().copied().find(|candidate| window.contains(candidate)));
+        if room.visible() && marker_cell == Some(cell) {
+            let marker = room.kind.marker();
+            if !marker.is_empty() {
+                overlays.push(Overlay::Text(TextOverlay {
+                    x: x + 6,
+                    y: y + 4,
+                    text: marker.to_string(),
+                    color: rgb([255, 255, 255]),
+                    scale: 1,
+                }));
+            }
+        }
+    }
+    if projection.current == Some(cell) {
+        overlays.extend(border_overlays(
+            x,
+            y,
+            i32::from(MODERN_MAP_CELL_PX),
+            rgb([255, 255, 255]),
+        ));
+    }
+    overlays
+}
+
+fn border_overlays(x: i32, y: i32, size: i32, color: Rgb) -> Vec<Overlay> {
+    const THICKNESS: i32 = 2;
+    vec![
+        Overlay::Rect(ColorRect {
+            x,
+            y,
+            width: u16::try_from(size).unwrap_or(0),
+            height: u16::try_from(THICKNESS).unwrap_or(0),
+            color,
+        }),
+        Overlay::Rect(ColorRect {
+            x,
+            y: y + size - THICKNESS,
+            width: u16::try_from(size).unwrap_or(0),
+            height: u16::try_from(THICKNESS).unwrap_or(0),
+            color,
+        }),
+        Overlay::Rect(ColorRect {
+            x,
+            y,
+            width: u16::try_from(THICKNESS).unwrap_or(0),
+            height: u16::try_from(size).unwrap_or(0),
+            color,
+        }),
+        Overlay::Rect(ColorRect {
+            x: x + size - THICKNESS,
+            y,
+            width: u16::try_from(THICKNESS).unwrap_or(0),
+            height: u16::try_from(size).unwrap_or(0),
+            color,
+        }),
+    ]
+}
+
+/// 现代 HUD 小地图：3×3、16px/格、房间语义三态配色 + 当前格白框 + 特殊房字母。
+#[must_use]
+pub fn modern_minimap_overlays(width: u16, projection: &ModernMapProjection) -> Vec<Overlay> {
+    const CELL: i32 = MODERN_MAP_CELL_PX as i32;
+    const WINDOW: i32 = 3;
+    let Some(current) = projection.current else {
+        return Vec::new();
+    };
+    let grid_px = u16::try_from(WINDOW * CELL).unwrap_or(48);
+    let origin_x = i32::from(width.saturating_sub(grid_px + 4));
+    let origin_y = 18;
+    let mut overlays = vec![Overlay::Rect(ColorRect {
+        x: origin_x,
+        y: origin_y,
+        width: grid_px,
+        height: grid_px,
+        color: rgb(MODERN_MAP_BACKDROP),
+    })];
+    if !projection.area_name.is_empty() {
+        let name = projection.area_name.to_uppercase();
+        let name_width = i32::try_from(name.chars().count() * 8).unwrap_or(0);
+        overlays.push(Overlay::Text(TextOverlay {
+            x: (i32::from(width) - 4 - name_width).max(0),
+            y: 6,
+            text: name,
+            color: rgb([255, 255, 255]),
+            scale: 1,
+        }));
+    }
+    let mut window = Vec::with_capacity(9);
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let x = i32::from(current.x) + dx;
+            let y = i32::from(current.y) + dy;
+            if x < 0 || y < 0 {
+                continue;
+            }
+            window.push(game_core::MapCell::new(
+                u16::try_from(x).unwrap_or(u16::MAX),
+                u16::try_from(y).unwrap_or(u16::MAX),
+            ));
+        }
+    }
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let x = i32::from(current.x) + dx;
+            let y = i32::from(current.y) + dy;
+            if x < 0 || y < 0 {
+                continue;
+            }
+            let cell = game_core::MapCell::new(
+                u16::try_from(x).unwrap_or(u16::MAX),
+                u16::try_from(y).unwrap_or(u16::MAX),
+            );
+            overlays.extend(modern_cell_overlays(
+                projection,
+                cell,
+                origin_x + (dx + WINDOW / 2) * CELL,
+                origin_y + (dy + WINDOW / 2) * CELL,
+                &window,
+            ));
+        }
+    }
+    overlays
+}
+
+fn modern_item_lines(projection: &ModernMapProjection) -> Vec<String> {
+    let mut names = Vec::new();
+    let abilities = projection.abilities;
+    for (flag, name) in [
+        (game_core::AbilitySet::MORPH_BALL, "MORPH"),
+        (game_core::AbilitySet::MISSILES, "MISSILE"),
+        (game_core::AbilitySet::BOMBS, "BOMB"),
+        (game_core::AbilitySet::ICE_BEAM, "ICE"),
+        (game_core::AbilitySet::WAVE_BEAM, "WAVE"),
+        (game_core::AbilitySet::LONG_BEAM, "LONG"),
+        (game_core::AbilitySet::HIGH_JUMP, "HIGH"),
+        (game_core::AbilitySet::VARIA_SUIT, "VARIA"),
+        (game_core::AbilitySet::SCREW_ATTACK, "SCREW"),
+    ] {
+        if abilities.has(flag) {
+            names.push(name);
+        }
+    }
+    let text = if names.is_empty() {
+        "ITEMS NONE".to_string()
+    } else {
+        format!("ITEMS {}", names.join(" "))
+    };
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split(' ') {
+        if !line.is_empty() && line.len() + 1 + word.len() > 40 {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// 现代暂停大地图：16px/格、以当前位置为中心的视口窗，保留区域名/道具/特殊房/当前位置。
+#[must_use]
+pub fn modern_pause_map_overlays(width: u16, height: u16, projection: &ModernMapProjection) -> Vec<Overlay> {
+    const CELL: u16 = MODERN_MAP_CELL_PX;
+    let mut overlays = vec![Overlay::Rect(ColorRect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+        color: rgb(MODERN_MAP_BACKDROP),
+    })];
+    let item_lines = modern_item_lines(projection);
+    let header_h = 20u16.saturating_add(8u16.saturating_mul(u16::try_from(item_lines.len()).unwrap_or(0)));
+    let footer_h = 14u16;
+    let usable_w = width.saturating_sub(16);
+    let usable_h = height.saturating_sub(header_h + footer_h + 8);
+    let cols = u16::try_from(usize::from(usable_w / CELL)).unwrap_or(1).clamp(1, 32);
+    let rows = u16::try_from(usize::from(usable_h / CELL)).unwrap_or(1).clamp(1, 32);
+    let grid_w = cols * CELL;
+    let grid_h = rows * CELL;
+    let origin_x = i32::from((width.saturating_sub(grid_w)) / 2);
+    let origin_y = i32::from(header_h + (height.saturating_sub(header_h + footer_h).saturating_sub(grid_h)) / 2);
+    let (start_x, start_y) = projection.current.map_or((0, 0), |current| {
+        let cx = u16::try_from(current.x).unwrap_or(0);
+        let cy = u16::try_from(current.y).unwrap_or(0);
+        (
+            cx.saturating_sub(cols / 2).min(32u16.saturating_sub(cols)),
+            cy.saturating_sub(rows / 2).min(32u16.saturating_sub(rows)),
+        )
+    });
+    let window: Vec<game_core::MapCell> = (0..rows)
+        .flat_map(|row| (0..cols).map(move |col| game_core::MapCell::new(start_x + col, start_y + row)))
+        .collect();
+    for row in 0..rows {
+        for col in 0..cols {
+            let cell = game_core::MapCell::new(start_x + col, start_y + row);
+            overlays.extend(modern_cell_overlays(
+                projection,
+                cell,
+                origin_x + i32::from(col) * i32::from(CELL),
+                origin_y + i32::from(row) * i32::from(CELL),
+                &window,
+            ));
+        }
+    }
+    overlays.push(Overlay::Text(TextOverlay {
+        x: 8,
+        y: 6,
+        text: format!(
+            "{}  ET {}  MT {}  AB {}/{}",
+            projection.area_name.to_uppercase(),
+            projection.energy_tanks,
+            projection.missile_tanks,
+            projection.ability_count(),
+            ABILITY_TOTAL
+        ),
+        color: rgb([255, 255, 255]),
+        scale: 1,
+    }));
+    for (index, line) in item_lines.iter().enumerate() {
+        overlays.push(Overlay::Text(TextOverlay {
+            x: 8,
+            y: 16 + i32::try_from(index).unwrap_or(0) * 8,
+            text: line.clone(),
+            color: rgb([200, 208, 224]),
+            scale: 1,
+        }));
+    }
+    overlays.push(Overlay::Text(TextOverlay {
+        x: 8,
+        y: i32::from(height.saturating_sub(footer_h)),
+        text: "S START E ELEV B BOSS R SAVE M MAP I ITEM".to_string(),
+        color: rgb([160, 168, 184]),
+        scale: 1,
+    }));
+    overlays
+}
+
 /// 存档/读档反馈的叠加层（左上角 12×12 底板 + 8×8 颜色块）。
 #[must_use]
 pub fn save_feedback_overlays(feedback: &SaveFeedback) -> Vec<Overlay> {
@@ -867,7 +1155,7 @@ pub fn draw_save_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::{AreaId, MapCell};
+    use game_core::{AreaId, MapCell, ModernMapRoom};
 
     fn projection() -> MapProjection {
         MapProjection {
@@ -1663,5 +1951,183 @@ mod tests {
         }
         assert!(!banner.active());
         assert!(area_banner_overlays(&banner).is_empty());
+    }
+
+    fn modern_projection() -> ModernMapProjection {
+        ModernMapProjection {
+            area: AreaId::from_raw(0),
+            area_name: "Brinstar".to_owned(),
+            rooms: vec![
+                ModernMapRoom {
+                    cells: vec![MapCell::new(1, 1)],
+                    explored: true,
+                    hidden: false,
+                    kind: game_core::MapRoomKind::Start,
+                    current: false,
+                    marker: Some(MapCell::new(1, 1)),
+                },
+                ModernMapRoom {
+                    cells: vec![MapCell::new(1, 2)],
+                    explored: true,
+                    hidden: true,
+                    kind: game_core::MapRoomKind::Item,
+                    current: false,
+                    marker: Some(MapCell::new(1, 2)),
+                },
+                ModernMapRoom {
+                    cells: vec![MapCell::new(3, 1)],
+                    explored: false,
+                    hidden: true,
+                    kind: game_core::MapRoomKind::Item,
+                    current: false,
+                    marker: Some(MapCell::new(3, 1)),
+                },
+                ModernMapRoom {
+                    cells: vec![MapCell::new(2, 1)],
+                    explored: false,
+                    hidden: false,
+                    kind: game_core::MapRoomKind::Normal,
+                    current: true,
+                    marker: None,
+                },
+            ],
+            current: Some(MapCell::new(2, 1)),
+            energy_tanks: 2,
+            missile_tanks: 1,
+            abilities: game_core::AbilitySet::MISSILES,
+        }
+    }
+
+    #[test]
+    fn modern_minimap_uses_16px_three_states_and_hides_unexplored_hidden_rooms() {
+        let projection = modern_projection();
+        let overlays = modern_minimap_overlays(256, &projection);
+        let cell_color = |x: i32, y: i32| {
+            overlays.iter().find_map(|overlay| match overlay {
+                Overlay::Rect(rect) if rect.x == x && rect.y == y && rect.width == 16 && rect.height == 16 => {
+                    Some([rect.color.r, rect.color.g, rect.color.b])
+                }
+                _ => None,
+            })
+        };
+        // 3×3 窗口以 (2,1) 为中心：x=1..=3, y=0..=2；origin=(204,18)。
+        assert_eq!(cell_color(204, 34), Some([72, 132, 232]), "已探索普通房应画 16px 蓝格");
+        assert_eq!(cell_color(204, 50), Some([68, 190, 104]), "已探索隐藏房应画 16px 绿格");
+        assert_eq!(cell_color(220, 34), Some([255, 224, 64]), "当前房应画黄色");
+        assert_eq!(cell_color(236, 34), None, "未探索隐藏房不应显示");
+        assert!(
+            !overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "I" && text.x == 242 && text.y == 38)),
+            "未探索隐藏房不得泄漏道具标记"
+        );
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "I" && text.x == 210 && text.y == 54)),
+            "已探索隐藏房应显示道具标记"
+        );
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "BRINSTAR")),
+            "HUD 应显示区域名"
+        );
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "S" && text.x == 210 && text.y == 38)),
+            "HUD 应显示起始房标记"
+        );
+    }
+
+    #[test]
+    fn modern_minimap_real_start_room_is_current_yellow_and_marked_at_start() {
+        crate::ensure_test_content_pack();
+        let pack = game_core::content::installed_content_pack().expect("test content pack");
+        let projection = game_core::project_modern_map(
+            &pack,
+            &game_core::Progress::new(),
+            AreaId::from_raw(0),
+            Some(MapCell::new(3, 14)),
+        )
+        .expect("projection");
+        let start = projection.room_at(MapCell::new(3, 14)).expect("start room");
+        assert_eq!(start.kind, game_core::MapRoomKind::Start);
+        assert!(start.current);
+        assert!(
+            !start.hidden,
+            "the start room must not be treated as a hidden item room"
+        );
+        assert_eq!(start.marker_cell(), Some(MapCell::new(3, 14)));
+        let overlays = modern_minimap_overlays(256, &projection);
+        for x in [204, 220, 236] {
+            assert!(
+                overlays.iter().any(|overlay| matches!(overlay, Overlay::Rect(rect)
+                    if rect.x == x && rect.y == 34 && [rect.color.r, rect.color.g, rect.color.b] == [255, 224, 64])),
+                "every visible cell of the current Start room must be yellow, not hidden green"
+            );
+        }
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "S" && text.x == 226 && text.y == 38)),
+            "the S marker belongs on the actual Start room cell"
+        );
+    }
+
+    #[test]
+    fn modern_minimap_keeps_a_clipped_room_marker_visible() {
+        let projection = ModernMapProjection {
+            area: AreaId::from_raw(0),
+            area_name: "Brinstar".to_owned(),
+            rooms: vec![ModernMapRoom {
+                cells: vec![MapCell::new(7, 18), MapCell::new(7, 19), MapCell::new(9, 19)],
+                explored: true,
+                hidden: false,
+                kind: game_core::MapRoomKind::Elevator,
+                current: true,
+                marker: Some(MapCell::new(7, 18)),
+            }],
+            current: Some(MapCell::new(9, 19)),
+            energy_tanks: 0,
+            missile_tanks: 0,
+            abilities: game_core::AbilitySet::empty(),
+        };
+        let overlays = modern_minimap_overlays(256, &projection);
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "E" && text.x == 226 && text.y == 38)),
+            "房间首格在 3×3 窗口外时，标记应落在窗口内的可见格"
+        );
+    }
+
+    #[test]
+    fn modern_pause_map_shows_area_items_and_special_room_legend() {
+        let projection = modern_projection();
+        let overlays = modern_pause_map_overlays(384, 224, &projection);
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text.starts_with("BRINSTAR  ET 2  MT 1  AB 1/9"))),
+            "暂停地图应显示区域名与已获容器/能力计数"
+        );
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text == "ITEMS MISSILE")),
+            "暂停地图应列出已获道具"
+        );
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Text(text)
+                if text.text.contains("S START") && text.text.contains("B BOSS"))),
+            "暂停地图应保留特殊房图例"
+        );
+        assert!(
+            overlays.iter().any(|overlay| matches!(overlay, Overlay::Rect(rect)
+                if rect.width == 16 && rect.height == 16)),
+            "暂停地图应使用 16px/格"
+        );
+        assert_eq!(
+            overlays
+                .iter()
+                .filter(|overlay| matches!(overlay, Overlay::Text(text) if text.text == "I"))
+                .count(),
+            1,
+            "暂停地图只显示已探索隐藏房的 I，不显示未探索隐藏房"
+        );
     }
 }

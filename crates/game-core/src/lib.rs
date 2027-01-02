@@ -21,6 +21,7 @@ pub mod map;
 pub mod minimap;
 pub mod mode;
 pub mod modern_input;
+pub mod modern_map;
 pub mod password;
 pub mod pickup;
 pub mod player;
@@ -55,6 +56,10 @@ pub use item::{ItemHistory, ItemId, ItemKind, PowerUpSlot};
 pub use minimap::{project_minimap, MapProjection, MAP_GRID};
 pub use mode::{Activity, GameMode, InGamePhase, Mode};
 pub use modern_input::{EdgeDecoder, InputBuffer, InputEdges, ModernButton, DEFAULT_BUFFER_FRAMES};
+pub use modern_map::{
+    project_modern_map, room_cells_for_cell, MapRoomKind, ModernMapProjection, ModernMapRoom, ABILITY_TOTAL,
+    MODERN_MAP_CELL_PX,
+};
 pub use password::{
     PasswordBytes, PasswordChars, PasswordCodec, PasswordData, PasswordValidation, NAR_PASSWORD_TABLE,
     PASSWORD_AGE_BYTES, PASSWORD_BYTE_COUNT, PASSWORD_CHAR_COUNT, PASSWORD_GRID, PASSWORD_GRID_COLS, PASSWORD_GRID_LEN,

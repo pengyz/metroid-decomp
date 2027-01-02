@@ -12,7 +12,7 @@
 2. **房间语义**：一个房间是一个方块；大房间可更长/更宽；房间边界由门/与其他区域的连接点决定。临时原型 `target/map-rooms-brinstar.png` 用「相邻屏幕边缘可通行且两边均无门对象则合并，有门/跨区断开」得到 54 个房间组，作为初始算法（去保真后由 `RoomGraph` 显式门/电梯边替代该启发式）。
 3. **三态配色**：未探索=灰/黑、已探索=蓝、隐藏房间=绿（进入隐藏空间后点亮）。
 4. **显示信息**：区域名称、已获得道具（能量罐/超级导弹等）、地图房、Boss 房、电梯房、存档房、恢复房等特殊房间使用文字/特殊图案标识、当前位置；**不显示未拿到的隐藏/特殊物品**。
-5. 探索记录在**进入房间后**更新（进入过程可逐帧变化，但不实时写地图）。
+5. 探索记录在**进入房间后**更新；门滚动、门入口与房间 load 过渡期间不写地图，过渡结束后再写入当前房间整组。
 6. 默认 NES 路径像素不变（256×224）；既有 84 场景不回归；新增测试+独立 verifier pass。
    > 【2026-12-30 更正】本条随去 NES 保真语义退役：实现时改为内容等价/现代语义功能脚本验收（见 `docs/superpowers/plans/2026-12-30-de-nes-fidelity.md` §5）。
 
@@ -44,3 +44,17 @@
 ## 下一步
 
 先请用户确认 HUD/标记形态与区域布局（或按暂定：暂停图 16px/格、HUD 暂按缩放/保留开关）；随后修正连通性模型（Task 1）并实现。
+
+## 实现记录（2027-01-02，分支工作树）
+
+- 新内核侧新增 `crates/game-core/src/modern_map.rs`：`project_modern_map` / `ModernMapProjection` / `ModernMapRoom` / `MapRoomKind`；16px/格、区域组三态（未探索灰、已探索蓝、隐藏绿）、当前房黄色、`S/E/B/R/M/I` 标记、未探索隐藏房 `visible()` 门控、已获道具行、区域名与图例。
+- 房间语义分组：`open_edges` 先排除 `door_edges`，电梯端点格（含 ending/legacy 端点）单独隔离；再要求两侧共享边界存在可通行 tile 对（`open_edge_connected`，用房间 `tiles[].passable` 与 `ScrollDirection` 判定），避免合并实心墙两侧房间（`room_cells_for_cell` 供会话层进房写整组）。当前 NES 数据得到组数 area0–4 = 278/283/313/210/262；原型 54 组来自屏幕边缘启发式参考（产物未入库），差异见已知缺口。
+- 会话/呈现：`session/mod.rs` 在 `Mode::Game` 每帧将当前房间组写入 `Progress.minimap`，`session/render.rs` 使用 `modern_minimap_overlays` / `modern_pause_map_overlays`；标题画面不显示地图（`map_overlay_enabled && mode == Game`）。旧 `minimap_overlays` / `pause_map_overlays` 保留作历史对照。
+- 验证：`cargo test --workspace --locked`（1284 passed / 1 ignored，总 1285）、`cargo fmt --all -- --check`、`python3 gates/cli.py check`（PASS=22 FAIL=0 SKIP=0）；真实显示截图 `target/map-shots/hud-final10.png`、`target/map-shots/pause-map-final10.png`（默认 M 键；点焦点后直接向窗口发键，先暂停再切换）。verifier-5 复核后修复当前房间整组黄色高亮，并在门滚动/入口/房间 load 过渡期间禁止写探索位图（新增过渡期不写入测试）。
+- 已知缺口（未在本切片关闭）：
+  1. Boss 标记已改为：enemy special attribute 仅在该 `RoomDefinition` 的首个地图格（行优先 canonical）标 Boss；Kraid area2 `(26,3)`、Ridley area4 `(9,7)` 各唯一；MotherBrain 由 Tourian 特项精确标记。作者侧 canonical Boss 元数据仍建议后续补。
+  2. `ContentPack` 当前无 `modern_objects`、`RoomType` 只有 Normal/Start；存档/地图房标记与图例已就绪但当前数据不会出现（非渲染缺陷，等待 authored 数据）。
+  3. 分组使用 `RoomGraph.open_edges` + 门/电梯断开 + 共享边界可通行 tile 对过滤，尚未按完整真实滚屏触发/93 格缺口建模；当前组数与原型 54 组不同，原型为屏幕边缘启发式参考且产物未入库，不能直接当验收计数。
+  4. NES 数据没有独立隐藏房元数据；本切片将“含 power-up 且非 Start 的房间组”作为隐藏/特殊物品房（绿色），Start 组保持已探索蓝。Start 仅指包含 `AreaDefinition.start_cell` 的组（其余复用 Start 定义的组按 Boss/Elevator/Save/Map/Item/Normal 判定）；area1–4 的 start_cell 与电梯到达格重合，因此按 Elevator 显示 E 而非 S。`area_item_rooms` 是音乐触发表，不用于隐藏判定；作者侧 hidden 元数据仍待补齐。
+  5. HUD/暂停图标记在 canonical 格位于 3×3 窗口外时，会落到窗口内该房间组的可见格；已补测试。
+- 本切片未实现/未改动：MZM 8px 自然蹲姿、Crawler 验收、全图缩放/平移交互与存档额外字段。

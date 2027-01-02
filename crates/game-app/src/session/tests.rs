@@ -504,6 +504,59 @@ fn session_map_projection_marks_explored_screen_cells_and_current_viewport() {
 }
 
 #[test]
+fn session_modern_map_projection_marks_whole_room_group() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    let mut snapshot = snapshot_with_full_player(false, 0);
+    snapshot.world.minimap = game_core::Minimap::new();
+    snapshot.run.player.on_elevator = false;
+    snapshot.run.player.door_data = 0;
+    assert!(session.restore_snapshot(&snapshot));
+    let neutral = input_from_pads(0, 0);
+    session.step(&neutral);
+    assert!(!session.activity().is_transitioning());
+
+    let projection = session.modern_map_projection().expect("进入游戏后有现代地图投影");
+    let current = projection.current.expect("当前视口格");
+    assert_eq!(projection.area_name, "Brinstar");
+    let room = projection.current_room().expect("当前房间组");
+    assert!(room.current, "当前组应标记 current");
+    assert!(room.contains(current), "当前组应包含当前视口格");
+    assert!(room.explored, "进入房间后当前组应已探索");
+    assert!(
+        room.cells.len() > 1,
+        "房间语义分组应覆盖多屏幕格（实际 {} 格）",
+        room.cells.len()
+    );
+    for cell in &room.cells {
+        assert!(
+            session.progress().minimap.is_explored(projection.area, *cell),
+            "当前房间组全部格应写入探索位图：{cell:?}"
+        );
+    }
+}
+
+#[test]
+fn session_modern_map_does_not_write_while_door_transition_is_active() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    let mut snapshot = snapshot_with_full_player(false, 0);
+    snapshot.world.minimap = game_core::Minimap::new();
+    assert!(session.restore_snapshot(&snapshot));
+    let before = session.progress().minimap.cells(snapshot.run.area).count();
+    let neutral = input_from_pads(0, 0);
+    session.step(&neutral);
+    assert!(session.activity().is_transitioning());
+    assert_eq!(
+        session.progress().minimap.cells(snapshot.run.area).count(),
+        before,
+        "门过渡期间不应提前点亮目的房间"
+    );
+}
+
+#[test]
 fn session_migrates_v1_snapshot_explored_rooms_to_screen_cells() {
     let Some(mut session) = test_session() else {
         return;
@@ -661,12 +714,15 @@ fn session_step_marks_current_viewport_cell_idempotently() {
     let mut snapshot = snapshot_with_full_player(false, 0);
     snapshot.world.minimap = game_core::Minimap::new();
     snapshot.world.legacy_explored = Vec::new();
+    snapshot.run.player.on_elevator = false;
+    snapshot.run.player.door_data = 0;
     assert!(session.restore_snapshot(&snapshot));
     let neutral = input_from_pads(0, 0);
     session.step(&neutral);
     let projection = session.map_projection().expect("进入游戏后有地图投影");
-    let viewport = MapCell::new(u16::from(snapshot.run.map_x), u16::from(snapshot.run.map_y));
-    assert_eq!(projection.explored, vec![viewport], "step 只标记当前视口格且幂等");
+    let modern = session.modern_map_projection().expect("进入游戏后有现代地图投影");
+    let expected = modern.current_room().expect("当前房间组").cells.clone();
+    assert_eq!(projection.explored, expected, "step 应标记整个当前房间组且幂等");
 }
 
 #[test]
@@ -707,14 +763,12 @@ fn session_clears_explored_world_cache_when_leaving_game() {
     }
     assert_eq!(session.sim().mode(), Mode::Game, "应按标题流程进入新游戏");
     let projection = session.map_projection().expect("新游戏有地图投影");
-    let viewport = {
-        let world = session.sim().world();
-        MapCell::new(u16::from(world.viewport.map_x), u16::from(world.viewport.map_y))
-    };
+    let modern = session.modern_map_projection().expect("新游戏有现代地图投影");
+    let expected = modern.current_room().expect("当前房间组").cells.clone();
     assert_eq!(
         projection.explored,
-        vec![viewport],
-        "新游戏只应标记当前视口格，实际 {} 格",
+        expected,
+        "新游戏应标记当前整个房间组，实际 {} 格",
         projection.explored.len()
     );
 }
@@ -767,6 +821,22 @@ fn disabling_map_overlay_clears_open_pause_map_and_allows_resume() {
 
     session.step_pad(PadState::START, 0);
     assert!(!session.sim().paused());
+}
+
+#[test]
+fn scene_overlays_do_not_draw_the_map_on_the_title_screen() {
+    let Some(mut session) = test_session() else {
+        return;
+    };
+    session.set_map_overlay_enabled(true);
+    assert_eq!(session.game_mode(), GameMode::Title);
+    let overlays = session.scene_overlays();
+    assert!(
+        !overlays
+            .iter()
+            .any(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.width == 16 && rect.height == 16)),
+        "标题画面不应绘制现代地图"
+    );
 }
 
 #[test]
@@ -895,7 +965,7 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
     assert!(
         overlays
             .iter()
-            .any(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.x >= 356 && rect.y >= 4)),
+            .any(|overlay| matches!(overlay, Overlay::Rect(rect) if rect.x >= 332 && rect.y >= 4 && rect.width == 16)),
         "minimap 应锚定宽视口右上角"
     );
 
@@ -913,7 +983,7 @@ fn session_scene_overlays_cover_wide_viewport_with_minimap_and_pause_map() {
             y: 0,
             width: 384,
             height: 224,
-            color: Rgb { r: 16, g: 16, b: 24 },
+            color: Rgb { r: 10, g: 12, b: 20 },
         }))
     );
 }
@@ -1262,7 +1332,7 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
     let minimap_index = paused_overlays
         .iter()
         .position(
-            |overlay| matches!(overlay, Overlay::Rect(rect) if rect.width == 8 && rect.height == 8 && rect.x >= 224),
+            |overlay| matches!(overlay, Overlay::Rect(rect) if rect.width == 16 && rect.height == 16 && rect.x >= 204),
         )
         .expect("minimap");
     let backdrop_index = paused_overlays
@@ -1316,7 +1386,8 @@ fn session_pause_overlay_shows_paused_and_hides_for_pause_map() {
     session.set_map_overlay_enabled(true);
     session.toggle_map();
     let mapped = texts(&session.scene_overlays());
-    assert!(mapped.iter().any(|text| text == "PAUSE MAP"));
+    assert!(mapped.iter().any(|text| text.starts_with("BRINSTAR")));
+    assert!(mapped.iter().any(|text| text.contains("ET ")));
     assert!(!mapped.iter().any(|text| text == "PAUSED"));
 
     // 关闭地图后回到 Paused；按开始键恢复游戏，暂停叠加层消失。

@@ -6,12 +6,13 @@
 
 use std::collections::HashMap;
 
+use game_core::content::installed_content_pack;
 use game_core::input::{Buttons, InputFrame};
 use game_core::item::ItemKind;
 use game_core::modern_input::{EdgeDecoder, ModernButton};
 use game_core::sim::Sim;
 use game_core::sound::{AudioEvent, ToneWrite};
-use game_core::{GameEvent, MapCell, Mode, Progress};
+use game_core::{project_modern_map, GameEvent, MapCell, Mode, ModernMapProjection, Progress};
 use game_platform::PadState;
 use game_render::{
     AudioRenderer, PageGrid, Renderer, SceneProjection, ViewportGeometry, NES_VIEWPORT, WIDESCREEN_VIEWPORT,
@@ -161,13 +162,26 @@ impl SimSession {
         self.audio.render_frame(&mut self.pending_audio);
         // 应用层进度：进入游戏内即记录当前区域的当前屏幕格（幂等）。
         if self.sim.mode() == Mode::Game {
-            self.progress.minimap_mut().mark(
-                self.sim.world().area,
-                MapCell::new(
+            let transitioning = self.sim.door_scroll_status() != 0
+                || self.sim.door_entry_status() != 0
+                || self.sim.room_load_window_remaining() > 0;
+            if !transitioning {
+                let mark_area = self.sim.world().area;
+                let mark_cell = MapCell::new(
                     u16::from(self.sim.world().viewport.map_x),
                     u16::from(self.sim.world().viewport.map_y),
-                ),
-            );
+                );
+                let _ = self.progress.minimap_mut().mark(mark_area, mark_cell);
+                if let Some(pack) = installed_content_pack() {
+                    if let Some(projection) = project_modern_map(&pack, &self.progress, mark_area, Some(mark_cell)) {
+                        if let Some(room) = projection.current_room() {
+                            for cell in room.cells.clone() {
+                                self.progress.minimap_mut().mark(mark_area, cell);
+                            }
+                        }
+                    }
+                }
+            }
             if let Some(player) = self.sim.player() {
                 self.progress.abilities = player.abilities;
                 self.progress.energy_tanks = player.energy_tank_count;
@@ -527,6 +541,14 @@ impl SimSession {
         let world = self.sim.world();
         let current = MapCell::new(u16::from(world.viewport.map_x), u16::from(world.viewport.map_y));
         Some(project_minimap(&self.progress.minimap, world.area, Some(current)))
+    }
+
+    /// 现代地图投影：房间语义分组 + 三态/标记/当前格（快照仍需 `ContentPack`）。
+    pub fn modern_map_projection(&self) -> Option<ModernMapProjection> {
+        let pack = installed_content_pack()?;
+        let world = self.sim.world();
+        let current = MapCell::new(u16::from(world.viewport.map_x), u16::from(world.viewport.map_y));
+        project_modern_map(&pack, &self.progress, world.area, Some(current))
     }
 }
 

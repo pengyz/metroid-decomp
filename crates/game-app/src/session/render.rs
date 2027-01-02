@@ -4,7 +4,7 @@ use game_core::sound::{AudioEvent, ToneWrite};
 use game_render::{Overlay, Renderer, Scene};
 
 use crate::ui::{
-    area_banner_overlays, hud_overlays, minimap_overlays, pause_map_overlays, pause_menu_overlays,
+    area_banner_overlays, hud_overlays, modern_minimap_overlays, modern_pause_map_overlays, pause_menu_overlays,
     save_feedback_overlays, settings_menu_overlays, SaveFeedback,
 };
 use crate::view::{screen_kind, screen_view_wide};
@@ -35,17 +35,17 @@ impl SimSession {
     /// 当前帧的语义叠加层（地图叠加 + 存档反馈；坐标相对可见视口）。
     pub fn scene_overlays(&self) -> Vec<Overlay> {
         let mut overlays = Vec::new();
-        if self.map_overlay_enabled {
-            if let Some(projection) = self.map_projection() {
-                if projection.current.is_some() || !projection.explored.is_empty() {
+        if self.map_overlay_enabled && self.sim.mode() == game_core::Mode::Game {
+            if let Some(projection) = self.modern_map_projection() {
+                if projection.current.is_some() || !projection.rooms.is_empty() {
                     if self.activity().is_map() {
-                        overlays.extend(pause_map_overlays(
+                        overlays.extend(modern_pause_map_overlays(
                             self.viewport.width,
                             self.viewport.height,
                             &projection,
                         ));
                     } else {
-                        overlays.extend(minimap_overlays(self.viewport.width, &projection));
+                        overlays.extend(modern_minimap_overlays(self.viewport.width, &projection));
                     }
                 }
             }
