@@ -6,7 +6,7 @@
 >
 > 状态：**设计评估（C 级）+ Phase 0 部分扩展缝实现**。> 【2026-12-29 更正】按用户 m40788 裁定，地图模型简化为每区 32×32 `Minimap` 位图 + 当前屏幕格；本文多处提及的 `RoomGraph`/`RoomMetadata`/`project_area_map`/`Progress.explored` 已从代码删除（当前实现见 `docs/spec/mzm-concept-alignment.md` §3.1/3.2/3.7），相关描述为历史记录。日期 2026-12-29（2026-12-29 更新：P0-1 `9153ba3a`、P0-2 `fbaebec6`、P0-3..P0-6 `caf805ff` 已提交推送）。来源：用户 m36543 范围（只做底层能力支持；美术资源、关卡数据、玩法逻辑由后续填充；目前尚未开发过任何游戏逻辑功能）。
 > 参考：[适配计划](../superpowers/plans/2026-12-29-mzm-modernization-adaptation-plan.md)、[MZM 资源/房间/渲染分析](../findings/mzm-resource-room-rendering-analysis.md)、[现代架构基础](modern-architecture-foundation.md)、[阶段 B 路线图](stage-b-roadmap.md)。
-> 本文件不含美术/关卡内容，不含 MZM 数据/代码复制（D5/§9）。本文件是**能力缺口清单**（后续要做什么）；其中部分 Phase 0 扩展缝已实现并提交推送（P0-1/P0-2；P0-3 视口参数化/宽屏/相机、P0-4 版本化快照 + SaveStorage + F5/F9 存读档、P0-5 地图投影 + HUD 小地图/暂停大地图叠加（默认关闭）、P0-6 Activity Explore/Paused/Map/DoorTransition + SaveFeedback + 输入路由）；各节「需要增加」保留未完成能力，已实现项在对应节标注。
+> 本文件不含美术/关卡内容，不含 MZM 数据/代码复制（D5/§9）。本文件是**能力缺口清单**（后续要做什么）；其中部分 Phase 0 扩展缝已实现并提交推送（P0-1/P0-2；P0-3 视口参数化/宽屏/相机、P0-4 版本化快照 + SaveStorage + F5/F9 存读档、P0-5 地图投影 + HUD 小地图/暂停大地图叠加（2027-01-02 更正：现代默认开启，见切片 44 后更正）、P0-6 Activity Explore/Paused/Map/DoorTransition + SaveFeedback + 输入路由）；各节「需要增加」保留未完成能力，已实现项在对应节标注。
 
 ## 0. 当前基线（已具备）
 
@@ -45,16 +45,16 @@
 - **【2027-01-02 更正】占位 Samus 精灵页 1001–1003 已全部删除**：用户要求萨姆斯必须使用原版 NES 精灵，禁止自绘占位机器人进入游戏。`data/content` 只保留 tileset 1000 与 HUD 图标 1004/1005；Samus 现代帧表全部复用 asset 6，`crouch_idle` 7 元素、`crouch_aim_*` 各 8 元素，`crouch_fire` 删除；蹲姿前向开火不绘制额外枪管，子弹起点取立绘半高（`CROUCH_FIRE_ORIGIN_Y_SHIFT=5`）。
 
 - **2027-01-01 切片 43 已落地（现代 HUD 能量图标项目精灵叠加层）**：`data/content` 增原创 8×8 项目精灵页 1005（`modern.sprite.energy_icon`，CC0-1.0，sha256 `69297a696166c6d18ab72d96b8d3f213493975b1c9d0d9dddd2a94483d64929a`）；`game-app` HUD `hud_overlays` 增能量图标 `Overlay::Sprite{asset:1005,index:0}` 位于 `(8,208)`，能量文本移到 `(18,208)`（导弹图标/文本保持 `(8,216)`/`(18,216)`）；`content_assets`/`ui`/`session` 与 `game-render-modern` 真实 1005 PNG 渲染/翻转/裁剪测试覆盖；`pack-tool build` checksum `f318c00cf9787f62e697c06ad114423f1954cd03af56a0f4a01e0628a804a28d`（`assets_project=6`、`unique_blobs=26`）。
-- **2027-01-01 切片 44 已落地（宽屏设置项持久化与运行时切换）**：`InputConfig.settings.widescreen`（默认 false）；暂停菜单 SETTINGS 增 WIDESCREEN 项（`SettingsMenuItem::Widescreen`、`WIDESCREEN: ON/OFF`），A 切换后写回配置；`SimSession::widescreen()/set_widescreen()` 同步 `ViewportGeometry`（256×224/384×224）；`game-pc` 初始视口按显式 `--viewport`/`--widescreen` > `settings.widescreen` > NES 解析，`--index-face` 仅接受 NES 视口，窗口模式视口变化实时重建窗口，headless 截图遵循配置宽屏。
+- **2027-01-01 切片 44 已落地（宽屏设置项持久化与运行时切换）**：`InputConfig.settings.widescreen`（2027-01-02 更正：现代默认 true）；暂停菜单 SETTINGS 增 WIDESCREEN 项（`SettingsMenuItem::Widescreen`、`WIDESCREEN: ON/OFF`），A 切换后写回配置；`SimSession::widescreen()/set_widescreen()` 同步 `ViewportGeometry`（256×224/384×224）；`game-pc` 初始视口按显式 `--viewport`/`--widescreen` > `settings.widescreen`（缺省 true）解析，`--index-face` 未显式传视口时固定 NES 视口，窗口模式视口变化实时重建窗口，headless 截图遵循配置宽屏。
 
 ## 3. 呈现与交互（UI）层
 
 | 现状 | 需要增加 |
 |---|---|
 | **P0-3 已把帧缓冲宽度参数化**（`ViewportGeometry`，默认 256×224/384×224，帧缓冲高 240；`RgbPainter`/`IndexPainter` 宽度字段化）；仍缺通用渲染命令抽象 | **通用渲染命令/场景抽象**：多层 BG（视差比例、自动滚动、图层偏移）、sprite/OAM（属性、优先级、调色板、翻转、尺寸表）、半透明/混合（项目 PNG 像素 alpha 混合已落地 2027-01-01 切片 26；文本/矩形等 overlay 仍实色）、遮罩、独立 HUD/UI 层 |
-| `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-render/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（默认 256×224，宽屏 384×224，帧缓冲高 240）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
+| `SceneView` 以 `scroll_x/scroll_y:u8`、`display_page` 等 NES 字段为主（`crates/game-render/src/lib.rs`） | **视口/相机/宽屏（P0-3）**：`ViewportGeometry{width,height}`（类型默认 256×224，宽屏 384×224，帧缓冲高 240；现代产品默认宽屏）、`--viewport/--widescreen`、`--scale`、相机跟随（边界夹取/死区/平滑/转场）、`SceneView` 平滑迁移 |
 | 无 UI 状态机/菜单/文字/叠加层 | **UI 场景栈与输入路由**：Explore / Pause / Map / DoorTransition / SaveFeedback；暂停冻结策略；UI 不污染 sim tick |
-| **P0-5 已有基础**：`MapProjection`/`project_minimap`（每区 32×32 `Minimap` 位图投影；2026-12-30 Task 2 后将改由内容包地图格/房间图派生，见顶部更正）、`draw_minimap`/`draw_pause_map`（二态+当前高亮，`--map-overlay` 显式开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
+| **P0-5 已有基础**：`MapProjection`/`project_minimap`（每区 32×32 `Minimap` 位图投影；2026-12-30 Task 2 后将改由内容包地图格/房间图派生，见顶部更正）、`draw_minimap`/`draw_pause_map`（二态+当前高亮；2027-01-02 更正：现代默认开启，`--map-overlay` 仍可强制开启）；`draw_save_feedback` 像素反馈；仍缺文本/字体/菜单/真实关卡地图格数据 | **UI 绘制**：文本/字体、菜单、完整 HUD/UI 层、真实地图数据 |
 | **2026-12-31 切片 11 已落地（部分）**：`game-render` 新增 `TextOverlay`/`Overlay::Text`，`game-render-modern` 内嵌 5×7 位图字体并支持缩放/换行/裁剪/实色绘制，`game-render-nes` 诊断后端忽略文本图元 | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2026-12-31 切片 12 已落地（部分）**：`game-app` 暂停地图叠加 `"PAUSE MAP"` 文本标签，存档/读档反馈叠加 `"SAVED"`/`"LOADED"`/`"FAILED"` 文本标签（颜色与反馈色一致）；NES 诊断后端仍忽略文本 | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 15 已落地（部分）**：`game-app` 进入新区域显示区域名横幅（`AreaBanner`，`AreaDefinition.name`，180 帧/约 3 秒，视口上部 `TextOverlay`），计时在 `SimSession` 应用层，不污染 sim tick | 仍缺菜单/完整 HUD/UI 状态机与真实地图数据 |
@@ -62,11 +62,11 @@
 | **2027-01-01 切片 18 已落地（部分）**：`game-app` 暂停叠加层（切片 18 `pause_overlays` 已由切片 20 `pause_menu_overlays` 取代：全屏暗底、居中 `PAUSED`、菜单与三行居中 `PauseKeyHints::hint_lines()` 提示，键名随 `--rebind`/配置更新且 256 宽下最长合法键名完整可见；暂停时显示，仅 `map_overlay_enabled && activity().is_map()` 时由 `pause_map_overlays` 接管；`toggle_map` 在未启用地图叠加时拒绝切换；关闭地图叠加同步清除已打开的暂停大地图） | 仍缺菜单/设置/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 20 已落地（部分）**：`game-app` 暂停菜单（`PauseMenu`/`PauseMenuItem` + `pause_menu_overlays`，SAVE/LOAD 上下选择、A 确认，暂停时显示、暂停地图接管；`SimSession::take_pause_menu_action` 交组合根执行存档/读档；脚本/TAS 回放只取走动作不执行宿主存档/读档，headless 不消费） | 仍缺设置菜单/完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 21 已落地（部分）**：`game-shell-pc` `PcInput::pressed_screenshot()`（F12 固定截图键，Esc/F12 为系统保留键不可重绑）；`game-pc` `--screenshot-dir DIR`（默认 `./screenshots`，相对 cwd，同名覆盖；仅窗口模式）与 `write_screenshot`（可见帧 8-bit RGB PNG `screenshot-<step:06>.png`，失败提示不中断；0 尺寸/目录不可创建拒绝）；仍缺 vsync/帧率策略与录制 | 仍缺全屏/滤波/完整呈现管线 |
-| **2027-01-01 切片 22 已落地（部分）**：暂停菜单增 SETTINGS 项与设置子菜单（`SettingsMenu`/`SettingsMenuItem`/`settings_menu_overlays`）；可开关地图叠加（minimap/pause map，默认关闭）与 HUD 文本读数（默认开启）；UP/DOWN 导航、A 切换/BACK 返回、START 同帧不切换、打开暂停地图时关闭设置 | 仍缺持久化配置、音量/显示选项、完整 HUD/UI 状态机与真实地图数据 |
-| **2027-01-01 切片 23/24/25 已落地（部分）**：界面开关持久化（`InputConfig.settings`：`map_overlay`/`hud_text`/`save_slot`/`volume`），设置菜单切换后 `game-pc` 原子写回 `config.json`；旧配置缺 `settings` 按默认值补全；启动时应用配置/`--map-overlay`/`--save-slot` 覆盖；设置菜单 SAVE SLOT 项循环 0→1→2 并持久化，VOLUME 项循环 0..=4（0 静音/4=100%）并持久化；暂停菜单/F5/F9 使用会话槽位；窗口与 headless 音频输出前按音量档位缩放 PCM；脚本/TAS 模式不落盘 | 仍缺完整 HUD/UI 状态机与真实地图数据 |
+| **2027-01-01 切片 22 已落地（部分）**：暂停菜单增 SETTINGS 项与设置子菜单（`SettingsMenu`/`SettingsMenuItem`/`settings_menu_overlays`）；可开关地图叠加（minimap/pause map；2027-01-02 更正：现代默认开启）与 HUD 文本读数（默认开启）；UP/DOWN 导航、A 切换/BACK 返回、START 同帧不切换、打开暂停地图时关闭设置 | 仍缺持久化配置、音量/显示选项、完整 HUD/UI 状态机与真实地图数据 |
+| **2027-01-01 切片 23/24/25 已落地（部分）**：界面开关持久化（`InputConfig.settings`：`map_overlay`/`hud_text`/`save_slot`/`volume`；2027-01-02 更正：`map_overlay` 与 `widescreen` 现代默认 true），设置菜单切换后 `game-pc` 原子写回 `config.json`；旧配置缺 `settings` 按默认值补全；启动时应用配置/`--map-overlay`/`--save-slot` 覆盖；设置菜单 SAVE SLOT 项循环 0→1→2 并持久化，VOLUME 项循环 0..=4（0 静音/4=100%）并持久化；暂停菜单/F5/F9 使用会话槽位；窗口与 headless 音频输出前按音量档位缩放 PCM；脚本/TAS 模式不落盘 | 仍缺完整 HUD/UI 状态机与真实地图数据 |
 | **2027-01-01 切片 29 已落地（部分）**：窗口显示缩放持久化与设置菜单 SCALE 项（1x..=4x 循环，`InputConfig.settings.scale` 默认 2；配置校验 1..=4；`--scale N` 覆盖配置；`game-pc` 检测 `SimSession::scale()` 变化后以 `PcShell::with_frame_options` 重建窗口并重启实时音频；`game-app` `settings_menu_overlays(..., scale)` 显示 `SCALE: {n}x`；verifier 收口补窗口尺寸/切换判定的纯函数单测、CLI 非法值/覆盖、会话 2→3→4→1 回绕与 clamp、设置菜单到配置落盘的完整链路测试；人工探针记录见计划切片 29 记录） | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据；切片 44 已补宽屏设置项持久化与运行时切换 |
 | `Renderer`/`Frame` 直接产出完整帧 | **帧呈现管线**：整数缩放/窗口适配/全屏、vsync、截图/录制 hook、可选插值 |
-| **2027-01-01 切片 32 已落地（部分）**：`game-pc --headless --screenshot FILE` 在最终帧写出可见视口 PNG（默认 256×224；`--viewport/--widescreen` 决定裁剪尺寸，384×224；与窗口 F12 共用 `write_png_file` 与 `crop_visible_rgb`；窗口模式拒绝 `--screenshot`）；切片 34 补上 headless 逐帧/序列截图（`--record-dir`/`--record-every`） | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
+| **2027-01-01 切片 32 已落地（部分）**：`game-pc --headless --screenshot FILE` 在最终帧写出可见视口 PNG（2027-01-02 更正：现代默认 384×224；`--viewport/--widescreen` 决定裁剪尺寸（256×224 或 384×224）；与窗口 F12 共用 `write_png_file` 与 `crop_visible_rgb`；窗口模式拒绝 `--screenshot`）；切片 34 补上 headless 逐帧/序列截图（`--record-dir`/`--record-every`） | 仍缺全屏/滤波/vsync 策略、完整 HUD/UI 状态机与真实地图数据 |
 
 ## 4. 音频
 

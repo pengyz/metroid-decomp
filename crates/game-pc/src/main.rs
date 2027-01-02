@@ -39,19 +39,19 @@ fn usage() -> &'static str {
      --content PATH 可选覆盖：加载 dev bundle 目录或 release .pak；默认自动查找 exe 旁/安装数据目录/cwd 下的 content.pak、content/content.pak、content/dev、data/dev（含 target/content）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps，但 --viewport/--widescreen 与 config.json 的 settings.widescreen 生效（CLI 显式参数优先）。\n\
-     --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 或配置 settings.widescreen=true 为 384x224）。\n\
+     --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；现代默认 384x224，--viewport 256x224 可回到 NES 视口）。\n\
      --record-dir DIR 仅 headless：逐帧/序列截图输出目录（从第 1 帧起每 --record-every N 帧写 DIR/frame-<帧号6位>.png，默认每 1 帧；不能与 --index-face 同用）。\n\
      --record-every N 配合 --record-dir 的采样间隔（正整数，默认 1）。\n\
      --record-input FILE 仅 headless：逐帧记录实际输入到 JSONL（frame/lag/reset/pad1/pad2/diagonal_aim；不能与 --replay-input 或 --index-face 同用）。\n\
      --replay-input FILE 仅 headless：从 JSONL 逐帧回放输入（不能与 --script/--tas-sched/--record-input/--index-face 同用；未指定 --frames 时按日志长度运行）。\n\
-     --viewport WxH 指定可见窗口（默认 256x224；仅 256x224 或 384x224），--widescreen 等价 384x224；未指定时取 config.json 的 settings.widescreen（默认关闭），设置菜单 WIDESCREEN 项可运行时切换（窗口重建）并写回配置
+     --viewport WxH 指定可见窗口（仅 256x224 或 384x224），--widescreen 等价 384x224；未指定时取 config.json 的 settings.widescreen（现代默认开启，即 384x224），设置菜单 WIDESCREEN 项可运行时切换（窗口重建）并写回配置
      --borderless 无系统边框；--topmost 窗口置顶（仅 Windows/macOS 生效，Linux 忽略；均仅窗口模式）
      （游戏画面从连续世界取邻格房间布局填充扩展的 128 像素；标题/菜单等非游戏画面仍为 NES 原尺寸）；\n\
      逻辑帧缓冲高度恒 240（256x224→256x240 帧缓冲、384x224→384x240 帧缓冲），窗口显示裁剪后的可见窗口。\n\
-     --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持默认视口；\n\
+     --index-face 固定输出 NES 可见窗 256×224（帧缓冲 256×240 的 y=8..=231），仅支持 NES 视口；\n\
      该诊断路径仍使用 NES 保真渲染后端，其余路径默认使用现代渲染后端。\n\
      --map-overlay 强制启用实时小地图与暂停大地图叠加（仅窗口模式；默认值来自 config.json 的
-     settings.map_overlay，初始关闭；本次强制开启后在设置菜单保存时按有效状态写回；小地图按每区域
+     settings.map_overlay（现代默认开启）；本次强制开启后在设置菜单保存时按有效状态写回；小地图按每区域
      32×32 已探索屏幕格位图显示，并高亮当前屏幕格）。
      现代玩家动作（下蹲/斜向瞄准/空中向下射击）为无条件语义；对角瞄准键：键盘左 Shift 或右 Alt 按住。
      --data-dir DIR 用户数据目录：未显式指定的 --config/--save-dir/--screenshot-dir 默认落在 DIR 下（DIR/config.json、DIR/saves、DIR/screenshots）；显式参数优先。不读 HOME/XDG 环境变量（no-env-hooks 纪律）。
@@ -1312,12 +1312,17 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let initial_viewport = resolve_initial_viewport(args.viewport, input_config.settings.widescreen);
+    let initial_viewport = if args.index_face.is_some() && args.viewport.is_none() {
+        // 索引面诊断固定 NES 256x224；现代默认宽屏不应让该诊断路径失效。
+        NES_VIEWPORT
+    } else {
+        resolve_initial_viewport(args.viewport, input_config.settings.widescreen)
+    };
     if let Some(viewport) = args.viewport {
         input_config.settings.widescreen = viewport == WIDESCREEN_VIEWPORT;
     }
     if args.index_face.is_some() && initial_viewport != NES_VIEWPORT {
-        fail("--index-face 仅支持默认 256x224 视口（索引面固定 256×224，可用 --viewport 256x224 或关闭配置宽屏）");
+        fail("--index-face 仅支持 256x224 视口（索引面固定 256×224，请用 --viewport 256x224）");
     }
     let pause_hints = pause_key_hints(&input_config);
     let save_slot = match resolve_save_slot(args.save_slot, input_config.settings.save_slot) {
@@ -1625,6 +1630,14 @@ mod tests {
             resolve_initial_viewport(Some(WIDESCREEN_VIEWPORT), false),
             WIDESCREEN_VIEWPORT,
             "显式 --widescreen 应覆盖配置关闭"
+        );
+        let modern = InputConfig::default();
+        assert!(modern.settings.map_overlay, "现代默认应开启地图叠加");
+        assert!(modern.settings.widescreen, "现代默认应开启宽屏");
+        assert_eq!(
+            resolve_initial_viewport(None, modern.settings.widescreen),
+            WIDESCREEN_VIEWPORT,
+            "未传视口参数时应按现代默认进入宽屏"
         );
     }
 

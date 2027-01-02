@@ -4,7 +4,7 @@
 //! 旧配置缺少 `settings` 或缺少 settings 中某个字段时按默认值补全）；缺失文件时使用
 //! 默认键位（NES 手柄形：X=A、Z=B、Enter=Start、RightShift=Select、方向键=方向、
 //! F5=保存、F9=读取、M=地图切换、左 Shift/右 Alt=对角瞄准）与默认界面设置
-//! （地图叠加关闭、HUD 文本读数开启、存档槽 0、音量 4=100%、窗口缩放 2 倍、宽屏关闭）。
+//! （地图叠加开启、HUD 文本读数开启、存档槽 0、音量 4=100%、窗口缩放 2 倍、宽屏开启）。
 //! 加载时校验 schema 版本、键名与重复绑定；`rebind`/设置修改后由调用方原子写回。
 //! 配置文件属于设置（与存档目录分离），不含任何游戏进度。
 //! 兼容性：`schema_version` 保持 1；新增的 `settings` 字段对旧版二进制的
@@ -54,7 +54,7 @@ impl Default for InputConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiSettings {
-    /// 启用实时小地图与暂停大地图叠加（默认关闭）。
+    /// 启用实时小地图与暂停大地图叠加（现代默认开启）。
     pub map_overlay: bool,
     /// 启用左下角 HUD 文本读数（默认开启）。
     pub hud_text: bool,
@@ -64,19 +64,19 @@ pub struct UiSettings {
     pub volume: u8,
     /// 窗口显示缩放（1..=INPUT_CONFIG_SCALE_LEVELS，默认 2 倍）。
     pub scale: u8,
-    /// 宽屏可见视口开关（384×224；默认关闭，使用 256×224）。
+    /// 宽屏可见视口开关（384×224；现代默认开启，关闭才使用 256×224）。
     pub widescreen: bool,
 }
 
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
-            map_overlay: false,
+            map_overlay: true,
             hud_text: true,
             save_slot: 0,
             volume: 4,
             scale: 2,
-            widescreen: false,
+            widescreen: true,
         }
     }
 }
@@ -552,12 +552,12 @@ mod tests {
     #[test]
     fn settings_defaults_legacy_config_and_roundtrip_are_supported() {
         let config = InputConfig::default();
-        assert!(!config.settings.map_overlay, "默认地图叠加应关闭");
+        assert!(config.settings.map_overlay, "现代默认地图叠加应开启");
         assert!(config.settings.hud_text, "默认 HUD 文本应开启");
         assert_eq!(config.settings.save_slot, 0, "默认存档槽应为 0");
         assert_eq!(config.settings.volume, 4, "默认音量应为 4（100%）");
         assert_eq!(config.settings.scale, 2, "默认窗口缩放应为 2 倍");
-        assert!(!config.settings.widescreen, "默认宽屏应关闭");
+        assert!(config.settings.widescreen, "现代默认宽屏应开启");
 
         let mut legacy = serde_json::to_value(InputConfig::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("settings");
@@ -580,8 +580,8 @@ mod tests {
         assert_eq!(loaded.settings.volume, 4, "settings 缺 volume 字段应回落到默认值 4");
         assert_eq!(loaded.settings.scale, 2, "settings 缺 scale 字段应回落到默认值 2");
         assert!(
-            !loaded.settings.widescreen,
-            "settings 缺 widescreen 字段应回落到默认值 false"
+            loaded.settings.widescreen,
+            "settings 缺 widescreen 字段应回落到现代默认值 true"
         );
 
         let path = temp_config_path("settings");

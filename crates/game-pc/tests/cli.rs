@@ -558,7 +558,7 @@ fn decode_png_rgb(path: &Path) -> (u32, u32, Vec<u8>) {
 }
 
 #[test]
-fn headless_screenshot_writes_default_visible_viewport_png() {
+fn headless_screenshot_writes_default_widescreen_visible_viewport_png() {
     let dir = temp_dir("screenshot-default");
     let script = dir.join("script.txt");
     let shot = dir.join("shot.png");
@@ -580,8 +580,8 @@ fn headless_screenshot_writes_default_visible_viewport_png() {
         "应报告截图路径"
     );
     let (width, height, rgb) = decode_png_rgb(&shot);
-    assert_eq!((width, height), (256, 224));
-    assert_eq!(rgb.len(), 256 * 224 * 3);
+    assert_eq!((width, height), (384, 224), "现代默认应使用宽屏可见视口");
+    assert_eq!(rgb.len(), 384 * 224 * 3);
     assert!(rgb.chunks_exact(3).any(|pixel| pixel != [0, 0, 0]), "截图不应全黑");
     let _ = fs::remove_dir_all(&dir);
 }
@@ -621,13 +621,13 @@ fn headless_widescreen_screenshot_uses_wide_visible_size() {
 }
 
 #[test]
-fn headless_screenshot_uses_widescreen_from_config_and_cli_viewport_overrides() {
+fn headless_screenshot_honors_config_widescreen_and_cli_viewport_overrides() {
     let dir = temp_dir("screenshot-config-wide");
     let script = dir.join("script.txt");
     let config = dir.join("config.json");
     fs::write(&script, "310-311 START\n350-351 START\n").unwrap();
     let mut cfg = InputConfig::default();
-    cfg.settings.widescreen = true;
+    cfg.settings.widescreen = false;
     cfg.save_atomic(&config).unwrap();
 
     let wide_shot = dir.join("wide-config.png");
@@ -648,11 +648,34 @@ fn headless_screenshot_uses_widescreen_from_config_and_cli_viewport_overrides() 
     let (width, height, _) = decode_png_rgb(&wide_shot);
     assert_eq!(
         (width, height),
-        (384, 224),
-        "config.settings.widescreen 应使 headless 使用宽屏"
+        (256, 224),
+        "显式 settings.widescreen=false 应关闭现代默认宽屏"
     );
 
-    let nes_shot = dir.join("nes-override.png");
+    let wide_override_shot = dir.join("wide-override.png");
+    let out = run(&[
+        "--content",
+        content_bundle().to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+        "--headless",
+        "--frames",
+        "900",
+        "--widescreen",
+        "--script",
+        script.to_str().unwrap(),
+        "--screenshot",
+        wide_override_shot.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let (width, height, _) = decode_png_rgb(&wide_override_shot);
+    assert_eq!((width, height), (384, 224), "显式 --widescreen 应覆盖配置关闭");
+    let loaded = InputConfig::load_or_default(&config).unwrap();
+    assert!(!loaded.settings.widescreen, "headless 运行不得改写配置中的 widescreen");
+
+    cfg.settings.widescreen = true;
+    cfg.save_atomic(&config).unwrap();
+    let nes_override_shot = dir.join("nes-override.png");
     let out = run(&[
         "--content",
         content_bundle().to_str().unwrap(),
@@ -666,13 +689,13 @@ fn headless_screenshot_uses_widescreen_from_config_and_cli_viewport_overrides() 
         "--script",
         script.to_str().unwrap(),
         "--screenshot",
-        nes_shot.to_str().unwrap(),
+        nes_override_shot.to_str().unwrap(),
     ]);
     assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
-    let (width, height, _) = decode_png_rgb(&nes_shot);
-    assert_eq!((width, height), (256, 224), "显式 --viewport 应覆盖配置宽屏");
+    let (width, height, _) = decode_png_rgb(&nes_override_shot);
+    assert_eq!((width, height), (256, 224), "显式 --viewport 应覆盖现代默认宽屏");
     let loaded = InputConfig::load_or_default(&config).unwrap();
-    assert!(loaded.settings.widescreen, "headless 运行不得改写配置中的 widescreen");
+    assert!(loaded.settings.widescreen, "显式 --viewport 也不得改写配置");
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -688,6 +711,8 @@ fn headless_screenshot_draws_pause_menu_overlay() {
         "--headless",
         "--frames",
         "852",
+        "--viewport",
+        "256x224",
         "--script",
         script.to_str().unwrap(),
         "--screenshot",
@@ -717,6 +742,8 @@ fn headless_record_writes_sequence_pngs_on_every_n_frames() {
         "--headless",
         "--frames",
         "401",
+        "--viewport",
+        "256x224",
         "--record-dir",
         shots.to_str().unwrap(),
         "--record-every",
