@@ -1,10 +1,10 @@
 //! game-pc —— 现代（Stage B）产品入口：窗口或 headless 运行现代内核。
 //!
-//! 用法：`game-pc --content PATH [--scale N(1..=4)] [--fps N] [--frames N] [--script FILE | --tas-sched FILE] [--borderless] [--topmost]`
-//!       `game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE]`
-//!       `game-pc --headless --index-face DIR [--index-case NAME] [--frames N] [--tas-sched FILE]`
-//!       `game-pc --content PATH` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
-//!       `--content` 为必填；内容包资产是产品入口的 NES 图形/投影资产来源（game-render-nes
+//! 用法：`game-pc [--content PATH] [--scale N(1..=4)] [--fps N] [--frames N] [--script FILE | --tas-sched FILE] [--borderless] [--topmost]`
+//!       `game-pc --headless [--content PATH] [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE]`
+//!       `game-pc --headless --index-face DIR [--content PATH] [--index-case NAME] [--frames N] [--tas-sched FILE]`
+//!       `game-pc [--content PATH]` 加载并安装编译后的内容包（dev bundle 目录或 release `.pak`）；
+//!       `--content` 默认自动发现，显式传入时作为覆盖项；内容包资产是产品入口的 NES 图形/投影资产来源（game-render-nes
 //!       内部仍保留未安装时的 game-data 测试/过渡回退）。
 //!
 //! 本入口不接受旧 legacy 专用参数（--poke/--start-*/--kernel/--state-out/--wram-out/
@@ -13,7 +13,7 @@
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use game_app::input_log::{parse_input_log, InputRecord, InputReset};
 use game_app::script::{parse_tas_sched, ResetCommand, Script};
@@ -32,11 +32,11 @@ const DEFAULT_FPS: u32 = 60;
 const DEFAULT_HEADLESS_FRAMES: u64 = 60;
 
 fn usage() -> &'static str {
-    "用法: game-pc --content PATH [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
+    "用法: game-pc [--content PATH] [--scale N] [--fps N] [--frames N] [--script FILE | --tas-sched FILE]\n\
      \x20     [--viewport 256x224|384x224 | --widescreen] [--borderless] [--topmost]\n\
-     \x20     game-pc --headless --content PATH [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE] [--record-dir DIR [--record-every N]]\n\
-     \x20     game-pc --headless --index-face DIR --content PATH [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
-     --content PATH 必填：加载 dev bundle 目录或 release .pak（内容包及其 NES 图形/投影资产）。\n\
+     \x20     game-pc --headless [--content PATH] [--frames N] [--script FILE | --tas-sched FILE] [--audio-dump WAV] [--audio-log JSONL] [--viewport WxH | --widescreen] [--screenshot FILE] [--record-dir DIR [--record-every N]]\n\
+     \x20     game-pc --headless --index-face DIR [--content PATH] [--index-case NAME] [--frames N] [--tas-sched FILE]\n\
+     --content PATH 可选覆盖：加载 dev bundle 目录或 release .pak；默认自动查找 exe 旁/安装数据目录/cwd 下的 content.pak、content/content.pak、content/dev、data/dev（含 target/content）。\n\
      现代内核产品入口（Stage B）。窗口模式无需 --headless；headless 默认 60 帧。\n\
      窗口模式支持脚本输入；headless 忽略 --scale/--fps，但 --viewport/--widescreen 与 config.json 的 settings.widescreen 生效（CLI 显式参数优先）。\n\
      --screenshot FILE 仅 headless：在最终帧写出可见视口 PNG（与窗口 F12 相同裁剪；默认 256x224，配 --widescreen 或配置 settings.widescreen=true 为 384x224）。\n\
@@ -1177,30 +1177,110 @@ fn run_window(
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ContentCandidateKind {
+    File,
+    Directory,
+}
+
+fn push_content_candidate(
+    candidates: &mut Vec<(PathBuf, ContentCandidateKind)>,
+    path: PathBuf,
+    kind: ContentCandidateKind,
+) {
+    if !candidates.iter().any(|(candidate, _)| candidate == &path) {
+        candidates.push((path, kind));
+    }
+}
+
+fn push_content_file(candidates: &mut Vec<(PathBuf, ContentCandidateKind)>, path: PathBuf) {
+    push_content_candidate(candidates, path, ContentCandidateKind::File);
+}
+
+fn push_content_dir(candidates: &mut Vec<(PathBuf, ContentCandidateKind)>, path: PathBuf) {
+    push_content_candidate(candidates, path, ContentCandidateKind::Directory);
+}
+
+/// 默认内容包候选：所有 release `.pak` 先于所有 dev bundle，同作用域内按 exe → 父目录 → cwd 排列。
+fn content_candidates(exe_dir: Option<&Path>, cwd: Option<&Path>) -> Vec<(PathBuf, ContentCandidateKind)> {
+    let mut candidates = Vec::new();
+
+    if let Some(dir) = exe_dir {
+        push_content_file(&mut candidates, dir.join("content.pak"));
+        push_content_file(&mut candidates, dir.join("content").join("content.pak"));
+        push_content_file(&mut candidates, dir.join("data").join("content.pak"));
+        if let Some(parent) = dir.parent() {
+            push_content_file(&mut candidates, parent.join("content.pak"));
+            push_content_file(&mut candidates, parent.join("content").join("content.pak"));
+            push_content_file(
+                &mut candidates,
+                parent.join("share").join("game-pc").join("content.pak"),
+            );
+        }
+    }
+    if let Some(dir) = cwd {
+        push_content_file(&mut candidates, dir.join("target").join("content").join("content.pak"));
+        push_content_file(&mut candidates, dir.join("content.pak"));
+        push_content_file(&mut candidates, dir.join("content").join("content.pak"));
+        push_content_file(&mut candidates, dir.join("data").join("content.pak"));
+    }
+    if let Some(dir) = exe_dir {
+        push_content_dir(&mut candidates, dir.join("content").join("dev"));
+        push_content_dir(&mut candidates, dir.join("data").join("dev"));
+        if let Some(parent) = dir.parent() {
+            push_content_dir(&mut candidates, parent.join("content").join("dev"));
+            push_content_dir(&mut candidates, parent.join("share").join("game-pc").join("dev"));
+        }
+    }
+    if let Some(dir) = cwd {
+        push_content_dir(&mut candidates, dir.join("target").join("content").join("dev"));
+        push_content_dir(&mut candidates, dir.join("content").join("dev"));
+        push_content_dir(&mut candidates, dir.join("data").join("dev"));
+    }
+    candidates
+}
+
+fn resolve_content_path(explicit: Option<&Path>, exe_dir: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
+    explicit.map(Path::to_path_buf).or_else(|| {
+        content_candidates(exe_dir, cwd)
+            .into_iter()
+            .find(|(path, kind)| match kind {
+                ContentCandidateKind::File => path.is_file(),
+                ContentCandidateKind::Directory => path.is_dir(),
+            })
+            .map(|(path, _)| path)
+    })
+}
+
 fn main() {
     let args = parse_args();
-    if args.content.is_none() {
-        eprintln!("game-pc: 需要 --content PATH（dev bundle 目录或 release .pak）；例如 --content target/content/dev");
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+    let cwd = std::env::current_dir().ok();
+    let Some(path) = resolve_content_path(args.content.as_deref(), exe_dir.as_deref(), cwd.as_deref()) else {
+        eprintln!(
+            "game-pc: 未找到默认内容包（已查找 exe 旁/安装数据目录/cwd 下的 content.pak、content/content.pak、content/dev、data/dev）；\
+             请先构建内容包或显式传入 --content PATH（dev bundle 目录或 release .pak）"
+        );
         std::process::exit(1);
-    }
-    if let Some(path) = &args.content {
-        match game_app::install_content_pack_from_path(path) {
-            Ok(pack) => {
-                if let Err(e) = install_nes_content_assets() {
-                    eprintln!("game-pc: {e}");
-                    std::process::exit(1);
-                }
-                println!(
-                    "game-pc: 已安装内容包 {} (rooms={}, schema={})",
-                    path.display(),
-                    pack.rooms.len(),
-                    pack.schema_version
-                );
-            }
-            Err(e) => {
+    };
+    match game_app::install_content_pack_from_path(&path) {
+        Ok(pack) => {
+            if let Err(e) = install_nes_content_assets() {
                 eprintln!("game-pc: {e}");
                 std::process::exit(1);
             }
+            println!(
+                "game-pc: 已安装内容包 {} (rooms={}, schema={})",
+                path.display(),
+                pack.rooms.len(),
+                pack.schema_version
+            );
+        }
+        Err(e) => {
+            eprintln!("game-pc: {e}");
+            std::process::exit(1);
         }
     }
     let mut input_config = match InputConfig::load_or_default(&args.config) {
@@ -1297,6 +1377,122 @@ mod tests {
 
     /// 安装 API 只支持启动时单线程调用；同进程测试串行化全局安装。
     static TEST_INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn content_test_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("metroid-content-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建内容发现测试目录");
+        dir
+    }
+
+    #[test]
+    fn default_content_discovers_exe_sibling_dev_bundle_and_prefers_release_pack() {
+        let root = content_test_dir("exe");
+        let exe_dir = root.join("install").join("bin");
+        let cwd = root.join("work");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+
+        assert_eq!(resolve_content_path(None, Some(&exe_dir), Some(&cwd)), None);
+
+        let dev = root.join("install").join("content").join("dev");
+        std::fs::create_dir_all(&dev).unwrap();
+        assert_eq!(resolve_content_path(None, Some(&exe_dir), Some(&cwd)), Some(dev));
+
+        let pak = root.join("install").join("content.pak");
+        std::fs::write(&pak, b"pack").unwrap();
+        assert_eq!(
+            resolve_content_path(None, Some(&exe_dir), Some(&cwd)),
+            Some(pak),
+            "release .pak 应优先于 dev bundle"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn default_content_discovers_cwd_bundles_and_explicit_content_overrides() {
+        let root = content_test_dir("cwd");
+        let exe_dir = root.join("install").join("bin");
+        let cwd = root.join("work");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+
+        let target_dev = cwd.join("target").join("content").join("dev");
+        std::fs::create_dir_all(&target_dev).unwrap();
+        assert_eq!(
+            resolve_content_path(None, Some(&exe_dir), Some(&cwd)),
+            Some(target_dev.clone())
+        );
+
+        std::fs::remove_dir_all(&target_dev).unwrap();
+        let cwd_dev = cwd.join("content").join("dev");
+        std::fs::create_dir_all(&cwd_dev).unwrap();
+        assert_eq!(resolve_content_path(None, Some(&exe_dir), Some(&cwd)), Some(cwd_dev));
+
+        let explicit = root.join("does-not-exist.pak");
+        assert_eq!(
+            resolve_content_path(Some(&explicit), Some(&exe_dir), Some(&cwd)),
+            Some(explicit.clone()),
+            "显式 --content 必须覆盖自动发现（存在性交给 loader 报错）"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn default_content_ignores_wrong_candidate_types() {
+        let root = content_test_dir("types");
+        let exe_dir = root.join("install").join("bin");
+        let cwd = root.join("work");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+
+        let wrong_pak = root.join("install").join("content.pak");
+        std::fs::create_dir_all(&wrong_pak).unwrap();
+        let dev = root.join("install").join("content").join("dev");
+        std::fs::create_dir_all(&dev).unwrap();
+        assert_eq!(
+            resolve_content_path(None, Some(&exe_dir), Some(&cwd)),
+            Some(dev),
+            "名为 content.pak 的目录应被跳过，继续查找 dev bundle"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+
+        let root = content_test_dir("types-dev-file");
+        let exe_dir = root.join("install").join("bin");
+        let cwd = root.join("work");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+        let wrong_dev = exe_dir.join("content").join("dev");
+        std::fs::create_dir_all(wrong_dev.parent().unwrap()).unwrap();
+        std::fs::write(&wrong_dev, b"not a bundle").unwrap();
+        let cwd_dev = cwd.join("content").join("dev");
+        std::fs::create_dir_all(&cwd_dev).unwrap();
+        assert_eq!(
+            resolve_content_path(None, Some(&exe_dir), Some(&cwd)),
+            Some(cwd_dev),
+            "名为 dev 的文件应被跳过，继续查找 dev bundle 目录"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn default_content_prefers_release_pack_over_dev_bundle_across_scopes() {
+        let root = content_test_dir("release-vs-dev");
+        let exe_dir = root.join("install").join("bin");
+        let cwd = root.join("work");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+        let exe_dev = exe_dir.join("content").join("dev");
+        std::fs::create_dir_all(&exe_dev).unwrap();
+        let parent_pak = root.join("install").join("content.pak");
+        std::fs::write(&parent_pak, b"pack").unwrap();
+        assert_eq!(
+            resolve_content_path(None, Some(&exe_dir), Some(&cwd)),
+            Some(parent_pak),
+            "跨作用域也应由 release .pak 优先于 dev bundle"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn persist_settings_writes_config_and_skips_script_mode() {

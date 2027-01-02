@@ -522,11 +522,19 @@ fn partial_rebind_failure_does_not_write_and_missing_content_does_not_create_con
     assert!(!config.exists(), "失败的多重绑定不得写出配置");
 
     let config2 = dir.join("never.json");
-    let out = run(&["--config", config2.to_str().unwrap(), "--rebind", "a=Q"]);
-    assert!(!out.status.success(), "缺少 --content 必须失败");
+    let missing_content = dir.join("missing-content");
+    let out = run(&[
+        "--content",
+        missing_content.to_str().unwrap(),
+        "--config",
+        config2.to_str().unwrap(),
+        "--rebind",
+        "a=Q",
+    ]);
+    assert!(!out.status.success(), "显式不存在的 --content 必须失败");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("需要 --content"), "stderr={stderr}");
-    assert!(!config2.exists(), "缺少 --content 失败时不得写出配置");
+    assert!(stderr.contains("读取内容包"), "stderr={stderr}");
+    assert!(!config2.exists(), "内容包加载失败时不得写出配置");
     let _ = fs::remove_dir_all(&dir);
 }
 
