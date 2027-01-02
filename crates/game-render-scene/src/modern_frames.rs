@@ -37,7 +37,8 @@ fn frame_elements(table: Option<&FrameTable>, name: &str) -> Option<Vec<FrameEle
     Some(frame.elements.clone())
 }
 
-/// 下蹲帧（躯干三行 + 手臂）。`animation_frame` 为 34（站立开火帧）表示开火臂。
+/// 下蹲帧（躯干三行 + 手臂）。蹲姿不区分待机/开火：前向开火复用 `crouch_idle`，
+/// 不绘制额外枪管；斜向/向下瞄准仍用对应瞄准帧。
 /// 爆炸帧 53 / 空帧 0xF7 不套现代帧（返回 None 走原 NES 路径）。
 pub(crate) fn crouch_tiles(
     table: Option<&FrameTable>,
@@ -52,13 +53,7 @@ pub(crate) fn crouch_tiles(
         ModernAim::DiagonalUp => "crouch_aim_diag_up",
         ModernAim::DiagonalDown => "crouch_aim_diag_down",
         ModernAim::Down => "crouch_aim_down",
-        ModernAim::Forward | ModernAim::Up => {
-            if animation_frame == 34 {
-                "crouch_fire"
-            } else {
-                "crouch_idle"
-            }
-        }
+        ModernAim::Forward | ModernAim::Up => "crouch_idle",
     };
     frame_elements(table, name)
 }
@@ -125,6 +120,7 @@ pub(crate) fn place(tiles: &[FrameElement], sx: u8, sy: u8, mirror: bool) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_render::FrameDef;
 
     fn element(asset: u16, index: u16) -> FrameElement {
         FrameElement {
@@ -145,5 +141,28 @@ mod tests {
         assert_eq!(sprites.len(), 2);
         assert_eq!((sprites[0].tile, sprites[0].asset), (1, None));
         assert_eq!((sprites[1].tile, sprites[1].asset), (2, Some(1000)));
+    }
+
+    #[test]
+    fn crouch_forward_fire_reuses_idle_and_never_selects_extra_barrel() {
+        let table = FrameTable {
+            name: TABLE_NAME.to_string(),
+            frames: vec![
+                FrameDef {
+                    name: "crouch_idle".to_string(),
+                    bbox: None,
+                    elements: vec![element(6, 0), element(6, 7)],
+                },
+                FrameDef {
+                    name: "crouch_fire".to_string(),
+                    bbox: None,
+                    elements: vec![element(6, 0), element(6, 23)],
+                },
+            ],
+        };
+        let tiles = crouch_tiles(Some(&table), 34, ModernPose::Crouching, ModernAim::Forward).unwrap();
+        assert_eq!(tiles.len(), 2);
+        assert!(tiles.iter().all(|tile| tile.asset == 6 && tile.index != 23));
+        assert_eq!(tiles, table.frames[0].elements);
     }
 }

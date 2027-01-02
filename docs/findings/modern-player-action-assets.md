@@ -10,6 +10,8 @@
 ## 1. 现代自制帧表（Task 9）
 
 > 【2027-01-02 更正】`crouch_*` 已在 `3254d82e` 改回 NES 帧16 重组（不再使用项目精灵页 1001/1002）；本次再收拢：去掉左侧延伸腿瓦片 8，膝瓦片 34/7 上提 2px 到 y=1，脚瓦片 50 保持 y=3。下蹲空闲/开火/瞄准分别为 7/8/8 个精灵；基础身位 bbox 16×24（含臂瞄准 bbox 20/20/16×24，空闲/开火 bbox 为 null）。帧表模块现为 `crates/game-render-scene/src/modern_frames.rs`（上文 `game-render-nes` 为历史路径）；下表首段为历史方案，以本条与 `data/content/frames/samus_modern.json` 为准。
+> 【2027-01-02 更正】项目 Samus 占位精灵页 1001–1003 已全部删除；现代帧表只使用 NES 精灵页 asset 6。`crouch_fire` 帧已删除，蹲姿前向开火复用 `crouch_idle`（7 元素），不绘制额外枪管。蹲姿开火请求中心改为下蹲中心 +5（武器前向 -6 后，子弹位于立绘高度中点）。
+
 
 帧表模块 `crates/game-render-nes/src/modern_frames.rs`。全部图块来自现有 CHR 图案表：
 头 `13/14`、胸 `29/30`、腿 `59/60`、水平臂 `23`、竖直臂 `105`、

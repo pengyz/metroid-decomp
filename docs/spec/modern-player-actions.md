@@ -132,6 +132,7 @@
   - DiagonalUp：±8、y −16（波束 ±12、y −20）
   - DiagonalDown：±8、y +8（波束 ±12、y +12）
   - Downwards：±1、y +8（波束 ±1、y +12）
+- 【2027-01-02 更正】蹲姿前向开火不绘制额外枪管，也不区分 normal/shooting 姿势：`crouch_fire` 帧已删除，前向开火复用 `crouch_idle`（7 个 NES 元素）。蹲姿立绘高 24px（相对下蹲中心 y=-13..+11），枪口取立绘半高：`FireRequest.origin.y = 下蹲中心 + 5`（武器前向再减 6，子弹实际 y = 下蹲中心 -1）。上述其他方向偏移表不变；实现见 `crates/game-core/src/player/mod.rs` 的 `crouch_fire_origin`。
 - 动画帧：常规/冰弹复用 NES 帧 27、波束复用 125；导弹帧号沿用 141/139/143 标识朝向（现代斜向按 facing 141/139、向下 141），`game-render-nes` 现代帧表（Task 9）据此把斜向/向下导弹重排为斜向/向下帧；素材登记见 `docs/findings/modern-player-action-assets.md`。不改 ROM 资产包格式与 NES 帧表。现代 `DiagonalUp/DiagonalDown/Downwards` 波束不套 NES 水平/垂直波表：`update_wave` 仅对 `Forwards/Upwards` 调 `apply_wave_step`，现代方向保持方向速度（斜向每轴 2.8008px/tick、向下 4px/tick）；NES 波表行为不变（verifier-p1-final P1-1 修复）。
 - 2026-12-31 更正：现代方向无条件可用，原「现代规则关闭时只产生 Forwards/Upwards」路径已删除；`Fixed` 公开构造器与余量累计对既有 Forwards/Upwards 速度不改变任何 tick 结果。
 - 验收：方向表逐项测试（速度/每 tick 位移/面向翻转/枪口偏移/命中销毁/默认方向不变）；`Fixed` 数值精确断言与 5 tick 累计位置序列断言（`2.8008` 正/负两向）；默认 `Forwards/Upwards` 像素与位置逐 tick 不变。

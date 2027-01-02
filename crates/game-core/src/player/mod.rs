@@ -58,6 +58,10 @@ pub const CROUCH_HALF_HEIGHT: u8 = 11;
 /// 现代下蹲中心相对站姿中心的下移量（4px）：配合 `CROUCH_HALF_HEIGHT` 得到
 /// 顶 `y-7`（比站姿 `y-15` 低 8px）、底 `y+15`（脚底不动），对齐 MZM 蹲姿命中盒。
 const CROUCH_CENTER_SHIFT: u8 = 4;
+/// 下蹲开火时传给武器系统的中心 y 相对下蹲碰撞中心的偏移。
+/// 蹲姿立绘（7 瓦片，相对下蹲中心 y=-13..+11）高 24px，枪口取立绘高度中点
+/// `下蹲中心 - 1`；武器前向偏移再减 6，所以 `FireRequest.origin.y = 下蹲中心 + 5`。
+const CROUCH_FIRE_ORIGIN_Y_SHIFT: u8 = 5;
 /// 起跳竖直初速整数部（-4，即 -1024/256 px/tick）。
 pub const JUMP_INITIAL_INT: i8 = -4;
 /// 变高跳截止阈值（向上逐像素位移达到该值后才允许截断）。
@@ -1175,7 +1179,7 @@ impl Player {
                 out.fire = Some(FireRequest {
                     direction: FireDirection::Forwards,
                     facing: self.facing,
-                    origin: self.layout_position(),
+                    origin: self.crouch_fire_origin(),
                 });
                 self.anim_index = ANIM_STAND_FIRE;
                 self.anim_delay = 0;
@@ -1442,7 +1446,7 @@ impl Player {
             out.fire = Some(FireRequest {
                 direction,
                 facing: self.facing,
-                origin: self.layout_position(),
+                origin: self.crouch_fire_origin(),
             });
             self.anim_index = ANIM_STAND_FIRE;
             self.anim_delay = 0;
@@ -2459,6 +2463,15 @@ impl Player {
         Position {
             x: self.position.x & 255,
             y: self.position.y & 255,
+        }
+    }
+
+    /// 下蹲开火起点：枪口取蹲姿立绘半高，武器再做方向偏移（前向 y-6）。
+    fn crouch_fire_origin(&self) -> Position {
+        let position = self.layout_position();
+        Position {
+            y: position.y.wrapping_add(i32::from(CROUCH_FIRE_ORIGIN_Y_SHIFT)),
+            ..position
         }
     }
 

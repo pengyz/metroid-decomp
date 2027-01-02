@@ -1300,67 +1300,6 @@ mod tests {
     }
 
     #[test]
-    fn authored_project_sprite_page_1001_decodes_and_renders_real_asset() {
-        let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_crouch_1001.png");
-        let mut assets = BTreeMap::new();
-        assets.insert(1001u16, png.to_vec());
-        let sheets = decode_project_sheets(&assets);
-        let sheet = sheets
-            .get(&1001)
-            .expect("asset 1001 must decode as a 2x3 project sheet");
-        assert_eq!(sheet.tiles.len(), 6 * 64, "16x24 PNG = 2x3 tiles");
-
-        let mut renderer = synthetic_renderer();
-        renderer.project_sheets.insert(1001, sheet.clone());
-        let mut s = scene();
-        s.sprites.push(Sprite {
-            x: 0,
-            y: 0,
-            tile: 0,
-            palette: 0,
-            priority: true,
-            asset: Some(1001),
-            ..Sprite::default()
-        });
-        let frame = renderer.render(&s);
-        // 生成器 visor 区域（x=4..11, y=4..6）在 tile 0 内 → 屏幕 (4,4)。
-        assert_eq!(pixel(&frame, 4, 4), [64, 224, 160]);
-        // (0,0) 是透明像素，保留 backdrop。
-        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30]);
-    }
-
-    #[test]
-    fn authored_project_sprite_page_1002_decodes_and_renders_real_fire_asset() {
-        let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_crouch_fire_1002.png");
-        let mut assets = BTreeMap::new();
-        assets.insert(1002u16, png.to_vec());
-        let sheets = decode_project_sheets(&assets);
-        let sheet = sheets
-            .get(&1002)
-            .expect("asset 1002 must decode as a 2x3 project sheet");
-        assert_eq!(sheet.tiles.len(), 6 * 64, "16x24 PNG = 2x3 tiles");
-
-        let mut renderer = synthetic_renderer();
-        renderer.project_sheets.insert(1002, sheet.clone());
-        let mut s = scene();
-        for i in 0..6 {
-            s.sprites.push(Sprite {
-                x: (i % 2) * 8,
-                y: (i / 2) * 8,
-                tile: i as u16,
-                palette: 0,
-                priority: true,
-                asset: Some(1002),
-                ..Sprite::default()
-            });
-        }
-        let frame = renderer.render(&s);
-        assert_eq!(pixel(&frame, 4, 4), [64, 224, 160], "visor 与 1001 相同的装甲底色");
-        assert_eq!(pixel(&frame, 13, 10), [255, 236, 128], "1002 枪口高亮像素");
-        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30], "透明像素保留 backdrop");
-    }
-
-    #[test]
     fn authored_project_sprite_page_1004_renders_hud_icon_overlay() {
         let png = include_bytes!("../../../data/content/assets/sprites/modern_missile_icon_1004.png");
         let mut assets = BTreeMap::new();
@@ -1440,37 +1379,6 @@ mod tests {
         let frame = renderer.render(&clipped);
         assert_eq!(pixel(&frame, 254, 236), [64, 128, 255], "翻转后的底边像素");
         assert_eq!(pixel(&frame, 253, 236), [10, 20, 30], "翻转后透明角保留 backdrop");
-    }
-
-    #[test]
-    fn authored_project_sprite_page_1003_decodes_and_renders_real_aim_asset() {
-        let png = include_bytes!("../../../data/content/assets/sprites/modern_samus_aim_diag_up_1003.png");
-        let mut assets = BTreeMap::new();
-        assets.insert(1003u16, png.to_vec());
-        let sheets = decode_project_sheets(&assets);
-        let sheet = sheets
-            .get(&1003)
-            .expect("asset 1003 must decode as a 2x4 project sheet");
-        assert_eq!(sheet.tiles.len(), 8 * 64, "16x32 PNG = 2x4 tiles");
-
-        let mut renderer = synthetic_renderer();
-        renderer.project_sheets.insert(1003, sheet.clone());
-        let mut s = scene();
-        for i in 0..8 {
-            s.sprites.push(Sprite {
-                x: (i % 2) * 8,
-                y: (i / 2) * 8,
-                tile: i as u16,
-                palette: 0,
-                priority: true,
-                asset: Some(1003),
-                ..Sprite::default()
-            });
-        }
-        let frame = renderer.render(&s);
-        assert_eq!(pixel(&frame, 4, 4), [64, 224, 160], "1003 visor 高亮像素");
-        assert_eq!(pixel(&frame, 6, 15), [255, 176, 64], "1003 躯干高亮像素");
-        assert_eq!(pixel(&frame, 0, 0), [10, 20, 30], "透明像素保留 backdrop");
     }
 
     #[test]

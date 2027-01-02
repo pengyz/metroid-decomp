@@ -92,77 +92,16 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         "4:41 不应出现 seed 的 255 空气 tile"
     );
 
-    let sprite_asset = pack
-        .assets
-        .iter()
-        .find(|asset| asset.id == 1001)
-        .expect("项目精灵页资产 1001 应在内容包中");
-    assert_eq!(sprite_asset.kind, AssetKind::SpritePage);
-    assert!(assets.contains_key(&1001), "项目精灵页资产字节应可运行时读取");
-    let sprite_png = &assets[&1001];
-    assert_eq!(sprite_asset.byte_len as usize, sprite_png.len());
-    assert_eq!(sprite_asset.sha256, game_core::hash::sha256_hex(sprite_png));
-    assert_eq!(
-        sprite_asset.sha256, "ba262d1e1899a2fab05a3a7a2b99f14ec7a904914609a3d23f08bcc6bb9a5474",
-        "示例项目精灵页的固定内容指纹不得被替换回 NES 派生数据"
-    );
-    assert_eq!(sprite_asset.license.as_deref(), Some("CC0-1.0"));
-    assert!(matches!(
-        &sprite_asset.source,
-        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_samus_crouch_1001.png"
-    ));
-    assert!(sprite_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
-    assert!(sprite_png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目精灵页应为 PNG");
-    assert_eq!(u32::from_be_bytes(sprite_png[16..20].try_into().unwrap()), 16);
-    assert_eq!(u32::from_be_bytes(sprite_png[20..24].try_into().unwrap()), 24);
-
-    let fire_asset = pack
-        .assets
-        .iter()
-        .find(|asset| asset.id == 1002)
-        .expect("项目精灵页资产 1002 应在内容包中");
-    assert_eq!(fire_asset.kind, AssetKind::SpritePage);
-    assert!(assets.contains_key(&1002), "项目精灵页资产 1002 字节应可运行时读取");
-    let fire_png = &assets[&1002];
-    assert_eq!(fire_asset.byte_len as usize, fire_png.len());
-    assert_eq!(fire_asset.sha256, game_core::hash::sha256_hex(fire_png));
-    assert_eq!(
-        fire_asset.sha256, "da05efcaddf7689c00ef51c9990d51e7dc0be4141ab54bcb2a040bfa2a37a0fa",
-        "示例开火精灵页的固定内容指纹不得被替换回 NES 派生数据"
-    );
-    assert_eq!(fire_asset.license.as_deref(), Some("CC0-1.0"));
-    assert!(matches!(
-        &fire_asset.source,
-        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_samus_crouch_fire_1002.png"
-    ));
-    assert!(fire_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
-    assert!(fire_png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目开火精灵页应为 PNG");
-    assert_eq!(u32::from_be_bytes(fire_png[16..20].try_into().unwrap()), 16);
-    assert_eq!(u32::from_be_bytes(fire_png[20..24].try_into().unwrap()), 24);
-
-    let aim_asset = pack
-        .assets
-        .iter()
-        .find(|asset| asset.id == 1003)
-        .expect("项目精灵页资产 1003 应在内容包中");
-    assert_eq!(aim_asset.kind, AssetKind::SpritePage);
-    assert!(assets.contains_key(&1003), "项目精灵页资产 1003 字节应可运行时读取");
-    let aim_png = &assets[&1003];
-    assert_eq!(aim_asset.byte_len as usize, aim_png.len());
-    assert_eq!(aim_asset.sha256, game_core::hash::sha256_hex(aim_png));
-    assert_eq!(
-        aim_asset.sha256, "69f1e14ebd1d6f469dfb996841614db6517ba1170dd546a6dbddcc2b8e0932ae",
-        "示例站姿对角瞄准精灵页的固定内容指纹不得被替换回 NES 派生数据"
-    );
-    assert_eq!(aim_asset.license.as_deref(), Some("CC0-1.0"));
-    assert!(matches!(
-        &aim_asset.source,
-        AssetSource::ProjectFile { path } if path == "assets/sprites/modern_samus_aim_diag_up_1003.png"
-    ));
-    assert!(aim_asset.attribution.as_deref().is_some_and(|a| !a.is_empty()));
-    assert!(aim_png.starts_with(b"\x89PNG\r\n\x1a\n"), "项目站姿精灵页应为 PNG");
-    assert_eq!(u32::from_be_bytes(aim_png[16..20].try_into().unwrap()), 16);
-    assert_eq!(u32::from_be_bytes(aim_png[20..24].try_into().unwrap()), 32);
+    for removed in [1001u16, 1002, 1003] {
+        assert!(
+            pack.assets.iter().all(|asset| asset.id != removed),
+            "占位 Samus 精灵页 {removed} 必须从内容包移除"
+        );
+        assert!(
+            !assets.contains_key(&removed),
+            "占位 Samus 精灵页 {removed} 的字节不得可读取"
+        );
+    }
 
     let icon_asset = pack
         .assets
@@ -253,35 +192,10 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
         assert_eq!(element.layer, 0);
     }
 
-    let crouch_fire = table
-        .frames
-        .iter()
-        .find(|frame| frame.name == "crouch_fire")
-        .expect("现代帧表应包含 crouch_fire");
-    assert_eq!(
-        crouch_fire.elements.len(),
-        8,
-        "开火下蹲为 7 个 NES 帧16 收拢瓦片 + 1 NES 开火臂"
+    assert!(
+        table.frames.iter().all(|frame| frame.name != "crouch_fire"),
+        "现代帧表不得保留带额外枪管的 crouch_fire"
     );
-    for (i, element) in crouch_fire.elements.iter().take(7).enumerate() {
-        assert_eq!(
-            (
-                element.asset,
-                element.index,
-                element.x,
-                element.y,
-                element.flip_h,
-                element.flip_v
-            ),
-            base[i],
-            "crouch_fire 第 {i} 个瓦片应来自 NES 帧16 收拢蹲姿"
-        );
-        assert_eq!(element.layer, 0);
-    }
-    let arm = crouch_fire.elements.last().unwrap();
-    assert_eq!((arm.asset, arm.index, arm.x, arm.y), (6, 23, 2, -5));
-    assert!(arm.flip_h && !arm.flip_v);
-    assert_eq!(arm.layer, 1);
 
     for (frame_name, arm_x, arm_y, arm_flip_v) in [
         ("crouch_aim_diag_up", 4, -13, false),
@@ -360,4 +274,39 @@ fn installing_dev_bundle_exposes_global_assets_to_runtime() {
     assert_eq!(loaded, pack);
     assert_eq!(loaded_assets.len(), pack.assets.len());
     clear_content_assets();
+}
+
+#[test]
+fn placeholder_samus_assets_are_removed_from_authored_sources() {
+    let manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../../../data/content/manifest.json")).expect("manifest json");
+    for removed in [1001u64, 1002, 1003] {
+        assert!(
+            manifest["assets"]
+                .as_array()
+                .expect("manifest assets")
+                .iter()
+                .all(|asset| asset["id"].as_u64() != Some(removed)),
+            "占位 Samus 精灵页 {removed} 不得出现在 manifest"
+        );
+    }
+    let frames: serde_json::Value =
+        serde_json::from_str(include_str!("../../../data/content/frames/samus_modern.json"))
+            .expect("samus_modern json");
+    assert!(
+        frames["frames"]
+            .as_array()
+            .expect("frame list")
+            .iter()
+            .all(|frame| frame["name"].as_str() != Some("crouch_fire")),
+        "帧表不得保留带额外枪管的 crouch_fire"
+    );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for path in [
+        "data/content/assets/sprites/modern_samus_crouch_1001.png",
+        "data/content/assets/sprites/modern_samus_crouch_fire_1002.png",
+        "data/content/assets/sprites/modern_samus_aim_diag_up_1003.png",
+    ] {
+        assert!(!root.join(path).exists(), "占位素材文件 {path} 必须删除");
+    }
 }

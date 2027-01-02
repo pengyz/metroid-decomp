@@ -291,7 +291,8 @@ fn modern_crouch_forbids_up_aim_and_fires_forward() {
         Some(FireRequest {
             direction: FireDirection::Forwards,
             facing: Facing::Right,
-            origin: Position { x: 128, y: 181 },
+            // 蹲姿中心 181，立绘高 24px 的中点在 180；武器前向再减 6，故中心起点 186。
+            origin: Position { x: 128, y: 186 },
         })
     );
 }
@@ -314,7 +315,7 @@ fn modern_crouch_entry_fires_on_same_frame_edge() {
         Some(FireRequest {
             direction: FireDirection::Forwards,
             facing: Facing::Right,
-            origin: Position { x: 128, y: 181 },
+            origin: Position { x: 128, y: 186 },
         })
     );
 }
@@ -966,7 +967,7 @@ fn modern_crouch_diagonal_aim_fires_diagonally_down() {
         Some(FireRequest {
             direction: FireDirection::DiagonalDown,
             facing: Facing::Right,
-            origin: Position { x: 128, y: 181 },
+            origin: Position { x: 128, y: 186 },
         })
     );
     // 松开 down 仍按住 diag → 保持斜下（不回落 Forward）。
@@ -1309,4 +1310,37 @@ fn modern_standing_clearance_treats_out_of_bounds_rows_passable() {
     let _ = player.tick(&edge_intent(up, &mut prev), &layout);
     assert_eq!(player.modern_pose, ModernPose::Standing);
     assert_eq!(player.position.y, 9);
+}
+
+#[test]
+fn modern_crouch_fire_origin_is_at_crouch_sprite_mid_height() {
+    let authored: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../../data/content/frames/samus_modern.json"))
+            .expect("samus_modern.json");
+    let frame = authored["frames"]
+        .as_array()
+        .expect("frames")
+        .iter()
+        .find(|frame| frame["name"] == "crouch_idle")
+        .expect("crouch_idle");
+    let elements = frame["elements"].as_array().expect("elements");
+    let min_y = elements
+        .iter()
+        .map(|e| e["y"].as_i64().expect("y") as i32)
+        .min()
+        .expect("min");
+    let max_y = elements
+        .iter()
+        .map(|e| e["y"].as_i64().expect("y") as i32 + 8)
+        .max()
+        .expect("max");
+    let midpoint = (min_y + max_y) / 2;
+    let weapon_forward_offset = -6;
+
+    let mut player = modern_player();
+    player.position.y = 177;
+    player.modern_pose = ModernPose::Crouching;
+    let origin = player.crouch_fire_origin();
+    // 开火请求中心 + 武器前向偏移 = 立绘中点；立绘变化时此断言会失败。
+    assert_eq!(origin.y + weapon_forward_offset, player.position.y + midpoint);
 }
